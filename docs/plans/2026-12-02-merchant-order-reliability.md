@@ -1,10 +1,23 @@
 # Merchant + Web Admin Order Reliability Plan
 
-**Status:** Planning
+**Status:** Implemented on this branch — pending migration and flag rollout
 **Date:** 2026-12-02
 **Branch:** `fix/merchant-order-reliability`
 **Base:** `origin/master` @ `9140730`
 **Scope:** Merchant Flutter app, web admin order surfaces, print bridge, and the Supabase/PostgREST paths they share.
+
+## Implementation status
+
+Merged into this branch:
+
+- Durable `print_jobs` queue with lease/ack, legacy-marker sync, bridge ack, merchant auto-print ack, and `PRINT_JOBS_V2` rollback flag.
+- Shared `get_order_detail` RPC used by the merchant app and web admin; detail polling reduced to a visible 20-second fallback.
+- Status mutations: 10-second client timeout, 401-only session refresh, optimistic in-flight button, server `request_id`, and web-admin timeout/request-id support.
+- POS `get_pos_menu` RPC with a five-minute repository cache and realtime invalidation; merchant order-list 30-second visible-tab fallback.
+- Web-admin print status card with Retry, plus a visible-tab polling fallback and Live/Reconnecting indicator.
+
+Rollout still required: apply migrations `20261202090000` through `20261202093000`, deploy the web API, upgrade the bridge and merchant app, then set `PRINT_JOBS_V2=true`. The flag defaults off, so the legacy print path remains active until the rollout is verified.
+
 
 ## 1. Problem statement
 

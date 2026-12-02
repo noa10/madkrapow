@@ -99,16 +99,16 @@ export function OrdersToolbar({
 
         <span
           className="flex shrink-0 items-center gap-1.5 pl-1 text-xs text-muted-foreground"
-          title={realtimeConnected ? "Realtime connected" : "Realtime disconnected"}
+          title={realtimeConnected ? "Realtime connected" : "Realtime reconnecting"}
         >
           <span
             aria-hidden="true"
             className={cn(
               "h-2 w-2 rounded-full",
-              realtimeConnected ? "animate-pulse bg-emerald-400" : "bg-muted-foreground/50"
+              realtimeConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
             )}
           />
-          {realtimeConnected ? "Live" : "Disconnected"}
+          {realtimeConnected ? "Live" : "Reconnecting"}
         </span>
       </div>
     </div>

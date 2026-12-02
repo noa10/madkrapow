@@ -61,11 +61,12 @@ describe('print jobs SQL probes', () => {
       await db.exec(schema)
       await db.exec(assertions)
       await db.exec(await sqlFile('supabase/migrations/20261202090000_print_jobs.sql'))
+      await db.exec(await sqlFile('supabase/migrations/20261202093000_print_job_retry.sql'))
       const results = await db.exec(await sqlFile('supabase/tests/print_jobs.test.sql'))
       const passed = results.flatMap((result) => result.rows).filter((row) =>
         Object.values(row).some((value) => typeof value === 'string' && value.startsWith('ok - '))
       )
-      expect(passed).toHaveLength(36)
+      expect(passed).toHaveLength(46)
     } finally {
       await db.close()
     }

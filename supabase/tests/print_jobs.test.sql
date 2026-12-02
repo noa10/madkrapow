@@ -6,7 +6,7 @@
 -- fixtures roll back.
 
 BEGIN;
-SELECT plan(36);
+SELECT plan(46);
 
 -- Fixtures -----------------------------------------------------------------
 -- The trigger enqueues on INSERT, so each row below exercises one matrix cell.
@@ -156,6 +156,51 @@ CREATE TEMP TABLE cleanup_claim AS SELECT * FROM public.claim_print_jobs('bridge
 SELECT is((SELECT status FROM public.print_jobs
   WHERE order_id = 'a1000000-0000-4000-8000-00000000000c' AND job_type = 'kitchen_docket'),
   'printed', 'a legacy marker closes its queued job instead of reprinting');             -- 36
+
+-- Manual retry -------------------------------------------------------------
+-- The fifth-failure job above is parked as `failed`; retrying it must reset
+-- the whole lease/backoff state and make it claimable again.
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000d', 'PJ-RETRY-PENDING', 'paid', 'web', 'delivery', 0, 0);
+
+-- Backdate the failed job past the staff claim window so the final claim probe
+-- proves a manual retry refreshes created_at instead of stranding old jobs.
+UPDATE public.print_jobs SET created_at = now() - interval '2 hours'
+WHERE id = (SELECT id FROM failure_claim);
+
+CREATE TEMP TABLE retried AS
+  SELECT public.retry_print_job((SELECT id FROM failure_claim)) AS job;
+SELECT is((SELECT (job).status FROM retried), 'pending',
+  'retry moves a failed job back to pending');                                           -- 37
+SELECT is((SELECT (job).attempts FROM retried), 0,
+  'retry resets the attempt counter');                                                   -- 38
+SELECT ok((SELECT (job).available_at <= now() AND (job).locked_until IS NULL
+  AND (job).last_error IS NULL FROM retried),
+  'retry clears the lease, backoff and last error');                                     -- 39
+
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs
+     WHERE order_id = 'a1000000-0000-4000-8000-00000000000d' AND job_type = 'receipt'))).status),
+  'pending', 'retrying a pending job returns it unchanged');                             -- 40
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs WHERE status = 'printing' LIMIT 1))).status),
+  'printing', 'retrying a printing job returns it unchanged');                           -- 41
+SELECT is((SELECT (public.retry_print_job((SELECT id FROM reclaimed LIMIT 1))).status),
+  'printed', 'retrying a printed job returns it unchanged');                             -- 42
+SELECT ok(public.retry_print_job('00000000-0000-4000-8000-000000000000') IS NULL,
+  'retrying a missing job returns null');                                                -- 43
+SELECT ok(NOT has_function_privilege('anon', 'public.retry_print_job(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.retry_print_job(uuid)', 'EXECUTE')
+  AND has_function_privilege('service_role', 'public.retry_print_job(uuid)', 'EXECUTE'),
+  'retry_print_job is service-role only');                                               -- 44
+
+CREATE TEMP TABLE retry_claim AS SELECT * FROM public.claim_print_jobs('retry-test', 100);
+SELECT is((SELECT count(*) FROM retry_claim WHERE id = (SELECT id FROM failure_claim)),
+  1::bigint, 'a retried job is claimable again');                                        -- 45
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs
+     WHERE order_id = 'a1000000-0000-4000-8000-00000000000a' AND status = 'failed'))).status),
+  'failed', 'retrying a cancelled order job leaves it failed');                          -- 46
 
 SELECT * FROM finish();
 ROLLBACK;

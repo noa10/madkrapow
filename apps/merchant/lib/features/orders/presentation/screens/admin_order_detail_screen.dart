@@ -175,10 +175,14 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
   }
 
   void _startPolling() {
-    // 5-second polling fallback. Auto-stops when the order reaches a
-    // terminal status. Detail-screen only — list screens stay realtime-only.
-    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+    // 20-second polling fallback. The detail read is one RPC now, and realtime
+    // remains the fast path; this only reconciles a missed event. Auto-stops
+    // when the order reaches a terminal status or the app leaves the foreground.
+    _pollingTimer?.cancel();
+    _pollingTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (!mounted) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
       final detail = ref
           .read(adminOrderDetailProvider(widget.orderId))
           .valueOrNull;
@@ -196,7 +200,11 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(adminOrderDetailProvider(widget.orderId));
+      _startPolling();
       unawaited(_tryAcknowledgeView());
+    } else {
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
     }
   }
 

@@ -24,9 +24,11 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
   RealtimeChannel? _realtimeChannel;
+  Timer? _refreshTimer;
+  AppLifecycleState? _lifecycleState;
 
   static const _tabs = [
     (label: 'Preparing', tab: OrderTab.preparing),
@@ -40,6 +42,10 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
     super.initState();
     _tabController = TabController(length: _tabs.length, vsync: this);
     _tabController.addListener(_onTabChanged);
+
+    WidgetsBinding.instance.addObserver(this);
+    _lifecycleState = WidgetsBinding.instance.lifecycleState;
+    _startRefreshTimerIfResumed();
 
     // Subscribe to realtime new-order notifications
     final repo = ref.read(merchantOrderRepositoryProvider);
@@ -62,6 +68,8 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     if (_realtimeChannel != null) {
@@ -69,6 +77,31 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
       _realtimeChannel = null;
     }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleState = state;
+    if (state == AppLifecycleState.resumed) {
+      if (!mounted) return;
+      _invalidateCurrentTab();
+      _startRefreshTimerIfResumed();
+      return;
+    }
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
+
+  /// Realtime can drop without telling the client; a visible tab polls every
+  /// 30 seconds as a fallback while the app is resumed.
+  void _startRefreshTimerIfResumed() {
+    final state = _lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      _invalidateCurrentTab();
+    });
   }
 
   void _onTabChanged() {

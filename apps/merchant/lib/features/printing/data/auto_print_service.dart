@@ -122,7 +122,7 @@ class AutoPrintService {
     try {
       await _api.post('/print/jobs/$jobId/ack', {
         'success': success,
-        if (error != null) 'error': error,
+        'error': ?error,
       });
     } catch (ackError) {
       debugPrint('AutoPrint: ack failed for $jobId — $ackError');

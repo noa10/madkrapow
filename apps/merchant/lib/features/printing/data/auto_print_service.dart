@@ -14,8 +14,9 @@ const _claimTimeout = Duration(seconds: 30);
 /// Claims print jobs the server has not handed to another device yet and
 /// forwards their already-rendered ESC/POS bytes to the local printer.
 ///
-/// The server returns each job at most once, so this can safely run on every
-/// realtime order event: when nothing is pending it returns an empty list.
+/// The server leases each job to this device for 60 seconds. A job is only
+/// marked printed after [MerchantApiClient] acknowledges it, so a printer
+/// failure leaves it retryable on the server instead of losing it.
 ///
 /// [printPendingJobs] never throws — a printing problem must not break the
 /// order list it is fired from.
@@ -39,11 +40,16 @@ class AutoPrintService {
   /// second returns immediately, so jobs are never claimed twice in a burst.
   bool _claimInFlight = false;
 
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+    caseSensitive: false,
+  );
+
   /// Claims the server's pending jobs and prints each one verbatim.
   ///
   /// Returns the number of jobs printed. Stops at the first printer failure
-  /// and reports how many were printed before it, since the server has already
-  /// marked every claimed job as handed out.
+  /// and reports how many were printed before it; the failed job is acked so
+  /// the server can schedule a retry.
   Future<int> printPendingJobs() async {
     if (_claimInFlight) return 0;
 
@@ -82,16 +88,44 @@ class AutoPrintService {
           await _printer.printBytes(settings, bytes);
         } on PrinterUnreachableException catch (error) {
           debugPrint('AutoPrint: printer unreachable — $error');
+          await _ackJob(job, success: false, error: error.toString());
           break;
         } catch (error) {
           debugPrint('AutoPrint: could not print a job — $error');
+          await _ackJob(job, success: false, error: error.toString());
           break;
         }
         printed++;
+        await _ackJob(job, success: true);
       }
       return printed;
     } finally {
       _claimInFlight = false;
+    }
+  }
+
+  /// Acknowledge a job after the printer has reported its outcome.
+  ///
+  /// A failed ack is logged but not retried here: the server lease expires
+  /// after 60 seconds and the job becomes claimable again, at the cost of one
+  /// possible duplicate print. The legacy claim path returns composite
+  /// `order:type` ids, which have no queue row to acknowledge.
+  Future<void> _ackJob(
+    Object? job, {
+    required bool success,
+    String? error,
+  }) async {
+    if (job is! Map) return;
+    final jobId = job['job_id'];
+    if (jobId is! String || !_uuidPattern.hasMatch(jobId)) return;
+
+    try {
+      await _api.post('/print/jobs/$jobId/ack', {
+        'success': success,
+        if (error != null) 'error': error,
+      });
+    } catch (ackError) {
+      debugPrint('AutoPrint: ack failed for $jobId — $ackError');
     }
   }
 

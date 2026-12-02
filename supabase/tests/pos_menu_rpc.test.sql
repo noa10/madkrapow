@@ -6,6 +6,11 @@ SET LOCAL search_path = public, extensions;
 SELECT plan(17);
 SELECT set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
+-- The CI database is seeded with the real menu. Isolate this test inside the
+-- transaction so the exact-array assertions describe only the fixtures below.
+TRUNCATE public.categories, public.menu_items, public.modifier_groups, public.modifiers
+  CASCADE;
+
 SELECT ok(NOT has_function_privilege('anon', 'public.get_pos_menu()', 'EXECUTE'),
   'anon cannot execute get_pos_menu');
 SELECT ok(has_function_privilege('authenticated', 'public.get_pos_menu()', 'EXECUTE'),
@@ -32,7 +37,7 @@ INSERT INTO public.categories (id, name, sort_order, is_active, archived_at) VAL
   ('76000000-0000-4000-8000-000000000001', 'Active A', 2, true, NULL),
   ('76000000-0000-4000-8000-000000000002', 'Active B', 1, true, NULL),
   ('76000000-0000-4000-8000-000000000003', 'Inactive', 0, false, NULL),
-  ('76000000-0000-4000-8000-000000000004', 'Archived', 3, false, now());
+  ('76000000-0000-4000-8000-000000000004', 'Archived', 3, true, NULL);
 
 INSERT INTO public.menu_items
   (id, category_id, name, description, image_url, price_cents, is_available, sort_order, archived_at)
@@ -64,6 +69,13 @@ INSERT INTO public.menu_item_modifier_groups (menu_item_id, modifier_group_id, i
   ('76000000-0000-4000-8000-000000000014', '76000000-0000-4000-8000-000000000021', true),
   ('76000000-0000-4000-8000-000000000015', '76000000-0000-4000-8000-000000000021', true),
   ('76000000-0000-4000-8000-000000000016', '76000000-0000-4000-8000-000000000021', true);
+
+-- Archive the parent after its item exists: the insert trigger correctly
+-- rejects a new item under an already-archived category, but the read model
+-- must still exclude the item that was filed before the category was archived.
+UPDATE public.categories
+SET is_active = false, archived_at = now()
+WHERE id = '76000000-0000-4000-8000-000000000004';
 
 SELECT is(public.get_pos_menu()->'categories', '[
   {"id":"76000000-0000-4000-8000-000000000002","name":"Active B","sort_order":1},

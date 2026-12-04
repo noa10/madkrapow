@@ -27,27 +27,38 @@ BRIDGE_TOKEN=optional-token                # require it on /print from pages
 ## How it works
 
 - **Auto-print** — the bridge polls `GET {APP_URL}/api/print/jobs/claim` every
-  `POLL_MS`. The app selects unprinted counter/GrabFood orders from the last
-  24 h, renders ESC/POS bytes server-side, and claims each job exactly once by
-  inserting an `order_events` marker (`printed_kitchen_docket`,
-  `printed_receipt`, `printed_grabfood_ticket`) — Hubbo's already-printed
-  dedup pattern. Job matrix: GrabFood orders print a GrabFood ticket; counter
-  orders print a kitchen docket + receipt (cash receipts also kick the cash
-  drawer via ESC p).
+  `POLL_MS`. With `PRINT_JOBS_V2` enabled the app leases rows from the durable
+  `print_jobs` queue (60-second lease, `FOR UPDATE SKIP LOCKED`), renders
+  ESC/POS bytes server-side, and returns the claimed jobs. The bridge prints
+  each job and then calls `POST {APP_URL}/api/print/jobs/{job_id}/ack` with
+  `{success:true}`; only then is the job marked printed. Job matrix: GrabFood
+  orders print a kitchen docket + receipt; counter orders print a kitchen
+  docket + receipt (cash receipts also kick the cash drawer via ESC p); a
+  pending table-QR dine-in order prints the docket only. The GrabFood courier
+  ticket stays a manual reprint.
 - **Manual prints** — the `/pos` and admin kitchen pages POST to
   `http://127.0.0.1:{BRIDGE_PORT}/print {order_id, type}`; the bridge renders
   via `POST /api/print/jobs/render` (REPRINT watermark by default) and sends
-  the bytes. Printer failures surface to the page immediately. Chrome exempts
-  `http://localhost` from mixed-content blocking, so this works from the
-  HTTPS app.
-- **Retries** — auto-print failures go to a local retry queue (5 attempts) for
-  transient printer outages; exhausted jobs are logged loudly. Manual prints
-  fail fast to the caller instead.
+  the bytes. Printer failures surface to the page immediately. Manual prints
+  are not auto-claimed and are never acknowledged — nothing to ack. Chrome
+  exempts `http://localhost` from mixed-content blocking, so this works from
+  the HTTPS app.
+- **Retries** — there is no local retry queue. If the printer fails, the
+  bridge acks `{success:false, error}` and the server retries with backoff
+  (15 s, 30 s, 60 s, 120 s; a fifth failure marks the job `failed`). A job
+  whose ack never reaches the server is released when its 60-second lease
+  expires and may print twice; a duplicate is preferable to a lost docket.
 
 ## Semantics / caveats
 
-- A claimed job that exhausts retries will not auto-reprint (the printed
-  marker is already set) — reprint manually from the kitchen/POS page.
-- Only one bridge should run against one app environment (claim markers are
-  inserted at claim time; two bridges could double-print under a race).
+- A job is only `printed` after the bridge acknowledges a successful print.
+  A printer outage leaves the job retryable instead of silently dropping it.
+- If an ack fails after a successful print, the lease expires and the server
+  may hand the same job out again — expect an occasional duplicate on network
+  trouble, and reprint manually only when the docket is genuinely missing.
+- Only one bridge should run against one app environment. The queue lease
+  prevents two bridges from claiming the same row simultaneously, but two
+  bridges sharing one printer will still produce two copies of different jobs.
 - The bridge binds to `127.0.0.1` only — it is not reachable from the LAN.
+- `PRINT_JOBS_V2=false` keeps the legacy claim-time marker path working for
+  rollback; the bridge simply skips acks for legacy `order:type` job ids.

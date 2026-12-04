@@ -7,9 +7,16 @@
  * that change stay active until they are settled. Pending web delivery/pickup
  * orders are abandoned checkouts and must stay off the board.
  *
+ * A counter take-away is marked `delivered` as soon as its payment succeeds,
+ * because the customer collects it at the counter. It still has to be cooked,
+ * so it stays on the board while `kitchen_status` is `paid` or `preparing`;
+ * `ready` removes it. Every other delivered order is finished.
+ *
  * Shared by the kitchen page, its data hook and the tests so the fetch filter
  * and the client filter cannot drift.
  */
+
+import { isCounterPickup } from './status'
 
 export const KITCHEN_ACTIVE_STATUSES = [
   'paid',
@@ -18,11 +25,26 @@ export const KITCHEN_ACTIVE_STATUSES = [
   'ready',
 ] as const
 
+/** Kitchen progress of a counter take-away that completed at payment. */
+export const KITCHEN_COUNTER_PICKUP_STATUSES = ['paid', 'preparing'] as const
+
 export function isKitchenActive(order: {
   status: string
   delivery_type?: string | null
   source?: string | null
+  kitchen_status?: string | null
 }): boolean {
+  if (order.status === 'delivered') {
+    // Counter take-away is marked delivered the moment it is paid, but the
+    // food still has to be cooked. It stays on the board until the kitchen
+    // marks it ready; every other delivered order is finished.
+    return (
+      isCounterPickup(order.source, order.delivery_type) &&
+      (KITCHEN_COUNTER_PICKUP_STATUSES as readonly string[]).includes(
+        order.kitchen_status ?? ''
+      )
+    )
+  }
   if ((KITCHEN_ACTIVE_STATUSES as readonly string[]).includes(order.status)) {
     return true
   }
@@ -34,5 +56,11 @@ export function isKitchenActive(order: {
  * PostgREST `or=` expression matching {@link isKitchenActive}, so the initial
  * fetch cannot be crowded out by completed orders or abandoned checkouts.
  */
-export const KITCHEN_QUEUE_OR_FILTER =
-  'status.in.(paid,accepted,preparing,ready),and(status.eq.pending,delivery_type.eq.dine_in),and(status.eq.pending,source.eq.counter)'
+export const KITCHEN_QUEUE_OR_FILTER = [
+  `status.in.(${KITCHEN_ACTIVE_STATUSES.join(',')})`,
+  'and(status.eq.pending,delivery_type.eq.dine_in)',
+  'and(status.eq.pending,source.eq.counter)',
+  // Built from the same constants as `isKitchenActive` so the fetch filter
+  // cannot drift from the in-memory predicate.
+  `and(status.eq.delivered,source.eq.counter,delivery_type.eq.self_pickup,kitchen_status.in.(${KITCHEN_COUNTER_PICKUP_STATUSES.join(',')}))`,
+].join(',')

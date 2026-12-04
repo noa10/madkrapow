@@ -50,11 +50,12 @@ INSERT INTO public.promo_codes (
   -- Single-redemption promo used for cap atomicity.
   ('a0000000-0000-0000-0000-00000000000c', 'T-CAPONCE', 'fixed', 300, 'order',
    1, 0, true, NULL, NULL, '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z'),
-  -- Rollback pair: the first is valid, the second is exhausted. The valid one is
-  -- locked and would be incremented before the failure, proving the rollback.
+  -- Rollback pair: the first is a valid order promo; the second is an exhausted
+  -- delivery promo. The valid one is locked and validated before the exhausted
+  -- one raises, so the failure must leave no applications and no counter move.
   ('a0000000-0000-0000-0000-00000000000d', 'T-ROLLBACKOK', 'percentage', 25, 'order',
    10, 0, true, NULL, NULL, '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z'),
-  ('a0000000-0000-0000-0000-00000000000e', 'T-ROLLBACKFULL', 'fixed', 100, 'order',
+  ('a0000000-0000-0000-0000-00000000000e', 'T-ROLLBACKFULL', 'fixed', 100, 'delivery',
    1, 1, true, NULL, NULL, '2026-01-01T00:00:00Z', '2027-01-01T00:00:00Z'),
   -- Direct increment_promo_code_usage coverage.
   ('a0000000-0000-0000-0000-00000000000f', 'T-INCREMENT', 'fixed', 100, 'order',
@@ -99,8 +100,8 @@ INSERT INTO public.orders (
    500, 501, 'a0000000-0000-0000-0000-000000000001', 'pending'),
   ('b0000000-0000-0000-0000-000000000010', 'PROMO-T-16', 'PT16', 1001, 0,
    500, 501, 'a0000000-0000-0000-0000-000000000001', 'pending'),
-  ('b0000000-0000-0000-0000-000000000011', 'PROMO-T-17', 'PT17', 1001, 0,
-   350, 651, 'a0000000-0000-0000-0000-00000000000d', 'pending'),
+  ('b0000000-0000-0000-0000-000000000011', 'PROMO-T-17', 'PT17', 1001, 100,
+   350, 751, 'a0000000-0000-0000-0000-00000000000d', 'pending'),
   ('b0000000-0000-0000-0000-000000000012', 'PROMO-T-18', 'PT18', 1001, 0,
    1001, 0, 'a0000000-0000-0000-0000-00000000000a', 'pending'),
   ('b0000000-0000-0000-0000-000000000013', 'PROMO-T-19', 'PT19', 1001, 0,
@@ -110,7 +111,11 @@ INSERT INTO public.orders (
   ('b0000000-0000-0000-0000-000000000015', 'PROMO-T-21', 'PT21', 1001, 0,
    300, 701, 'a0000000-0000-0000-0000-00000000000c', 'pending'),
   ('b0000000-0000-0000-0000-000000000016', 'PROMO-T-22', 'PT22', 1001, 0,
-   0, 1001, NULL, 'pending');
+   0, 1001, NULL, 'pending'),
+  -- NULL promo_code_id lets a delivery-scope claim reach the missing-promo and
+  -- scope-mismatch guards instead of failing the order-scope id check first.
+  ('b0000000-0000-0000-0000-000000000017', 'PROMO-T-23', 'PT23', 1001, 0,
+   100, 901, NULL, 'pending');
 
 -- ---------------------------------------------------------------------------
 -- Signature, privileges, and definer hardening
@@ -343,13 +348,13 @@ SELECT throws_ok(
   'P0001', 'PROMO_UNAVAILABLE', 'a NULL valid_until is rejected');
 
 SELECT throws_ok(
-  $$SELECT public.claim_order_promos('b0000000-0000-0000-0000-000000000009', '[
-      {"promo_id":"a0000000-0000-0000-0000-0000000000ff","scope":"order","discount_cents":100}
+  $$SELECT public.claim_order_promos('b0000000-0000-0000-0000-000000000017', '[
+      {"promo_id":"a0000000-0000-0000-0000-0000000000ff","scope":"delivery","discount_cents":100}
     ]'::jsonb)$$,
   'P0001', 'PROMO_UNAVAILABLE', 'a missing promo is rejected');
 
 SELECT throws_ok(
-  $$SELECT public.claim_order_promos('b0000000-0000-0000-0000-00000000000a', '[
+  $$SELECT public.claim_order_promos('b0000000-0000-0000-0000-000000000017', '[
       {"promo_id":"a0000000-0000-0000-0000-000000000001","scope":"delivery","discount_cents":100}
     ]'::jsonb)$$,
   'P0001', 'PROMO_UNAVAILABLE', 'a scope mismatch is rejected');
@@ -432,7 +437,7 @@ SELECT is(
 SELECT throws_ok(
   $$SELECT public.claim_order_promos('b0000000-0000-0000-0000-000000000011', '[
       {"promo_id":"a0000000-0000-0000-0000-00000000000d","scope":"order","discount_cents":250},
-      {"promo_id":"a0000000-0000-0000-0000-00000000000e","scope":"order","discount_cents":100}
+      {"promo_id":"a0000000-0000-0000-0000-00000000000e","scope":"delivery","discount_cents":100}
     ]'::jsonb)$$,
   'P0001', 'PROMO_UNAVAILABLE',
   'a claim fails when any selected promo is exhausted');
@@ -445,7 +450,7 @@ SELECT is(
   (SELECT current_uses FROM public.promo_codes
    WHERE id = 'a0000000-0000-0000-0000-00000000000d'),
   0,
-  'the valid promo locked before the failure was rolled back');
+  'the valid promo was locked and validated before the exhausted delivery promo raised, and its counter did not move');
 SELECT is(
   (SELECT current_uses FROM public.promo_codes
    WHERE id = 'a0000000-0000-0000-0000-00000000000e'),

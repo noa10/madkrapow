@@ -129,9 +129,10 @@ type SetupOptions = {
   promos?: Promo[]
   price?: number
   itemsError?: unknown
-  claimError?: unknown
-  claimThrows?: unknown
-  claimApplications?: ClaimEntry[]
+  /** Per-call claim errors: index 0 is the first attempt, 1 the retry. A missing entry means success. */
+  claimErrors?: unknown[]
+  /** Per-call thrown errors: index 0 is the first attempt, 1 the retry. */
+  claimThrows?: unknown[]
 }
 
 function setup(options: SetupOptions = {}) {
@@ -139,9 +140,8 @@ function setup(options: SetupOptions = {}) {
     promos = [],
     price = 1001,
     itemsError = null,
-    claimError = null,
-    claimThrows = null,
-    claimApplications = null,
+    claimErrors = [],
+    claimThrows = [],
   } = options
 
   const client = {
@@ -173,9 +173,6 @@ function setup(options: SetupOptions = {}) {
         }
         if (table === 'order_promo_applications' && action === 'insert') {
           return { data: null, error: null }
-        }
-        if (table === 'order_promo_applications' && action === 'select') {
-          return { data: claimApplications, error: null }
         }
         return { data: null, error: null }
       }
@@ -240,11 +237,14 @@ function setup(options: SetupOptions = {}) {
     supabase: client,
   })
   mocks.getServiceClient.mockReturnValue(client)
+  let claimCallIndex = 0
   mocks.rpc.mockImplementation(async (fn: unknown) => {
     events.push(`rpc:${String(fn)}`)
     if (fn === 'claim_order_promos') {
-      if (claimThrows) throw claimThrows
-      return { data: null, error: claimError }
+      const callIndex = claimCallIndex++
+      const thrown = claimThrows[callIndex]
+      if (thrown) throw thrown
+      return { data: null, error: claimErrors[callIndex] ?? null }
     }
     return { data: null, error: null }
   })
@@ -420,12 +420,14 @@ describe('POST /api/checkout/create promo claim', () => {
         makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
         makePromo({ id: 'delivery-promo', code: 'DELIVERY200', scope: 'delivery', discount_value: 200 }),
       ],
-      claimError: {
-        code: 'P0001',
-        message: 'PROMO_UNAVAILABLE',
-        details: null,
-        hint: null,
-      },
+      claimErrors: [
+        {
+          code: 'P0001',
+          message: 'PROMO_UNAVAILABLE',
+          details: null,
+          hint: null,
+        },
+      ],
     })
 
     const response = await POST(request([
@@ -438,7 +440,9 @@ describe('POST /api/checkout/create promo claim', () => {
     expect(body).toMatchObject({ success: false, code: 'PROMO_UNAVAILABLE' })
     expect(body.checkoutUrl).toBeUndefined()
 
-    // The rejected order must not survive as an unpayable pending order.
+    // A definitive PROMO_UNAVAILABLE is a rollback, so the order is safe to
+    // remove and no retry is needed.
+    expect(claimCalls()).toHaveLength(1)
     expect(orderDeletes).toEqual(['order'])
     expect(gatewayEvents()).toEqual([])
     expect(mocks.createCoupon).not.toHaveBeenCalled()
@@ -446,17 +450,25 @@ describe('POST /api/checkout/create promo claim', () => {
     expect(mocks.createBill).not.toHaveBeenCalled()
   })
 
-  it('returns 500 and creates no payment when the claim fails for another reason', async () => {
+  it('retries an ambiguous claim and leaves the pending order when the retry is also inconclusive', async () => {
     setup({
       promos: [
         makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
       ],
-      claimError: {
-        code: 'XX000',
-        message: 'claim_order_promos failed',
-        details: null,
-        hint: null,
-      },
+      claimErrors: [
+        {
+          code: 'XX000',
+          message: 'claim_order_promos failed',
+          details: null,
+          hint: null,
+        },
+        {
+          code: 'XX000',
+          message: 'claim_order_promos failed again',
+          details: null,
+          hint: null,
+        },
+      ],
     })
 
     const response = await POST(request([{ code: 'ORDER300', scope: 'order' }]))
@@ -465,25 +477,78 @@ describe('POST /api/checkout/create promo claim', () => {
     expect(response.status).toBe(500)
     expect(body.success).toBe(false)
     expect(body.checkoutUrl).toBeUndefined()
-    expect(orderDeletes).toEqual(['order'])
+    expect(claimCalls()).toHaveLength(2)
+
+    // Deleting here could cascade away applications from a claim that actually
+    // committed, so the order must survive for reconciliation.
+    expect(orderDeletes).toEqual([])
     expect(gatewayEvents()).toEqual([])
     expect(mocks.createCoupon).not.toHaveBeenCalled()
     expect(mocks.createSession).not.toHaveBeenCalled()
     expect(mocks.createBill).not.toHaveBeenCalled()
   })
 
-  it('deletes the pending order when the claim request throws', async () => {
+  it('retries an ambiguous claim and returns 409 when the retry confirms PROMO_UNAVAILABLE', async () => {
     setup({
       promos: [
         makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
       ],
-      claimThrows: new Error('network down'),
+      claimErrors: [
+        {
+          code: 'XX000',
+          message: 'network connection lost',
+          details: null,
+          hint: null,
+        },
+        {
+          code: 'P0001',
+          message: 'PROMO_UNAVAILABLE',
+          details: null,
+          hint: null,
+        },
+      ],
+    })
+
+    const response = await POST(request([{ code: 'ORDER300', scope: 'order' }]))
+    const body = await response.json() as { success: boolean; code?: string }
+
+    expect(response.status).toBe(409)
+    expect(body).toMatchObject({ success: false, code: 'PROMO_UNAVAILABLE' })
+    expect(claimCalls()).toHaveLength(2)
+    expect(orderDeletes).toEqual(['order'])
+    expect(gatewayEvents()).toEqual([])
+  })
+
+  it('retries after a thrown claim request and continues when the retry succeeds', async () => {
+    setup({
+      promos: [
+        makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
+      ],
+      claimThrows: [new Error('network down')],
+    })
+
+    const response = await POST(request([{ code: 'ORDER300', scope: 'order' }]))
+
+    expect(response.status).toBe(200)
+    expect(claimCalls()).toHaveLength(2)
+    expect(orderDeletes).toEqual([])
+    expect(mocks.createCoupon).toHaveBeenCalledTimes(1)
+    expect(mocks.createSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the pending order when the claim request throws twice', async () => {
+    setup({
+      promos: [
+        makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
+      ],
+      claimThrows: [new Error('network down'), new Error('network down')],
     })
 
     const response = await POST(request([{ code: 'ORDER300', scope: 'order' }]))
 
     expect(response.status).toBe(500)
-    expect(orderDeletes).toEqual(['order'])
+    expect(claimCalls()).toHaveLength(2)
+    expect(orderDeletes).toEqual([])
     expect(gatewayEvents()).toEqual([])
   })
 
@@ -492,20 +557,20 @@ describe('POST /api/checkout/create promo claim', () => {
       promos: [
         makePromo({ id: 'order-promo', code: 'ORDER300', scope: 'order', discount_value: 300 }),
       ],
-      claimError: {
-        code: 'XX000',
-        message: 'network connection lost after commit',
-        details: null,
-        hint: null,
-      },
-      claimApplications: [
-        { promo_id: 'order-promo', scope: 'order', discount_cents: 300 },
+      claimErrors: [
+        {
+          code: 'XX000',
+          message: 'network connection lost after commit',
+          details: null,
+          hint: null,
+        },
       ],
     })
 
     const response = await POST(request([{ code: 'ORDER300', scope: 'order' }]))
 
     expect(response.status).toBe(200)
+    expect(claimCalls()).toHaveLength(2)
     expect(orderDeletes).toEqual([])
     expect(mocks.createCoupon).toHaveBeenCalledTimes(1)
     expect(mocks.createSession).toHaveBeenCalledTimes(1)

@@ -107,6 +107,8 @@ interface CheckoutError {
   code?: string
 }
 
+type PromoClaimError = { code?: string | null; message?: string | null } | null
+
 type CheckoutResult = CheckoutSessionResponse | CheckoutError
 
 function generateOrderNumber(): string {
@@ -715,84 +717,85 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     // the exact discounts this request calculated and increments all counters
     // in one transaction. No gateway request is made unless it succeeds.
     if (appliedPromos.length > 0) {
-      let claimError: { code?: string | null; message?: string | null } | null = null
-
-      try {
-        const result = await supabase.rpc('claim_order_promos', {
-          p_order_id: order.id,
-          p_promos: appliedPromos,
-        })
-        claimError = result.error
-      } catch (error) {
-        console.error('[API] Promo claim request threw:', error)
-        claimError = {
-          code: 'CLAIM_EXCEPTION',
-          message: error instanceof Error ? error.message : 'Unknown error',
+      const claimPromos = async (): Promise<PromoClaimError> => {
+        try {
+          const result = await supabase.rpc('claim_order_promos', {
+            p_order_id: order.id,
+            p_promos: appliedPromos,
+          })
+          return result.error
+        } catch (error) {
+          console.error('[API] Promo claim request threw:', error)
+          return {
+            code: 'CLAIM_EXCEPTION',
+            message: error instanceof Error ? error.message : 'Unknown error',
+          }
         }
       }
 
+      const isPromoUnavailable = (error: PromoClaimError): boolean =>
+        error?.code === 'P0001' &&
+        typeof error.message === 'string' &&
+        error.message.includes('PROMO_UNAVAILABLE')
+
+      const deleteUnpayableOrder = async (): Promise<void> => {
+        try {
+          const { error: deleteError } = await supabase.from('orders').delete().eq('id', order.id)
+          if (deleteError) {
+            console.error('[API] Failed to delete unpayable order after promo claim failure:', deleteError)
+          }
+        } catch (deleteException) {
+          console.error('[API] Deleting unpayable order after promo claim failure threw:', deleteException)
+        }
+      }
+
+      const promoUnavailableResponse = (): NextResponse<CheckoutResult> =>
+        NextResponse.json(
+          {
+            success: false,
+            error: 'One of your promo codes is no longer available. Please review your cart and try again.',
+            code: 'PROMO_UNAVAILABLE',
+          },
+          { status: 409 }
+        )
+
+      const claimError = await claimPromos()
+
       if (claimError) {
         console.error('[API] Failed to claim promo usage:', claimError)
-        const unavailable =
-          claimError.code === 'P0001' &&
-          typeof claimError.message === 'string' &&
-          claimError.message.includes('PROMO_UNAVAILABLE')
 
-        // An error response does not prove the transaction rolled back: the
-        // response can be lost after the claim commits. Read the application
-        // rows before deleting an order that may already own the capacity.
-        let claimCommitted = false
-        if (!unavailable) {
-          try {
-            const { data: applications, error: applicationsError } = await supabase
-              .from('order_promo_applications')
-              .select('promo_id, scope, discount_cents')
-              .eq('order_id', order.id)
-
-            if (applicationsError) {
-              console.error('[API] Failed to inspect promo applications after claim error:', applicationsError)
-            } else if (applications && applications.length === appliedPromos.length) {
-              claimCommitted = appliedPromos.every((promo) =>
-                applications.some((application) =>
-                  application.promo_id === promo.promo_id &&
-                  application.scope === promo.scope &&
-                  application.discount_cents === promo.discount_cents
-                )
-              )
-            }
-          } catch (inspectException) {
-            console.error('[API] Inspecting promo applications after claim error threw:', inspectException)
-          }
+        // A definitive PROMO_UNAVAILABLE proves the function raised and rolled
+        // back: no applications were written and no counter moved, so the
+        // pending order is safe to remove.
+        if (isPromoUnavailable(claimError)) {
+          await deleteUnpayableOrder()
+          return promoUnavailableResponse()
         }
 
-        if (!claimCommitted) {
-          try {
-            const { error: deleteError } = await supabase.from('orders').delete().eq('id', order.id)
-            if (deleteError) {
-              console.error('[API] Failed to delete unpayable order after promo claim failure:', deleteError)
-            }
-          } catch (deleteException) {
-            console.error('[API] Deleting unpayable order after promo claim failure threw:', deleteException)
-          }
+        // Any other error is ambiguous: the response can be lost after the
+        // claim commits, or arrive while the claim is still in flight. The RPC
+        // is idempotent for the same order + promos, so retry it. A retry that
+        // meets an in-flight claim waits on the order row lock and then returns
+        // early once the first claim commits.
+        const retryError = await claimPromos()
 
-          if (unavailable) {
-            return NextResponse.json(
-              {
-                success: false,
-                error: 'One of your promo codes is no longer available. Please review your cart and try again.',
-                code: 'PROMO_UNAVAILABLE',
-              },
-              { status: 409 }
-            )
-          }
-
+        if (!retryError) {
+          console.warn('[API] Promo claim retry succeeded after an ambiguous error; continuing with the committed applications.')
+        } else if (isPromoUnavailable(retryError)) {
+          console.error('[API] Promo claim retry confirmed the promo is unavailable:', retryError)
+          await deleteUnpayableOrder()
+          return promoUnavailableResponse()
+        } else {
+          // Still inconclusive. Do not delete: the order may own claimed
+          // capacity, and deleting it would cascade the application rows away
+          // while the counters stay incremented. Leave the pending order for
+          // reconciliation instead.
+          console.error('[API] Promo claim remained inconclusive after retry; leaving the pending order for reconciliation:', retryError)
           return NextResponse.json(
             { success: false, error: 'Unable to apply promo codes. Please try again.', code: 'PROMO_CLAIM_FAILED' },
             { status: 500 }
           )
         }
-
-        console.warn('[API] Promo claim reported an error after committing; continuing with the committed applications.')
       }
     }
 

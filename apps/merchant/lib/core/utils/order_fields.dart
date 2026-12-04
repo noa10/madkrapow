@@ -25,8 +25,11 @@ extension OrderPosFields on OrdersRow {
       isCounterPickupOrder(source: source, deliveryType: deliveryType);
 
   /// A counter take-away the POS completed on payment: the money is settled,
-  /// but the kitchen still has to cook it.
-  bool get isDeliveredCounterPickup => status == 'delivered' && isCounterPickup;
+  /// but the kitchen still has to cook it. Requires a kitchen status so a
+  /// legacy delivered pickup (which was never kitchen-tracked) is not
+  /// mistaken for a POS-completed ticket.
+  bool get isDeliveredCounterPickup =>
+      status == 'delivered' && isCounterPickup && kitchenStatus != null;
 }
 
 /// Whether the order is a counter take-away (the POS take-away flow).

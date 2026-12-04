@@ -345,22 +345,10 @@ BEGIN
     now()
   );
 
-  -- Completion occurs only after the successful payment is persisted. Both
-  -- writes and the audit events are part of this function's transaction.
-  IF v_order_type = 'take_away' THEN
-    UPDATE public.orders
-       SET status = 'delivered', kitchen_status = 'paid', updated_at = now()
-     WHERE id = v_order_id;
-
-    INSERT INTO public.order_events (order_id, event_type, old_value, new_value, actor_id)
-    VALUES (v_order_id, 'status_changed', jsonb_build_object('status', 'paid'),
-      jsonb_build_object('status', 'delivered', 'reason', 'payment_collected'), p_actor_id);
-
-    INSERT INTO public.order_events (order_id, event_type, old_value, new_value, actor_id)
-    VALUES (v_order_id, 'kitchen_status_changed', jsonb_build_object('kitchen_status', NULL),
-      jsonb_build_object('kitchen_status', 'paid'), p_actor_id);
-  END IF;
-
+  -- The creation event is written while the order is still `paid`. The
+  -- merchant-notification trigger re-reads the order row and only enqueues a
+  -- push for pending/paid/accepted/preparing, so emitting this after the
+  -- completion UPDATE below would silently drop the new-order alert.
   INSERT INTO public.order_events (
     order_id,
     event_type,
@@ -381,6 +369,22 @@ BEGIN
       'total_cents', v_subtotal
     )
   );
+
+  -- Completion occurs only after the successful payment is persisted. Both
+  -- writes and the audit events are part of this function's transaction.
+  IF v_order_type = 'take_away' THEN
+    UPDATE public.orders
+       SET status = 'delivered', kitchen_status = 'paid', updated_at = now()
+     WHERE id = v_order_id;
+
+    INSERT INTO public.order_events (order_id, event_type, old_value, new_value, actor_id)
+    VALUES (v_order_id, 'status_changed', jsonb_build_object('status', 'paid'),
+      jsonb_build_object('status', 'delivered', 'reason', 'payment_collected'), p_actor_id);
+
+    INSERT INTO public.order_events (order_id, event_type, old_value, new_value, actor_id)
+    VALUES (v_order_id, 'kitchen_status_changed', jsonb_build_object('kitchen_status', NULL),
+      jsonb_build_object('kitchen_status', 'paid'), p_actor_id);
+  END IF;
 
   RETURN jsonb_build_object(
     'order_id', v_order_id,
@@ -524,6 +528,13 @@ AS $$
 DECLARE
   v_current TEXT;
 BEGIN
+  -- NULL comparisons are NULL, not false: without this guard a NULL expected
+  -- or next value slips past both the whitelist and the CAS below, and a NULL
+  -- next would clear kitchen_status and drop the ticket from the queue.
+  IF p_expected IS NULL OR p_next IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'invalid_transition');
+  END IF;
+
   IF NOT (
     (p_expected = 'paid' AND p_next = 'preparing')
     OR (p_expected = 'preparing' AND p_next = 'ready')

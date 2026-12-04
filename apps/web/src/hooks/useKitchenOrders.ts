@@ -44,6 +44,10 @@ export function useKitchenOrders() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const refreshRef = useRef<() => void>(() => {});
   const visibleIdsRef = useRef<Set<string>>(new Set());
+  // The realtime channel subscribes before the first fetch resolves; until a
+  // snapshot exists we cannot tell a genuinely new ticket from an update to
+  // one that was already on the board.
+  const hasSnapshotRef = useRef(false);
   const refresh = useCallback(() => refreshRef.current(), []);
 
   useEffect(() => {
@@ -105,6 +109,7 @@ export function useKitchenOrders() {
           : [next, ...current];
       }, data || []);
       visibleIdsRef.current = new Set(snapshot.map((order) => order.id));
+      hasSnapshotRef.current = true;
       setHasLoaded(true);
       if (request > latestFailure) {
         clearTimeout(retry);
@@ -156,7 +161,9 @@ export function useKitchenOrders() {
           else visibleIdsRef.current.delete(nextOrder.id);
           // A counter take-away completed at payment enters the board on its
           // UPDATE to `delivered`; alert once, when it first becomes a ticket.
-          if (activeNow && !wasVisible) {
+          // Ignore events that land before the first snapshot: their previous
+          // visibility is unknown, so alerting would fire on ordinary updates.
+          if (activeNow && !wasVisible && hasSnapshotRef.current) {
             window.dispatchEvent(new Event("new-order-alert"));
           }
           setOrders((prev) => {

@@ -74,6 +74,31 @@ class _FailingOrderRepository extends Fake implements PosRepository {
   }
 }
 
+class _SuccessfulOrderRepository extends Fake implements PosRepository {
+  _SuccessfulOrderRepository({this.orderStatus});
+
+  final String? orderStatus;
+
+  @override
+  Future<PosCreateOrderResult> createOrder({
+    required List<Map<String, dynamic>> items,
+    required PosOrderType orderType,
+    required PosPaymentMethod paymentMethod,
+    String? tableId,
+    int? pax,
+    String? customerName,
+  }) async => PosCreateOrderResult(
+    orderId: 'o1',
+    orderNumber: 'MK-1',
+    displayCode: 'MK-1',
+    totalCents: 1250,
+    status: 'paid',
+    tableLabel: null,
+    pax: null,
+    orderStatus: orderStatus,
+  );
+}
+
 class _ClosingRepository extends Fake implements PosRepository {
   @override
   Future<PosCloseResult> closeTable(
@@ -614,4 +639,75 @@ void main() {
     expect(container.read(posSaleProvider).cart, isEmpty);
     expect(container.read(posSaleProvider).selectedTableId, isNull);
   });
+
+  testWidgets('a take-away completed at payment reads as completed', (
+    tester,
+  ) async {
+    await _pumpTakeAwaySale(
+      tester,
+      _SuccessfulOrderRepository(orderStatus: 'delivered'),
+    );
+
+    await _submitCashSale(tester);
+
+    expect(find.textContaining('Order MK-1 paid'), findsOneWidget);
+    expect(find.textContaining('· completed'), findsOneWidget);
+  });
+
+  testWidgets('an ordinary paid take-away keeps the plain paid message', (
+    tester,
+  ) async {
+    await _pumpTakeAwaySale(tester, _SuccessfulOrderRepository());
+
+    await _submitCashSale(tester);
+
+    expect(find.textContaining('Order MK-1 paid'), findsOneWidget);
+    expect(find.textContaining('· completed'), findsNothing);
+  });
+}
+
+Future<void> _pumpTakeAwaySale(
+  WidgetTester tester,
+  PosRepository repository,
+) async {
+  tester.view.physicalSize = const Size(1200, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final container = ProviderContainer(
+    overrides: [
+      staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+      posRepositoryProvider.overrideWith((ref) => repository),
+      posRealtimeWatcherProvider.overrideWith((ref) {}),
+      posBoardProvider.overrideWith(
+        (ref) async => const PosBoardData(tables: [_table], openOrders: []),
+      ),
+      posMenuProvider.overrideWith(
+        (ref) async => const PosMenuData(
+          categories: [],
+          menuItems: [_item],
+          modifierGroupsByItem: {},
+        ),
+      ),
+    ],
+  );
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: PosScreen()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  container.read(posSaleProvider.notifier)
+    ..setOrderType(PosOrderType.takeAway)
+    ..setCustomerName('Aina')
+    ..addItem(_item);
+  await tester.pump();
+}
+
+Future<void> _submitCashSale(WidgetTester tester) async {
+  await tester.tap(find.text('Charge RM 12.50'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Cash received'));
+  await tester.pumpAndSettle();
 }

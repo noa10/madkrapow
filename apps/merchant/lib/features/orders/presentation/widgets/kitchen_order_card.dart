@@ -534,9 +534,7 @@ class KitchenOrderCard extends StatelessWidget {
 /// receives it, so the order status says nothing about the cooking. Its
 /// `kitchen_status` (paid / preparing) is the useful state.
 String _ticketStatus(OrdersRow order) =>
-    order.isDeliveredCounterPickup && order.kitchenStatus != null
-    ? order.kitchenStatus!
-    : order.status;
+    order.isDeliveredCounterPickup ? order.kitchenStatus! : order.status;
 
 Color _ageColor(BuildContext context, DateTime createdAt, DateTime now) {
   final theme = Theme.of(context);

@@ -13,6 +13,7 @@ import { getServiceClient } from '@/lib/supabase/server'
 import { loadPrintOrder } from './order-loader'
 import {
   AUTO_COMPLETED_PICKUP_OR_FILTER,
+  PRINTED_EVENT_PREFIX,
   buildJobBytes,
   jobTypesForOrder,
   printedMarkerFor,
@@ -49,6 +50,36 @@ export interface ClaimedJob {
   bytes: string
 }
 
+/** Keep each `in.(...)` URL short enough for PostgREST. */
+const MARKER_BATCH_SIZE = 100
+
+/**
+ * Every `printed_*` marker for the candidate orders, keyed `orderId:eventType`.
+ *
+ * Batched so a poll costs a handful of queries instead of two per order per
+ * job type — completed pickups stay in the look-back window long after their
+ * docket and receipt have printed.
+ */
+async function fetchPrintedMarkers(
+  supabase: ReturnType<typeof getServiceClient>,
+  orderIds: string[]
+): Promise<Set<string>> {
+  const printed = new Set<string>()
+  for (let i = 0; i < orderIds.length; i += MARKER_BATCH_SIZE) {
+    const batch = orderIds.slice(i, i + MARKER_BATCH_SIZE)
+    const { data, error } = await supabase
+      .from('order_events')
+      .select('order_id, event_type')
+      .in('order_id', batch)
+      .like('event_type', `${PRINTED_EVENT_PREFIX}%`)
+    if (error) throw new Error(`Failed to load print markers: ${error.message}`)
+    for (const marker of (data ?? []) as { order_id: string; event_type: string }[]) {
+      printed.add(`${marker.order_id}:${marker.event_type}`)
+    }
+  }
+  return printed
+}
+
 /**
  * Print jobs that became due inside the channel's window and have not printed
  * yet. Returns an empty list when auto-printing is switched off in settings.
@@ -78,9 +109,19 @@ export async function claimPendingJobs(via: 'bridge' | 'staff'): Promise<Claimed
     .order('created_at', { ascending: true })
   if (error) throw new Error(`Failed to load orders: ${error.message}`)
 
+  const candidates = orders ?? []
   const jobs: ClaimedJob[] = []
 
-  for (const row of orders ?? []) {
+  // A completed pickup keeps matching until it leaves the window, so on a busy
+  // day the candidate list holds hundreds of already-printed orders. Resolve
+  // every print marker in a few batched queries instead of re-checking each
+  // order and job type one round-trip at a time on every poll.
+  const printed = await fetchPrintedMarkers(
+    supabase,
+    candidates.map((row) => row.id as string)
+  )
+
+  for (const row of candidates) {
     const types = jobTypesForOrder({
       source: row.source as string,
       status: row.status as string,
@@ -89,6 +130,11 @@ export async function claimPendingJobs(via: 'bridge' | 'staff'): Promise<Claimed
     })
     // A pending web checkout is an abandoned cart: no jobs, nothing to print.
     if (types.length === 0) continue
+
+    const pendingTypes = types.filter(
+      (type) => !printed.has(`${row.id}:${printedMarkerFor(type)}`)
+    )
+    if (pendingTypes.length === 0) continue
 
     // The order may have been deleted/voided since the query above. Confirm it
     // still exists before doing the (more expensive) render work; the marker
@@ -100,15 +146,8 @@ export async function claimPendingJobs(via: 'bridge' | 'staff'): Promise<Claimed
       .maybeSingle()
     if (!liveOrder) continue
 
-    for (const type of types) {
+    for (const type of pendingTypes) {
       const marker = printedMarkerFor(type)
-      const { data: existing } = await supabase
-        .from('order_events')
-        .select('id')
-        .eq('order_id', row.id)
-        .eq('event_type', marker)
-        .limit(1)
-      if (existing && existing.length > 0) continue
 
       // The order may have been deleted/voided since the query above.
       const order = await loadPrintOrder(supabase, row.id)

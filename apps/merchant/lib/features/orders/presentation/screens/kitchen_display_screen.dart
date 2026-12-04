@@ -20,10 +20,6 @@ const _kitchenActionLabels = {
   'preparing': 'Mark Ready',
 };
 
-/// Kitchen progress for a counter take-away the POS completed on payment.
-/// These tickets are already `delivered`, so progress is tracked separately.
-const _kitchenStatusTransitions = {'paid': 'preparing', 'preparing': 'ready'};
-
 class KitchenDisplayScreen extends ConsumerStatefulWidget {
   const KitchenDisplayScreen({super.key});
 
@@ -78,7 +74,7 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
   /// The kitchen's own next step on a POS-completed counter take-away.
   String? _nextKitchenStatusFor(OrdersRow order) {
     if (!order.isDeliveredCounterPickup) return null;
-    return _kitchenStatusTransitions[order.kitchenStatus];
+    return _kitchenTransitions[order.kitchenStatus];
   }
 
   /// A ready counter take-away has no provider to close it, so the pass
@@ -108,18 +104,17 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     final nextStatus = _nextStatusFor(order);
     if (nextKitchenStatus == null && nextStatus == null) return;
 
+    final repo = ref.read(merchantOrderRepositoryProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final repo = ref.read(merchantOrderRepositoryProvider);
-      final container = ProviderScope.containerOf(context, listen: false);
       if (nextKitchenStatus != null) {
         await repo.updateKitchenStatus(order.id, nextKitchenStatus);
       } else {
         await repo.updateOrderStatus(order.id, nextStatus!);
       }
-      container.invalidate(kitchenOrderCardsProvider);
-      container.invalidate(adminOrdersProvider);
-      container.invalidate(adminOrderDetailProvider(order.id));
     } catch (e) {
+      // A 409 means another device already moved this ticket. The board must
+      // resync either way, or the stale card lingers until the 30s timer.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -128,6 +123,10 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
           ),
         );
       }
+    } finally {
+      container.invalidate(kitchenOrderCardsProvider);
+      container.invalidate(adminOrdersProvider);
+      container.invalidate(adminOrderDetailProvider(order.id));
     }
   }
 

@@ -151,6 +151,23 @@ export function isCounterPickup(
 }
 
 /**
+ * A counter take-away the POS completed at payment. `kitchen_status` is the
+ * marker: legacy delivered counter orders have it null and keep the old flow.
+ */
+export function isAutoCompletedCounterPickup(
+  status: string | null | undefined,
+  source: string | null | undefined,
+  deliveryType: string | null | undefined,
+  kitchenStatus: string | null | undefined
+): boolean {
+  return (
+    status === 'delivered' &&
+    kitchenStatus != null &&
+    isCounterPickup(source, deliveryType)
+  );
+}
+
+/**
  * Subset of `VALID_FORWARD_TRANSITIONS` accepted as admin status requests.
  * The route completes counter self-pickup orders when ready is requested;
  * other `picked_up`/`delivered` updates normally come from provider webhooks.

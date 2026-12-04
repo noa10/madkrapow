@@ -533,7 +533,13 @@ class _OrderDetailContent extends StatelessWidget {
 
         const SizedBox(height: 16),
 
-        CancelOrderButton(orderId: order.id, currentStatus: order.status),
+        CancelOrderButton(
+          orderId: order.id,
+          currentStatus: order.status,
+          source: order.source,
+          deliveryType: order.deliveryType,
+          kitchenStatus: order.kitchenStatus,
+        ),
       ],
     );
   }

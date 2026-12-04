@@ -16,6 +16,8 @@
  * and the client filter cannot drift.
  */
 
+import { isCounterPickup } from './status'
+
 export const KITCHEN_ACTIVE_STATUSES = [
   'paid',
   'accepted',
@@ -37,8 +39,7 @@ export function isKitchenActive(order: {
     // food still has to be cooked. It stays on the board until the kitchen
     // marks it ready; every other delivered order is finished.
     return (
-      order.source === 'counter' &&
-      order.delivery_type === 'self_pickup' &&
+      isCounterPickup(order.source, order.delivery_type) &&
       (KITCHEN_COUNTER_PICKUP_STATUSES as readonly string[]).includes(
         order.kitchen_status ?? ''
       )
@@ -55,5 +56,11 @@ export function isKitchenActive(order: {
  * PostgREST `or=` expression matching {@link isKitchenActive}, so the initial
  * fetch cannot be crowded out by completed orders or abandoned checkouts.
  */
-export const KITCHEN_QUEUE_OR_FILTER =
-  'status.in.(paid,accepted,preparing,ready),and(status.eq.pending,delivery_type.eq.dine_in),and(status.eq.pending,source.eq.counter),and(status.eq.delivered,source.eq.counter,delivery_type.eq.self_pickup,kitchen_status.in.(paid,preparing))'
+export const KITCHEN_QUEUE_OR_FILTER = [
+  `status.in.(${KITCHEN_ACTIVE_STATUSES.join(',')})`,
+  'and(status.eq.pending,delivery_type.eq.dine_in)',
+  'and(status.eq.pending,source.eq.counter)',
+  // Built from the same constants as `isKitchenActive` so the fetch filter
+  // cannot drift from the in-memory predicate.
+  `and(status.eq.delivered,source.eq.counter,delivery_type.eq.self_pickup,kitchen_status.in.(${KITCHEN_COUNTER_PICKUP_STATUSES.join(',')}))`,
+].join(',')

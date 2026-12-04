@@ -96,12 +96,15 @@ function buildMockClient(opts: Opts = {}) {
     from(table: string) {
       const filters: Array<(row: Record<string, unknown>) => boolean> = []
       const equals: Record<string, unknown> = {}
+      const inValues: Record<string, unknown[]> = {}
+      let likeFilter: { column: string; pattern: string } | null = null
       const builder: {
         cols?: string
         select: (cols?: string) => unknown
         eq: (col: string, val: unknown) => unknown
         in: (col: string, vals: unknown[]) => unknown
         gte: (col: string, val: unknown) => unknown
+        like: (col: string, pattern: string) => unknown
         or: (filter: string) => unknown
         order: (col: string, opts?: unknown) => unknown
         range: () => Promise<{ data: unknown; error: null }>
@@ -119,11 +122,16 @@ function buildMockClient(opts: Opts = {}) {
           return builder
         },
         in(col: string, vals: unknown[]) {
+          inValues[col] = vals
           filters.push((row) => vals.includes(row[col]))
           return builder
         },
         gte(col: string, val: unknown) {
           filters.push((row) => String(row[col]) >= String(val))
+          return builder
+        },
+        like(col: string, pattern: string) {
+          likeFilter = { column: col, pattern }
           return builder
         },
         or(filter: string) {
@@ -174,6 +182,24 @@ function buildMockClient(opts: Opts = {}) {
           else if (table === 'order_item_modifiers') resolve({ data: [], error: null })
           else if (table === 'payments') resolve({ data: [{ method: 'cash', raw: null }], error: null })
           else if (table === 'order_events') {
+            if (likeFilter) {
+              // Batched marker lookup: every `printed_*` marker for the
+              // candidate order ids.
+              const ids = (inValues.order_id ?? []) as string[]
+              const prefix = likeFilter.pattern.replace(/%$/, '')
+              const rows = opts.realisticClaims
+                ? [...markers]
+                    .map((entry) => entry.split(':'))
+                    .filter(([orderId, eventType]) => ids.includes(orderId) && eventType.startsWith(prefix))
+                    .map(([order_id, event_type]) => ({ order_id, event_type }))
+                : opts.printedMarkerExists
+                  ? ids.flatMap((id) =>
+                      ['printed_kitchen_docket', 'printed_receipt'].map((event_type) => ({ order_id: id, event_type }))
+                    )
+                  : []
+              resolve({ data: rows, error: null })
+              return
+            }
             const exists = opts.realisticClaims
               ? markers.has(`${equals.order_id}:${equals.event_type}`)
               : opts.printedMarkerExists

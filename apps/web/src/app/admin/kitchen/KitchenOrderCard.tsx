@@ -31,6 +31,7 @@ import { isPrintBridgeConfigured, printViaBridge } from '@/lib/printing/client';
 import { getOrderDisplayCode } from '@/lib/utils/order-code';
 import { formatMoney, orderTotalCents } from '@/lib/orders/money';
 import { isCounterPickup } from '@/lib/orders/status';
+import { KITCHEN_COUNTER_PICKUP_STATUSES } from '@/lib/orders/kitchen';
 import { statusConfigFor } from './utils/order-status';
 import { formatElapsed, ticketAge, type TicketAge } from './utils/ticket-age';
 import type { KitchenItem } from './hooks/useKitchenOrderItems';
@@ -385,13 +386,15 @@ function KitchenStatusTransitionButtons({
   const usesKitchenRoute =
     currentStatus === 'delivered' &&
     isCounterPickup(source, deliveryType) &&
-    (kitchenStatus === 'paid' || kitchenStatus === 'preparing');
+    (KITCHEN_COUNTER_PICKUP_STATUSES as readonly string[]).includes(
+      kitchenStatus ?? ''
+    );
 
-  const kitchenStep = !usesKitchenRoute
-    ? undefined
-    : kitchenStatus === 'paid'
-    ? { status: 'paid', label: 'Start Preparing', icon: Flame, next: 'preparing' }
-    : { status: 'preparing', label: 'Mark Ready', icon: Package, next: 'ready' };
+  // Reuse the shared flow entry so the label and icon cannot drift from the
+  // ordinary preparing/ready steps.
+  const kitchenStep = usesKitchenRoute
+    ? KITCHEN_STATUS_FLOW.find((step) => step.status === kitchenStatus)
+    : undefined;
 
   const currentStep = KITCHEN_STATUS_FLOW.find(
     (s) => s.status === currentStatus

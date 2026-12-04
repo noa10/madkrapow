@@ -29,6 +29,7 @@ import {
   renderJob,
 } from './jobs'
 import type { PrintJobType, PrintOrder } from './jobs'
+import { isCounterPickup } from '@/lib/orders/status'
 import {
   DEFAULT_PRINT_STORE_SETTINGS,
   charsPerLineFor,
@@ -54,8 +55,7 @@ export function isAutoCompletedPickup(order: {
 }): boolean {
   return (
     order.status === 'delivered' &&
-    order.source === 'counter' &&
-    order.delivery_type === 'self_pickup' &&
+    isCounterPickup(order.source, order.delivery_type) &&
     order.kitchen_status != null
   )
 }

@@ -37,7 +37,8 @@ function clientFor(
   currentStatus: string,
   deliveryType = 'dine_in',
   source = 'web',
-  conflict = false
+  conflict = false,
+  kitchenStatus: string | null = null
 ) {
   const updates: Record<string, unknown>[] = []
   const events: Record<string, unknown>[] = []
@@ -50,7 +51,12 @@ function clientFor(
           single: async () => ({
             data:
               table === 'orders'
-                ? { status: currentStatus, delivery_type: deliveryType, source }
+                ? {
+                    status: currentStatus,
+                    delivery_type: deliveryType,
+                    source,
+                    kitchen_status: kitchenStatus,
+                  }
                 : null,
             error: null,
           }),
@@ -83,9 +89,10 @@ function auth(
   currentStatus: string,
   deliveryType = 'dine_in',
   source = 'web',
-  conflict = false
+  conflict = false,
+  kitchenStatus: string | null = null
 ) {
-  const client = clientFor(currentStatus, deliveryType, source, conflict)
+  const client = clientFor(currentStatus, deliveryType, source, conflict, kitchenStatus)
   return {
     client,
     user: { id: 'staff-user', app_metadata: { role } },
@@ -250,6 +257,51 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
     expect(session.client.updates).toEqual([
       expect.objectContaining({ status: 'ready' }),
     ])
+  })
+
+  it('lets a manager cancel a completed POS take-away', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'counter', false, 'preparing')
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, status: 'cancelled' })
+    expect(session.client.updates).toEqual([
+      expect.objectContaining({ status: 'cancelled' }),
+    ])
+    expect(session.client.events).toEqual([
+      expect.objectContaining({
+        old_value: { status: 'delivered' },
+        new_value: { status: 'cancelled' },
+      }),
+    ])
+  })
+
+  it('does not let a cashier cancel a completed POS take-away', async () => {
+    const session = auth('cashier', 'delivered', 'self_pickup', 'counter', false, 'paid')
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(403)
+    expect(session.client.updates).toEqual([])
+  })
+
+  it('does not let a delivered web pickup be cancelled through the POS path', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'web', false, 'paid')
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(400)
+    expect(session.client.updates).toEqual([])
+  })
+
+  it('does not let a legacy delivered counter pickup without kitchen state be cancelled', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'counter', false, null)
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(400)
+    expect(session.client.updates).toEqual([])
   })
 
   it('stops a cashier from marking an order paid manually', async () => {

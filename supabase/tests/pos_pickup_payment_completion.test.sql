@@ -34,6 +34,11 @@ SELECT is((SELECT count(*) FROM pos_results WHERE (method IN ('cash','qr_pay') A
 SELECT is((SELECT count(*) FROM public.orders o JOIN pos_results r ON o.id = (r.result->>'order_id')::uuid WHERE r.method IN ('cash','qr_pay') AND o.kitchen_status = 'paid'), 2::bigint, 'new counter pickups start in the kitchen queue');
 SELECT is((SELECT o.kitchen_status FROM public.orders o JOIN pos_results r ON o.id = (r.result->>'order_id')::uuid WHERE r.method = 'dine_in'), NULL::text, 'new dine-in does not receive separate kitchen state');
 
+-- The merchant new-order push reads the order row when the `created` event is
+-- inserted; completing the order first would hide it from the trigger.
+SELECT pg_temp.pos_order('POS-COMP-NOTIFY', 'take_away', 'cash');
+SELECT is((SELECT count(*) FROM public.merchant_notification_outbox o JOIN public.orders ord ON ord.id = o.order_id WHERE ord.order_number = 'POS-COMP-NOTIFY' AND o.source_event_type = 'created'), 1::bigint, 'counter take-away still enqueues the merchant new-order push');
+
 -- Legacy pending orders settled by the counter RPC.
 INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents) VALUES
  ('f2000000-0000-4000-8000-000000000010', 'POS-COMP-PENDING-CASH', 'pending', 'counter', 'self_pickup', 1450, 1450),
@@ -80,6 +85,9 @@ SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-0000000
 SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000015', 'ready', 'preparing', NULL)->>'code', 'invalid_transition', 'ready ticket cannot be reset');
 SELECT is(public.advance_counter_pickup_kitchen(gen_random_uuid(), 'paid', 'preparing', NULL)->>'code', 'not_found', 'unknown order is not found');
 SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000011', 'paid', 'cooking', NULL)->>'code', 'invalid_transition', 'unknown next state is rejected');
+SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000011', 'paid', NULL, NULL)->>'code', 'invalid_transition', 'NULL next state is rejected');
+SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000011', NULL, 'preparing', NULL)->>'code', 'invalid_transition', 'NULL expected state is rejected');
+SELECT is((SELECT kitchen_status FROM public.orders WHERE id = 'f2000000-0000-4000-8000-000000000011'), 'paid', 'a NULL transition never clears the kitchen queue state');
 SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000011', 'paid', 'preparing', NULL)->>'kitchen_status', 'preparing', 'second paid ticket advances to preparing');
 SELECT is(public.advance_counter_pickup_kitchen('f2000000-0000-4000-8000-000000000011', 'paid', 'preparing', NULL)->>'code', 'conflict', 'expected state must match persisted state');
 SELECT ok(NOT has_function_privilege('anon', 'public.advance_counter_pickup_kitchen(uuid,text,text,uuid)', 'EXECUTE') AND NOT has_function_privilege('authenticated', 'public.advance_counter_pickup_kitchen(uuid,text,text,uuid)', 'EXECUTE') AND has_function_privilege('service_role', 'public.advance_counter_pickup_kitchen(uuid,text,text,uuid)', 'EXECUTE'), 'kitchen transition RPC is service-role only');

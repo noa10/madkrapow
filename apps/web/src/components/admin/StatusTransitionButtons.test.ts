@@ -37,7 +37,7 @@ function render(
   currentStatus = 'paid',
   isGrabFood = true,
   onStatusUpdate = vi.fn(),
-  context: { source?: string; deliveryType?: string } = {}
+  context: { source?: string; deliveryType?: string; kitchenStatus?: string | null } = {}
 ) {
   getCachedAdminAuth.mockReturnValue({ role: role.current })
   return StatusTransitionButtons({ orderId: 'order-1', currentStatus, isGrabFood, onStatusUpdate, ...context })
@@ -184,5 +184,24 @@ describe('counter take-away completion', () => {
       body: JSON.stringify({ status: 'delivered' }),
     })
     expect(onStatusUpdate).toHaveBeenCalledWith('delivered')
+  })
+
+  it('offers Cancel Order for a completed counter take-away with kitchen state', () => {
+    for (const kitchenStatus of ['paid', 'preparing', 'ready']) {
+      expect(
+        findButton(
+          render('delivered', false, vi.fn(), { ...counterPickup, kitchenStatus }),
+          'Cancel Order'
+        )
+      ).toBeDefined()
+    }
+  })
+
+  it.each([
+    ['web pickup', { source: 'web', deliveryType: 'self_pickup', kitchenStatus: 'paid' }],
+    ['legacy pickup', { ...counterPickup, kitchenStatus: null }],
+    ['delivery', { source: 'counter', deliveryType: 'delivery', kitchenStatus: 'paid' }],
+  ])('does not offer cancellation for a delivered %s order', (_label, context) => {
+    expect(findButton(render('delivered', false, vi.fn(), context), 'Cancel Order')).toBeUndefined()
   })
 })

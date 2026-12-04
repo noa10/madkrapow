@@ -41,8 +41,9 @@ function clientFor(
   deliveryType = 'dine_in',
   source = 'web',
   conflict = false,
-  rereadStatus?: string
+  options: { rereadStatus?: string | null; kitchenStatus?: string | null } = {}
 ) {
+  const { rereadStatus, kitchenStatus = null } = options
   const updates: Record<string, unknown>[] = []
   const events: Record<string, unknown>[] = []
   let orderReads = 0
@@ -58,7 +59,12 @@ function clientFor(
             const status =
               orderReads === 1 ? currentStatus : rereadStatus ?? currentStatus
             return {
-              data: { status, delivery_type: deliveryType, source },
+              data: {
+                status,
+                delivery_type: deliveryType,
+                source,
+                kitchen_status: kitchenStatus,
+              },
               error: null,
             }
           },
@@ -92,14 +98,14 @@ function auth(
   deliveryType = 'dine_in',
   source = 'web',
   conflict = false,
-  rereadStatus?: string
+  options: { rereadStatus?: string | null; kitchenStatus?: string | null } = {}
 ) {
   const client = clientFor(
     currentStatus,
     deliveryType,
     source,
     conflict,
-    rereadStatus
+    options
   )
   return {
     client,
@@ -265,6 +271,51 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
     expect(session.client.updates).toEqual([
       expect.objectContaining({ status: 'ready' }),
     ])
+  })
+
+  it('lets a manager cancel a completed POS take-away', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'counter', false, { kitchenStatus: 'preparing' })
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, status: 'cancelled' })
+    expect(session.client.updates).toEqual([
+      expect.objectContaining({ status: 'cancelled' }),
+    ])
+    expect(session.client.events).toEqual([
+      expect.objectContaining({
+        old_value: { status: 'delivered' },
+        new_value: { status: 'cancelled' },
+      }),
+    ])
+  })
+
+  it('does not let a cashier cancel a completed POS take-away', async () => {
+    const session = auth('cashier', 'delivered', 'self_pickup', 'counter', false, { kitchenStatus: 'paid' })
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(403)
+    expect(session.client.updates).toEqual([])
+  })
+
+  it('does not let a delivered web pickup be cancelled through the POS path', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'web', false, { kitchenStatus: 'paid' })
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(400)
+    expect(session.client.updates).toEqual([])
+  })
+
+  it('does not let a legacy delivered counter pickup without kitchen state be cancelled', async () => {
+    const session = auth('manager', 'delivered', 'self_pickup', 'counter', false, { kitchenStatus: null })
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('cancelled') as never, context() as never)
+    expect(response.status).toBe(400)
+    expect(session.client.updates).toEqual([])
   })
 
   it('stops a cashier from marking an order paid manually', async () => {
@@ -446,7 +497,7 @@ describe('POST /api/admin/orders/[id]/status idempotency', () => {
   })
 
   it('returns an idempotent success when the compare-and-set loses to the same target', async () => {
-    const session = auth('cashier', 'paid', 'dine_in', 'counter', true, 'preparing')
+    const session = auth('cashier', 'paid', 'dine_in', 'counter', true, { rereadStatus: 'preparing' })
     requireRoleMock.mockResolvedValue(session)
 
     const response = await POST(makeRequest('preparing') as never, context() as never)
@@ -461,7 +512,7 @@ describe('POST /api/admin/orders/[id]/status idempotency', () => {
   })
 
   it('returns 409 when the re-read shows a genuinely different state', async () => {
-    const session = auth('cashier', 'paid', 'dine_in', 'counter', true, 'cancelled')
+    const session = auth('cashier', 'paid', 'dine_in', 'counter', true, { rereadStatus: 'cancelled' })
     requireRoleMock.mockResolvedValue(session)
 
     const response = await POST(makeRequest('preparing') as never, context() as never)

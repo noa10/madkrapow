@@ -683,6 +683,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         isGrabFood={order.source === "grabfood"}
         source={order.source}
         deliveryType={order.delivery_type}
+        kitchenStatus={order.kitchen_status}
         onStatusUpdate={(newStatus) => setOrder(prev => prev ? { ...prev, status: newStatus } : null)}
       />
 

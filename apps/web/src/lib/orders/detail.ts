@@ -34,6 +34,7 @@ export interface OrderDetailOrder {
   display_code?: string | null
   channel_orders?: OrderDetailChannelOrder[] | null
   status: string
+  kitchen_status?: 'paid' | 'preparing' | 'ready' | null
   source: OrderSource
   total_cents: number
   subtotal_cents: number

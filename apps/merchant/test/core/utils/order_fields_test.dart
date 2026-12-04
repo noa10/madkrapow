@@ -47,6 +47,68 @@ void main() {
     expect(row.isUnpaid, isFalse);
   });
 
+  group('isDeliveredCounterPickup', () {
+    test(
+      'is true for a POS-completed counter take-away with kitchen state',
+      () {
+        final row = _row({
+          'status': 'delivered',
+          'source': 'counter',
+          'delivery_type': 'self_pickup',
+          'kitchen_status': 'preparing',
+        });
+
+        expect(row.isCounterPickup, isTrue);
+        expect(row.isDeliveredCounterPickup, isTrue);
+      },
+    );
+
+    test('is false for a legacy delivered pickup without kitchen state', () {
+      // Before the counter-POS completion migration a delivered pickup simply
+      // left the board; it is not a POS-completed ticket the kitchen tracks.
+      final row = _row({
+        'status': 'delivered',
+        'source': 'counter',
+        'delivery_type': 'self_pickup',
+      });
+
+      expect(row.isDeliveredCounterPickup, isFalse);
+    });
+
+    test('is false while the order is still being cooked', () {
+      final row = _row({
+        'status': 'preparing',
+        'source': 'counter',
+        'delivery_type': 'self_pickup',
+        'kitchen_status': 'preparing',
+      });
+
+      expect(row.isDeliveredCounterPickup, isFalse);
+    });
+
+    test('is false for a delivered web pickup with a stray kitchen state', () {
+      final row = _row({
+        'status': 'delivered',
+        'source': 'web',
+        'delivery_type': 'self_pickup',
+        'kitchen_status': 'paid',
+      });
+
+      expect(row.isDeliveredCounterPickup, isFalse);
+    });
+
+    test('is false for a delivered counter dine-in', () {
+      final row = _row({
+        'status': 'delivered',
+        'source': 'counter',
+        'delivery_type': 'dine_in',
+        'kitchen_status': 'paid',
+      });
+
+      expect(row.isDeliveredCounterPickup, isFalse);
+    });
+  });
+
   test('labels every fulfilment type', () {
     expect(orderTypeLabel('dine_in'), 'Dine-in');
     expect(orderTypeLabel('self_pickup'), 'Pickup');

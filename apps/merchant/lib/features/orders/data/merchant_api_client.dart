@@ -152,6 +152,20 @@ class MerchantApiClient {
     _handleResponse(response);
   }
 
+  /// Advance a delivered counter take-away's kitchen progress via the web API.
+  /// POST /api/admin/orders/:id/kitchen-status
+  Future<void> updateKitchenStatus(String orderId, String newStatus) async {
+    final response = await _send(
+      (headers) => _http.post(
+        Uri.parse('$_baseUrl/api/admin/orders/$orderId/kitchen-status'),
+        headers: headers,
+        body: jsonEncode({'status': newStatus}),
+      ),
+    );
+
+    _handleResponse(response);
+  }
+
   /// Approve or reject a bulk order via the web API.
   /// POST /api/admin/orders/:id/approve
   Future<ApproveResult> approveOrder({

@@ -13,6 +13,7 @@ import { moneyStringToCents } from '@/lib/lalamove/quote'
 import { validateModifierSelections } from '@/lib/menu/checkout-modifiers'
 import { MAX_ITEM_QUANTITY } from '@/lib/menu/quantity'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { isEmailConfirmed } from '@/lib/supabase/email-confirmation'
 
 export const runtime = 'nodejs'
 
@@ -130,7 +131,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       )
     }
 
-    if (!user.email_confirmed_at) {
+    if (!(await isEmailConfirmed(supabase, user))) {
       console.warn('[API] Checkout blocked: Email not verified for user', user.id)
       return NextResponse.json(
         { success: false, error: 'Please verify your email address to continue with checkout', code: 'EMAIL_NOT_VERIFIED' },

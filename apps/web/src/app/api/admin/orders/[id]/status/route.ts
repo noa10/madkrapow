@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/admin/require-role';
-import { ADMIN_VALID_TRANSITIONS, isCounterPickup } from '@/lib/orders/status';
+import { ADMIN_VALID_TRANSITIONS, isAutoCompletedCounterPickup, isCounterPickup } from '@/lib/orders/status';
 import { markGrabOrderReady } from '@/lib/grabfood/order-actions';
 import { getServiceClient } from '@/lib/supabase/server';
 import { z } from 'zod';
@@ -127,7 +127,7 @@ export async function POST(
 
     const { data: order, error: fetchError } = await db
       .from('orders')
-      .select('status, delivery_type, source')
+      .select('status, delivery_type, source, kitchen_status')
       .eq('id', id)
       .single();
 
@@ -194,9 +194,23 @@ export async function POST(
       order.status === 'ready' &&
       isCounterPickup(order.source, order.delivery_type);
 
+    // These orders are `delivered` the moment they are paid, so the normal
+    // cancellable statuses never apply. A mis-keyed take-away still has to be
+    // voidable, so an admin or manager may cancel one (the role gate below
+    // already blocks cashiers from cancelling anything not pending).
+    const cancelsAutoCompletedPickup =
+      newStatus === 'cancelled' &&
+      isAutoCompletedCounterPickup(
+        order.status,
+        order.source,
+        order.delivery_type,
+        order.kitchen_status
+      );
+
     const expectedNext = ADMIN_VALID_TRANSITIONS[order.status];
     if (
       !completesCounterPickup &&
+      !cancelsAutoCompletedPickup &&
       (!expectedNext || !expectedNext.includes(newStatus))
     ) {
       return NextResponse.json(

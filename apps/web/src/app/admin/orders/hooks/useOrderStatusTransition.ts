@@ -22,6 +22,8 @@ interface UseOrderStatusTransitionArgs {
   /** Fulfilment facts; a ready counter take-away can be completed. */
   source?: string | null
   deliveryType?: string | null
+  /** Set only for a counter take-away the POS completed at payment. */
+  kitchenStatus?: string | null
   onStatusChange?: (newStatus: string) => void
 }
 
@@ -61,6 +63,7 @@ export function useOrderStatusTransition({
   createdAt,
   source,
   deliveryType,
+  kitchenStatus,
   onStatusChange,
 }: UseOrderStatusTransitionArgs): UseOrderStatusTransitionResult {
   const [loading, setLoading] = useState<string | null>(null)
@@ -89,7 +92,11 @@ export function useOrderStatusTransition({
   const effectiveStatus = optimisticStatus ?? currentStatus
 
   const primaryAction = getPrimaryAction(effectiveStatus, { source, deliveryType })
-  const { canCancel, isTerminal } = getCancelAvailability(effectiveStatus)
+  const { canCancel, isTerminal } = getCancelAvailability(effectiveStatus, {
+    source,
+    deliveryType,
+    kitchenStatus,
+  })
 
   const doTransition = useCallback(
     async (targetStatus: string, note?: string) => {

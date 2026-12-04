@@ -98,6 +98,8 @@ interface Order {
   lalamove_quote_id: string | null;
   order_items: OrderItem[];
   source: import("@/types/orders").OrderSource;
+  /** Kitchen queue state for a counter take-away completed at payment. */
+  kitchen_status?: "paid" | "preparing" | "ready" | null;
 }
 
 interface CustomerInfo {
@@ -772,6 +774,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         isGrabFood={order.source === "grabfood"}
         source={order.source}
         deliveryType={order.delivery_type}
+        kitchenStatus={order.kitchen_status}
         onStatusUpdate={(newStatus) => setOrder(prev => prev ? { ...prev, status: newStatus } : null)}
       />
 

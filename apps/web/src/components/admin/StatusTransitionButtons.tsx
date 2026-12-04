@@ -5,11 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Loader2, Package, X, Ban, BadgeDollarSign, ChefHat, CheckCircle2 } from "lucide-react";
 import { getAdminAuth, getCachedAdminAuth, subscribeAdminAuth } from "@/lib/admin/role-cache";
 import {
-  CANCELLABLE_STATUSES,
-  TERMINAL_STATUSES,
   isCounterPickup,
   parseOrderStatus,
 } from "@/lib/orders/status";
+import { getCancelAvailability } from "@/lib/orders/transition-ui";
 
 interface StatusTransitionButtonsProps {
   orderId: string;
@@ -17,6 +16,7 @@ interface StatusTransitionButtonsProps {
   isGrabFood?: boolean;
   source?: string | null;
   deliveryType?: string | null;
+  kitchenStatus?: string | null;
   onStatusUpdate?: (newStatus: string) => void;
 }
 
@@ -39,6 +39,7 @@ export function StatusTransitionButtons({
   isGrabFood = false,
   source,
   deliveryType,
+  kitchenStatus,
   onStatusUpdate,
 }: StatusTransitionButtonsProps) {
   const [forwardLoading, setForwardLoading] = useState(false);
@@ -63,11 +64,13 @@ export function StatusTransitionButtons({
     isGrabFood && (role === "admin" || role === "manager") &&
     (currentStatus === "paid" || currentStatus === "preparing");
 
-  const parsed = parseOrderStatus(currentStatus);
   const currentStep = STATUS_FLOW.find((s) => s.status === currentStatus);
   const canForward = currentStep !== undefined;
-  const canCancel = parsed !== "unknown" && CANCELLABLE_STATUSES.has(parsed);
-  const isTerminal = parsed !== "unknown" && TERMINAL_STATUSES.has(parsed);
+  const { canCancel, isTerminal } = getCancelAvailability(currentStatus, {
+    source,
+    deliveryType,
+    kitchenStatus,
+  });
   // Existing counter take-aways can be stranded in `ready`; staff finish them.
   const canCompleteCounterPickup =
     currentStatus === "ready" && isCounterPickup(source, deliveryType);

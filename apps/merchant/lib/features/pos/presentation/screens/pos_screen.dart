@@ -376,6 +376,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 '${result.pax ?? sale.pax} pax'
           : 'Take-away';
 
+      // A take-away the server completed at payment is no longer waiting on
+      // the kitchen, so the cashier must not read it as merely paid.
+      final completionNote = result.orderStatus == 'delivered'
+          ? ' · completed'
+          : '';
+
       // Only safe once the screen is still mounted — a disposed
       // TextEditingController must not be touched.
       _customerNameController.clear();
@@ -383,7 +389,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       showPosSnackBar(
         context,
         'Order ${result.code} paid · ${formatPrice(result.totalCents)} · '
-        '$contextLabel$priceNote',
+        '$contextLabel$priceNote$completionNote',
       );
 
       await _refreshBoard();

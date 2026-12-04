@@ -7,12 +7,13 @@ import '../../providers/admin_order_providers.dart';
 import '../../providers/kitchen_providers.dart';
 import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../../../core/constants/roles.dart';
+import '../../../../core/utils/auth_exceptions.dart';
 import '../../../../core/utils/order_fields.dart';
 
 /// Button to advance an order to its next valid status. Forward transitions
 /// and role gating come from the shared `madkrapow_orders` package; the API
 /// route enforces the same map server-side.
-class AdvanceStatusButton extends ConsumerWidget {
+class AdvanceStatusButton extends ConsumerStatefulWidget {
   const AdvanceStatusButton({
     super.key,
     required this.orderId,
@@ -29,6 +30,27 @@ class AdvanceStatusButton extends ConsumerWidget {
   final String? source;
   final String? deliveryType;
 
+  @override
+  ConsumerState<AdvanceStatusButton> createState() =>
+      _AdvanceStatusButtonState();
+}
+
+class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
+  String? _optimisticStatus;
+
+  String get _effectiveStatus => _optimisticStatus ?? widget.currentStatus;
+
+  @override
+  void didUpdateWidget(covariant AdvanceStatusButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The server status moved (our refetch or realtime); the optimistic
+    // bridge is no longer needed. A new order in the same slot also resets it.
+    if (oldWidget.orderId != widget.orderId ||
+        oldWidget.currentStatus != widget.currentStatus) {
+      _optimisticStatus = null;
+    }
+  }
+
   StaffRoleForOrders? _mapRole(StaffRole? role) {
     switch (role) {
       case StaffRole.kitchen:
@@ -44,7 +66,7 @@ class AdvanceStatusButton extends ConsumerWidget {
     }
   }
 
-  String? _roleAwareNextStatus(StaffRole? role) {
+  String? _roleAwareNextStatus(StaffRole? role, String currentStatus) {
     final current = parseOrderStatus(currentStatus);
     if (current == null) return null;
     final next = OrderStatusFlow.nextForwardForAdmin(current, _mapRole(role));
@@ -52,29 +74,45 @@ class AdvanceStatusButton extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final staffRole = ref.watch(staffRoleProvider);
-    final nextStatus = _roleAwareNextStatus(staffRole);
+    final isUpdating =
+        ref.watch(orderStatusUpdatesProvider).contains(widget.orderId);
+    if (isUpdating) {
+      return SizedBox(
+        width: double.infinity,
+        child: ElevatedButton.icon(
+          onPressed: null,
+          icon: _spinner(context),
+          label: const Text('Updating…'),
+        ),
+      );
+    }
+    final nextStatus = _roleAwareNextStatus(staffRole, _effectiveStatus);
     final isTerminal = nextStatus == null;
     // The shared status map has no ready → delivered step; staff close a ready
     // counter take-away explicitly because no provider will do it.
-    final canCompleteCounterPickup =
-        currentStatus == 'ready' &&
-        isCounterPickupOrder(source: source, deliveryType: deliveryType);
+    final canCompleteCounterPickup = _effectiveStatus == 'ready' &&
+        isCounterPickupOrder(
+          source: widget.source,
+          deliveryType: widget.deliveryType,
+        );
 
     if (nextStatus == null && canCompleteCounterPickup) {
       return SizedBox(
         width: double.infinity,
         child: ElevatedButton.icon(
-          onPressed: () => _advanceStatus(context, ref, 'delivered'),
-          icon: const Icon(Icons.check_circle_outline),
-          label: const Text('Complete Order'),
+          onPressed: isUpdating ? null : () => _advanceStatus('delivered'),
+          icon: isUpdating
+              ? _spinner(context)
+              : const Icon(Icons.check_circle_outline),
+          label: Text(isUpdating ? 'Updating…' : 'Complete Order'),
         ),
       );
     }
 
     if (isTerminal) {
-      if (currentStatus == 'picked_up' || currentStatus == 'delivered') {
+      if (_effectiveStatus == 'picked_up' || _effectiveStatus == 'delivered') {
         return const Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -89,7 +127,7 @@ class AdvanceStatusButton extends ConsumerWidget {
           ),
         );
       }
-      if (currentStatus == 'cancelled') {
+      if (_effectiveStatus == 'cancelled') {
         return Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -110,9 +148,20 @@ class AdvanceStatusButton extends ConsumerWidget {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: () => _advanceStatus(context, ref, nextStatus),
-        icon: const Icon(Icons.arrow_forward),
-        label: Text('Mark ${_label(nextStatus)}'),
+        onPressed: isUpdating ? null : () => _advanceStatus(nextStatus),
+        icon: isUpdating ? _spinner(context) : const Icon(Icons.arrow_forward),
+        label: Text(isUpdating ? 'Updating…' : 'Mark ${_label(nextStatus)}'),
+      ),
+    );
+  }
+
+  Widget _spinner(BuildContext context) {
+    return SizedBox(
+      width: 16,
+      height: 16,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        color: Theme.of(context).colorScheme.onPrimary,
       ),
     );
   }
@@ -122,28 +171,49 @@ class AdvanceStatusButton extends ConsumerWidget {
     return parsed == null ? status : adminLabel(parsed);
   }
 
-  Future<void> _advanceStatus(
-    BuildContext context,
-    WidgetRef ref,
-    String? nextStatus,
-  ) async {
+  Future<void> _advanceStatus(String? nextStatus) async {
     if (nextStatus == null) return;
+
+    final updates = ref.read(orderStatusUpdatesProvider.notifier);
+    // A second tap while the first request is in flight is ignored.
+    if (!updates.begin(widget.orderId)) return;
+
+    final previousStatus = _optimisticStatus;
+    final repo = ref.read(merchantOrderRepositoryProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    setState(() => _optimisticStatus = nextStatus);
+
     try {
-      final repo = ref.read(merchantOrderRepositoryProvider);
-      final container = ProviderScope.containerOf(context, listen: false);
-      await repo.updateOrderStatus(orderId, nextStatus);
-      container.invalidate(adminOrderDetailProvider(orderId));
-      container.invalidate(adminOrdersProvider);
-      container.invalidate(kitchenOrderCardsProvider);
+      await repo.updateOrderStatus(widget.orderId, nextStatus);
     } catch (e) {
-      if (context.mounted) {
+      if (mounted) {
+        setState(() => _optimisticStatus = previousStatus);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.toString()),
+            content: Text(_errorMessage(e)),
             backgroundColor: AppColors.danger,
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: () => _advanceStatus(nextStatus),
+            ),
           ),
         );
       }
+      return;
+    } finally {
+      updates.finish(widget.orderId);
     }
+
+    container.invalidate(adminOrderDetailProvider(widget.orderId));
+    container.invalidate(adminOrdersProvider);
+    container.invalidate(kitchenOrderCardsProvider);
+  }
+
+  String _errorMessage(Object error) {
+    if (error is AuthRequiredException) {
+      return 'Session expired or access denied. Please sign in again.';
+    }
+    return 'Could not update order status. Please retry.';
   }
 }

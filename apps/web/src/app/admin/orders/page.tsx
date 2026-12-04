@@ -16,6 +16,7 @@ import { TabSkeleton } from "@/components/admin/orders/TabSkeleton"
 import { orderTotalCents } from "@/lib/orders/money"
 import { matchesOrderQuery } from "@/lib/orders/search"
 import { useAdminOrdersStore } from "@/stores/adminOrdersStore"
+import { useOrderListPollingFallback } from "./hooks/useOrderListPollingFallback"
 import { useOrderTabCounts } from "./hooks/useOrderTabCounts"
 import { useOrderTabQuery } from "./hooks/useOrderTabQuery"
 import { useRealtimeOrderUpdates } from "./hooks/useRealtimeOrderUpdates"
@@ -56,8 +57,9 @@ export default function AdminOrdersPage() {
   // Per-tab counters for the status pills and the Active Orders metric
   const { counts, unpaidCount } = useOrderTabCounts()
 
-  // Realtime subscriptions
+  // Realtime subscriptions, with a visible-tab polling fallback for missed events
   const { realtimeConnected } = useRealtimeOrderUpdates()
+  useOrderListPollingFallback(realtimeConnected)
 
   // Global "Today's Sales" summary (ASAP orders today, cancelled excluded)
   const { orders: todayAsapOrders } = useTodayAsapOrdersQuery()

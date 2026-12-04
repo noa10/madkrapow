@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { sanitizeForLog } from '@/lib/logging/safe-log'
 import { getAuthenticatedUser, getServiceClient } from '@/lib/supabase/server'
+import { isEmailConfirmed } from '@/lib/supabase/email-confirmation'
 
 const BulkCheckoutItemSchema = z.object({
   // Seeded menu IDs are GUID-shaped but do not have RFC version bits.
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<BulkCheckoutR
       )
     }
 
-    if (!user.email_confirmed_at) {
+    if (!(await isEmailConfirmed(supabase, user))) {
       return NextResponse.json(
         { success: false, error: 'Please verify your email address to continue with checkout', code: 'EMAIL_NOT_VERIFIED' },
         { status: 403 }

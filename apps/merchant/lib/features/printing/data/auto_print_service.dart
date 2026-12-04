@@ -11,6 +11,9 @@ import 'printer_settings.dart';
 /// so a slow network never leaves a claim hanging.
 const _claimTimeout = Duration(seconds: 30);
 
+/// Upper bound on claim→print rounds per invocation, so one burst cannot spin.
+const _maxClaimRounds = 5;
+
 /// Claims print jobs the server has not handed to another device yet and
 /// forwards their already-rendered ESC/POS bytes to the local printer.
 ///
@@ -47,6 +50,11 @@ class AutoPrintService {
 
   /// Claims the server's pending jobs and prints each one verbatim.
   ///
+  /// The server leases a small batch so the 60-second lease covers a
+  /// sequential print, and omits jobs whose render failed — so a short batch
+  /// does not mean the queue is empty. Only an empty response ends the drain
+  /// (up to [_maxClaimRounds] rounds).
+  ///
   /// Returns the number of jobs printed. Stops at the first printer failure
   /// and reports how many were printed before it; the failed job is acked so
   /// the server can schedule a retry.
@@ -58,45 +66,50 @@ class AutoPrintService {
 
     _claimInFlight = true;
     try {
-      final Map<String, dynamic> response;
-      try {
-        response = await _api
-            .post('/print/jobs/claim-staff')
-            .timeout(_claimTimeout);
-      } on AuthRequiredException {
-        // The session expired mid-shift; the order screens handle sign-in.
-        return 0;
-      } catch (error) {
-        debugPrint('AutoPrint: claim failed — $error');
-        return 0;
-      }
-
-      final jobs = response['jobs'];
-      if (jobs is! List) {
-        debugPrint('AutoPrint: claim response has no jobs list');
-        return 0;
-      }
-
       var printed = 0;
-      for (final job in jobs) {
-        final bytes = _decodeJobBytes(job);
-        if (bytes == null) {
-          debugPrint('AutoPrint: skipping a job without usable bytes');
-          continue;
-        }
+      for (var round = 0; round < _maxClaimRounds; round++) {
+        final Map<String, dynamic> response;
         try {
-          await _printer.printBytes(settings, bytes);
-        } on PrinterUnreachableException catch (error) {
-          debugPrint('AutoPrint: printer unreachable — $error');
-          await _ackJob(job, success: false, error: error.toString());
-          break;
+          response = await _api
+              .post('/print/jobs/claim-staff')
+              .timeout(_claimTimeout);
+        } on AuthRequiredException {
+          // The session expired mid-shift; the order screens handle sign-in.
+          return printed;
         } catch (error) {
-          debugPrint('AutoPrint: could not print a job — $error');
-          await _ackJob(job, success: false, error: error.toString());
-          break;
+          debugPrint('AutoPrint: claim failed — $error');
+          return printed;
         }
-        printed++;
-        await _ackJob(job, success: true);
+
+        final jobs = response['jobs'];
+        if (jobs is! List || jobs.isEmpty) return printed;
+
+        var failed = false;
+        for (final job in jobs) {
+          final bytes = _decodeJobBytes(job);
+          if (bytes == null) {
+            debugPrint('AutoPrint: skipping a job without usable bytes');
+            continue;
+          }
+          try {
+            await _printer.printBytes(settings, bytes);
+          } on PrinterUnreachableException catch (error) {
+            debugPrint('AutoPrint: printer unreachable — $error');
+            await _ackJob(job, success: false, error: error.toString());
+            failed = true;
+            break;
+          } catch (error) {
+            debugPrint('AutoPrint: could not print a job — $error');
+            await _ackJob(job, success: false, error: error.toString());
+            failed = true;
+            break;
+          }
+          printed++;
+          // An unacked job keeps its lease until it expires, so a later round
+          // could reclaim and reprint it. Stop draining until the next event.
+          if (!await _ackJob(job, success: true)) return printed;
+        }
+        if (failed) return printed;
       }
       return printed;
     } finally {
@@ -106,26 +119,36 @@ class AutoPrintService {
 
   /// Acknowledge a job after the printer has reported its outcome.
   ///
-  /// A failed ack is logged but not retried here: the server lease expires
-  /// after 60 seconds and the job becomes claimable again, at the cost of one
-  /// possible duplicate print. The legacy claim path returns composite
-  /// `order:type` ids, which have no queue row to acknowledge.
-  Future<void> _ackJob(
+  /// The ack carries the claim token minted by the lease, so a stale device
+  /// cannot mark a job another client is printing. Returns false when a queue
+  /// job could not be acknowledged (or had no token), so the caller stops
+  /// draining before a later round reclaims and reprints it. Legacy claim
+  /// composite `order:type` ids have no queue row and need no ack.
+  Future<bool> _ackJob(
     Object? job, {
     required bool success,
     String? error,
   }) async {
-    if (job is! Map) return;
+    if (job is! Map) return true;
     final jobId = job['job_id'];
-    if (jobId is! String || !_uuidPattern.hasMatch(jobId)) return;
+    if (jobId is! String || !_uuidPattern.hasMatch(jobId)) return true;
+
+    final claimToken = job['claim_token'];
+    if (claimToken is! String || claimToken.isEmpty) {
+      debugPrint('AutoPrint: job $jobId has no claim token; skipping ack');
+      return false;
+    }
 
     try {
       await _api.post('/print/jobs/$jobId/ack', {
         'success': success,
         'error': ?error,
+        'claim_token': claimToken,
       });
+      return true;
     } catch (ackError) {
       debugPrint('AutoPrint: ack failed for $jobId — $ackError');
+      return false;
     }
   }
 

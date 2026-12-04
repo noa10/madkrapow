@@ -21,6 +21,9 @@ CREATE TABLE public.print_jobs (
   printed_at timestamptz,
   last_error text,
   claimed_by text,
+  -- Minted on every claim. Only the client holding the current token may ack
+  -- the lease; a reclaim rotates it so a late ack is a harmless no-op.
+  claim_token uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (order_id, job_type)
@@ -38,6 +41,20 @@ CREATE INDEX print_jobs_order_idx ON public.print_jobs (order_id, created_at);
 -- treating a unique violation as a lost race. The base order_events schema
 -- never actually had that unique constraint, so add a partial one here. It
 -- only covers print markers: status_changed events must stay repeatable.
+--
+-- Lock the table first: the legacy claim path may insert a marker between the
+-- dedupe below and the index build, which would fail the whole migration. The
+-- lock blocks writes (reads continue) until this transaction commits.
+--
+-- Take `orders` before `order_events`: order-write transactions (the status
+-- RPCs) lock `orders` first and then insert `order_events`, and the trigger
+-- created further down needs a share lock on `orders`. Matching that order
+-- keeps this migration from deadlocking with in-flight order updates, and the
+-- timeout bounds how long we wait for the locks.
+SET lock_timeout = '10s';
+LOCK TABLE public.orders IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE public.order_events IN SHARE ROW EXCLUSIVE MODE;
+
 DELETE FROM public.order_events a
 USING public.order_events b
 WHERE a.id < b.id
@@ -83,6 +100,7 @@ BEGIN
     UPDATE public.print_jobs
     SET status = 'failed',
         locked_until = NULL,
+        claim_token = NULL,
         last_error = 'Order cancelled',
         updated_at = now()
     WHERE order_id = p_order_id
@@ -161,6 +179,7 @@ BEGIN
   SET status = 'printed',
       printed_at = now(),
       locked_until = NULL,
+      claim_token = NULL,
       updated_at = now()
   FROM public.order_events e
   WHERE pj.status = 'pending'
@@ -170,6 +189,7 @@ BEGIN
   UPDATE public.print_jobs
   SET status = 'pending',
       locked_until = NULL,
+      claim_token = NULL,
       available_at = now(),
       updated_at = now()
   WHERE status = 'printing' AND locked_until < now();
@@ -195,6 +215,7 @@ BEGIN
       attempts = pj.attempts + 1,
       locked_until = now() + interval '60 seconds',
       claimed_by = p_channel,
+      claim_token = gen_random_uuid(),
       updated_at = now()
   FROM due
   WHERE pj.id = due.id
@@ -205,14 +226,17 @@ $$;
 REVOKE ALL ON FUNCTION public.claim_print_jobs(text, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_print_jobs(text, integer) TO service_role;
 
--- Acknowledge a claimed job. Success marks it printed and writes the legacy
+-- Acknowledge a claimed job. Only the client holding the current lease token
+-- may acknowledge it. Success marks the job printed and writes the legacy
 -- `printed_<type>` marker; failure either reschedules with backoff or, after
--- five attempts, parks the job as failed for manual attention. Only a
--- `printing` row transitions, so duplicate acks are harmless.
+-- five attempts, parks the job as failed for manual attention. Acks for rows
+-- that are not `printing` (or whose token is stale, e.g. after a reclaim) are
+-- no-ops, so duplicate and late acks are harmless.
 CREATE OR REPLACE FUNCTION public.ack_print_job(
   p_job_id uuid,
   p_success boolean,
-  p_error text DEFAULT NULL
+  p_error text DEFAULT NULL,
+  p_claim_token uuid DEFAULT NULL
 )
 RETURNS public.print_jobs
 LANGUAGE plpgsql
@@ -233,11 +257,19 @@ BEGIN
     RETURN v_job;
   END IF;
 
+  -- Only the leaseholder may ack. A reclaim minted a new token, so an ack
+  -- carrying the previous token (or none) must not change the row: otherwise
+  -- it could mark a job printed while the new holder is still printing it.
+  IF v_job.claim_token IS NULL OR v_job.claim_token IS DISTINCT FROM p_claim_token THEN
+    RETURN v_job;
+  END IF;
+
   IF COALESCE(p_success, false) THEN
     UPDATE public.print_jobs
     SET status = 'printed',
         printed_at = now(),
         locked_until = NULL,
+        claim_token = NULL,
         last_error = NULL,
         updated_at = now()
     WHERE id = p_job_id
@@ -257,6 +289,7 @@ BEGIN
     UPDATE public.print_jobs
     SET status = 'failed',
         locked_until = NULL,
+        claim_token = NULL,
         last_error = p_error,
         updated_at = now()
     WHERE id = p_job_id
@@ -267,6 +300,7 @@ BEGIN
     SET status = 'pending',
         available_at = now() + make_interval(secs => v_backoff_seconds),
         locked_until = NULL,
+        claim_token = NULL,
         last_error = p_error,
         updated_at = now()
     WHERE id = p_job_id
@@ -277,8 +311,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.ack_print_job(uuid, boolean, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.ack_print_job(uuid, boolean, text) TO service_role;
+REVOKE ALL ON FUNCTION public.ack_print_job(uuid, boolean, text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ack_print_job(uuid, boolean, text, uuid) TO service_role;
 
 -- Admin API lookup: newest first. The route caps the response at 20.
 CREATE OR REPLACE FUNCTION public.get_print_jobs(p_order_id uuid)

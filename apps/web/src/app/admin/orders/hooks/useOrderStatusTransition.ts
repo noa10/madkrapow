@@ -15,6 +15,19 @@ export type OrderTransitionModal =
   | { type: "ready-warning"; createdAt: string }
   | null
 
+const STATUS_REQUEST_TIMEOUT_MS = 10_000
+
+function createRequestId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID()
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.floor(Math.random() * 16)
+    const value = char === "x" ? random : (random & 0x3) | 0x8
+    return value.toString(16)
+  })
+}
+
 interface UseOrderStatusTransitionArgs {
   orderId: string
   currentStatus: string
@@ -104,14 +117,25 @@ export function useOrderStatusTransition({
       // Optimistic update
       setOptimisticStatus(targetStatus)
 
+      const controller = new AbortController()
+      let timedOut = false
+      const timeoutId = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, STATUS_REQUEST_TIMEOUT_MS)
+
       try {
-        const body: Record<string, string> = { status: targetStatus }
+        const body: Record<string, string> = {
+          status: targetStatus,
+          request_id: createRequestId(),
+        }
         if (note) body.note = note
 
         const response = await fetch(`/api/admin/orders/${orderId}/status`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
+          signal: controller.signal,
         })
 
         if (!response.ok) {
@@ -127,8 +151,10 @@ export function useOrderStatusTransition({
         }
 
         let savedStatus = targetStatus
+        let already = false
         try {
           const result = await response.json()
+          already = result?.already === true
           const parsedStatus = parseOrderStatus(result?.status)
           if (parsedStatus !== "unknown") savedStatus = parsedStatus
         } catch {
@@ -139,7 +165,12 @@ export function useOrderStatusTransition({
           onStatusChange?.(savedStatus)
         }
 
-        if (savedStatus === "cancelled") {
+        if (already) {
+          addToast({
+            type: "success",
+            title: `Order already marked as ${savedStatus.charAt(0).toUpperCase() + savedStatus.slice(1)}`,
+          })
+        } else if (savedStatus === "cancelled") {
           addToast({ type: "success", title: "Refund initiated" })
         } else {
           addToast({
@@ -150,12 +181,21 @@ export function useOrderStatusTransition({
       } catch (err) {
         // Revert optimistic
         setOptimisticStatus(null)
-        addToast({
-          type: "error",
-          title: "Network error",
-          description: err instanceof Error ? err.message : "Please try again",
-        })
+        if (timedOut) {
+          addToast({
+            type: "error",
+            title: "Network timeout",
+            description: "The status update timed out. Please try again.",
+          })
+        } else {
+          addToast({
+            type: "error",
+            title: "Network error",
+            description: err instanceof Error ? err.message : "Please try again",
+          })
+        }
       } finally {
+        clearTimeout(timeoutId)
         setLoading(null)
         setModalLoading(false)
       }

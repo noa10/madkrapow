@@ -698,10 +698,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
 
     // The POS branch stays mounted while another tab is active (IndexedStack),
-    // so gate the Realtime subscription on visibility — hidden tabs must not
-    // keep refetching the board on every order event.
+    // so gate the Realtime subscriptions on visibility — hidden tabs must not
+    // keep refetching the board or hold a menu channel open.
     if (TickerMode.valuesOf(context).enabled) {
       ref.watch(posRealtimeWatcherProvider);
+      ref.watch(posMenuRealtimeWatcherProvider);
     }
 
     final boardAsync = ref.watch(posBoardProvider);

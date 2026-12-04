@@ -13,8 +13,9 @@ const CONFIG = {
 }
 
 const APP = 'https://app.test'
+const JOB_ID = '9f1c1b1e-3a2b-4c5d-8e7f-0a1b2c3d4e5f'
 const JOB = {
-  job_id: 'order-1:kitchen_docket',
+  job_id: JOB_ID,
   order_id: 'order-1',
   type: 'kitchen_docket',
   bytes: Buffer.from([0x1b, 0x40]).toString('base64'),
@@ -43,6 +44,9 @@ function fakeDeps() {
             { status: 200 }
           )
         }
+        if (url.endsWith(`/api/print/jobs/${JOB_ID}/ack`)) {
+          return new Response(JSON.stringify({ ok: true }), { status: 200 })
+        }
         return new Response('not found', { status: 404 })
       },
     },
@@ -67,7 +71,7 @@ describe('decodeClaimResponse', () => {
       jobs: [JOB, { job_id: 'bad', bytes: '' }, null],
     })
     expect(tasks).toHaveLength(1)
-    expect(tasks[0]).toMatchObject({ jobId: 'order-1:kitchen_docket', type: 'kitchen_docket' })
+    expect(tasks[0]).toMatchObject({ jobId: JOB_ID, type: 'kitchen_docket' })
     expect(decodeClaimResponse(null)).toEqual([])
   })
 })
@@ -141,7 +145,7 @@ describe('bridge HTTP surface', () => {
     expect(bridge.stats().printedCount).toBe(1)
   })
 
-  it('auto-print polls the claim endpoint and prints claimed jobs', async () => {
+  it('auto-print polls the claim endpoint, prints, then acks the job', async () => {
     const { deps, printed, appFetches } = fakeDeps()
     const bridge = startBridge({ ...CONFIG, pollMs: 0 }, deps)
     cleanups.push(bridge.stopBridge)
@@ -151,30 +155,65 @@ describe('bridge HTTP surface', () => {
     expect(appFetches[0].url).toBe(`${APP}/api/print/jobs/claim`)
     expect(appFetches[0].init.headers.authorization).toBe('Bearer bridge-secret')
     expect(printed).toHaveLength(1)
+
+    const ack = appFetches.find((fetch) => fetch.url === `${APP}/api/print/jobs/${JOB_ID}/ack`)
+    expect(ack).toBeTruthy()
+    expect(ack.init.method).toBe('POST')
+    expect(ack.init.headers.authorization).toBe('Bearer bridge-secret')
+    expect(JSON.parse(ack.init.body)).toEqual({ success: true })
   })
 
-  it('requeues failed prints and gives up after 5 attempts', async () => {
-    const attempts = []
+  it('acks a printer failure and does not retry the job locally', async () => {
+    let attempts = 0
+    const acks = []
     const deps = {
       log: () => {},
       logError: () => {},
-      printer: async (bytes, config) => {
-        attempts.push(config)
+      printer: async () => {
+        attempts += 1
         throw new Error('printer offline')
       },
-      fetchImpl: async () =>
-        new Response(JSON.stringify({ ok: true, jobs: [JOB] }), { status: 200 }),
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/print/jobs/claim')) {
+          return new Response(JSON.stringify({ ok: true, jobs: [JOB] }), { status: 200 })
+        }
+        if (url.endsWith(`/api/print/jobs/${JOB_ID}/ack`)) {
+          acks.push(JSON.parse(init.body))
+          return new Response(JSON.stringify({ ok: true }), { status: 200 })
+        }
+        return new Response('not found', { status: 404 })
+      },
     }
     const bridge = startBridge({ ...CONFIG }, deps)
     cleanups.push(bridge.stopBridge)
 
     await bridge.pollOnce()
-    expect(bridge.stats().retrying).toBe(1)
 
-    // 4 more failures exhaust the 5-attempt budget.
-    for (let i = 0; i < 4; i++) await bridge.flushRetryQueue()
+    expect(attempts).toBe(1)
+    expect(acks).toEqual([{ success: false, error: 'printer offline' }])
     expect(bridge.stats().retrying).toBe(0)
-    expect(attempts.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('logs an ack failure after a successful print without failing the batch', async () => {
+    const errors = []
+    const deps = {
+      log: () => {},
+      logError: (...args) => errors.push(args.join(' ')),
+      printer: async () => {},
+      fetchImpl: async (url) => {
+        if (url.endsWith('/api/print/jobs/claim')) {
+          return new Response(JSON.stringify({ ok: true, jobs: [JOB] }), { status: 200 })
+        }
+        return new Response('ack unavailable', { status: 503 })
+      },
+    }
+    const bridge = startBridge({ ...CONFIG }, deps)
+    cleanups.push(bridge.stopBridge)
+
+    await bridge.pollOnce()
+
+    expect(bridge.stats().printedCount).toBe(1)
+    expect(errors.join('\n')).toContain('ack failed')
   })
 
   it('refuses to start without PRINT_BRIDGE_SECRET', () => {

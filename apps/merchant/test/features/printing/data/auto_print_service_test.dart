@@ -37,9 +37,15 @@ class RecordingPrinter extends EscPosPrinter {
 const settings = PrinterSettings(host: '192.168.0.99', port: 9100);
 const orderId = 'ef72d60e-9e92-4b0a-a0a9-cd3b4095780a';
 
+const jobIds = {
+  'kitchen_docket': '11111111-1111-4111-8111-111111111111',
+  'receipt': '22222222-2222-4222-8222-222222222222',
+  'grabfood_ticket': '33333333-3333-4333-8333-333333333333',
+};
+
 Map<String, dynamic> job(String type, List<int> bytes) {
   return {
-    'job_id': '$orderId:$type',
+    'job_id': jobIds[type],
     'order_id': orderId,
     'type': type,
     'bytes': base64Encode(bytes),
@@ -63,7 +69,19 @@ void main() {
     );
   }
 
-  test('prints every job returned by the claim without re-rendering', () async {
+  void stubAck(String jobId, {bool fails = false}) {
+    if (fails) {
+      when(
+        () => api.post('/print/jobs/$jobId/ack', any()),
+      ).thenThrow(Exception('ack unavailable'));
+    } else {
+      when(
+        () => api.post('/print/jobs/$jobId/ack', any()),
+      ).thenAnswer((_) async => {'ok': true});
+    }
+  }
+
+  test('prints every job and acknowledges each successful print', () async {
     when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
       (_) async => {
         'ok': true,
@@ -74,6 +92,9 @@ void main() {
         ],
       },
     );
+    for (final id in jobIds.values) {
+      stubAck(id);
+    }
 
     final printed = await buildService().printPendingJobs();
 
@@ -85,7 +106,12 @@ void main() {
     ]);
     expect(printer.printedSettings, [settings, settings, settings]);
     verify(() => api.post('/print/jobs/claim-staff')).called(1);
-    verifyNoMoreInteractions(api);
+    for (final id in jobIds.values) {
+      final captured = verify(
+        () => api.post('/print/jobs/$id/ack', captureAny()),
+      ).captured;
+      expect(captured.single, {'success': true});
+    }
   });
 
   test('does not claim anything when the printer has no address', () async {
@@ -112,7 +138,7 @@ void main() {
     verifyNever(() => api.post('/print/jobs/claim-staff'));
   });
 
-  test('a printer failure stops the loop without throwing', () async {
+  test('a printer failure acks the job as failed and stops the loop', () async {
     printer = RecordingPrinter(failOnCall: 2);
     when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
       (_) async => {
@@ -124,12 +150,48 @@ void main() {
         ],
       },
     );
+    for (final id in jobIds.values) {
+      stubAck(id);
+    }
 
     final printed = await buildService().printPendingJobs();
 
     expect(printed, 1);
     expect(printer.calls, 2);
     expect(printer.printed.single, [0x1B, 0x40, 0x01]);
+
+    final first = verify(
+      () => api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', captureAny()),
+    ).captured;
+    expect(first.single, {'success': true});
+
+    final failed = verify(
+      () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
+    ).captured;
+    expect(failed.single, {
+      'success': false,
+      'error': 'printer is offline',
+    });
+    verifyNever(
+      () => api.post('/print/jobs/${jobIds['grabfood_ticket']}/ack', any()),
+    );
+  });
+
+  test('an ack failure after a successful print is logged, not thrown', () async {
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
+      (_) async => {
+        'ok': true,
+        'jobs': [
+          job('receipt', [0x1B, 0x40, 0x09]),
+        ],
+      },
+    );
+    stubAck(jobIds['receipt']!, fails: true);
+
+    final printed = await buildService().printPendingJobs();
+
+    expect(printed, 1);
+    expect(printer.printed.single, [0x1B, 0x40, 0x09]);
   });
 
   test('an auth failure returns zero without printing', () async {
@@ -150,11 +212,12 @@ void main() {
         (_) async => {
           'ok': true,
           'jobs': [
-            {'job_id': '$orderId:receipt', 'order_id': orderId, 'bytes': ''},
+            {'job_id': jobIds['receipt'], 'order_id': orderId, 'bytes': ''},
             job('receipt', [0x1B, 0x40, 0x09]),
           ],
         },
       );
+      stubAck(jobIds['receipt']!);
 
       final printed = await buildService().printPendingJobs();
 
@@ -168,6 +231,7 @@ void main() {
     when(
       () => api.post('/print/jobs/claim-staff'),
     ).thenAnswer((_) => response.future);
+    stubAck(jobIds['receipt']!);
     final service = buildService();
 
     final first = service.printPendingJobs();

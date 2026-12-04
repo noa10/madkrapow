@@ -1,0 +1,206 @@
+-- pgTAP probes for the durable print queue
+-- (migration 20261202090000_print_jobs.sql).
+--
+-- Covers the dispatch matrix, trigger coverage, claim leasing, ack success /
+-- failure / idempotency, legacy marker compatibility, and RLS posture. All
+-- fixtures roll back.
+
+BEGIN;
+SELECT plan(46);
+
+-- Fixtures -----------------------------------------------------------------
+-- The trigger enqueues on INSERT, so each row below exercises one matrix cell.
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents) VALUES
+  ('a1000000-0000-4000-8000-000000000001', 'PJ-GRAB-PAID',           'paid',      'grabfood', 'delivery',    0, 0),
+  ('a1000000-0000-4000-8000-000000000002', 'PJ-GRAB-PENDING',        'pending',   'grabfood', 'delivery',    0, 0),
+  ('a1000000-0000-4000-8000-000000000003', 'PJ-WEB-PENDING-DELIVERY', 'pending',  'web',      'delivery',    0, 0),
+  ('a1000000-0000-4000-8000-000000000004', 'PJ-WEB-PENDING-DINEIN',  'pending',   'web',      'dine_in',     0, 0),
+  ('a1000000-0000-4000-8000-000000000005', 'PJ-COUNTER-PENDING',     'pending',   'counter',  'self_pickup', 0, 0),
+  ('a1000000-0000-4000-8000-000000000006', 'PJ-WEB-PAID',            'paid',      'web',      'delivery',    0, 0),
+  ('a1000000-0000-4000-8000-000000000007', 'PJ-CANCELLED',           'cancelled', 'web',      'delivery',    0, 0),
+  ('a1000000-0000-4000-8000-000000000008', 'PJ-UPDATE',              'pending',   'web',      'delivery',    0, 0);
+
+-- Dispatch matrix ----------------------------------------------------------
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000001'),
+  2::bigint, 'GrabFood order enqueues two jobs');                                        -- 1
+SELECT ok(EXISTS (SELECT 1 FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000001' AND job_type = 'kitchen_docket'),
+  'GrabFood order enqueues a kitchen docket');                                            -- 2
+SELECT ok(EXISTS (SELECT 1 FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000001' AND job_type = 'receipt'),
+  'GrabFood order enqueues a receipt');                                                   -- 3
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000002'),
+  2::bigint, 'GrabFood source wins over pending status');                                 -- 4
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000003'),
+  0::bigint, 'pending web delivery checkout enqueues nothing');                           -- 5
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000004'),
+  1::bigint, 'pending dine-in order enqueues only a kitchen docket');                     -- 6
+SELECT ok(EXISTS (SELECT 1 FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000004' AND job_type = 'kitchen_docket'),
+  'pending dine-in docket is the right type');                                            -- 7
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000005'),
+  1::bigint, 'pending counter order enqueues only a kitchen docket');                     -- 8
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000006'),
+  2::bigint, 'paid web order enqueues docket and receipt');                               -- 9
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000007'),
+  0::bigint, 'cancelled order never enqueues print jobs');                                -- 10
+
+-- Trigger on status update -------------------------------------------------
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000008'),
+  0::bigint, 'pending web order starts with no jobs');                                    -- 11
+UPDATE public.orders SET status = 'paid' WHERE id = 'a1000000-0000-4000-8000-000000000008';
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000008'),
+  2::bigint, 'payment status update enqueues docket and receipt');                        -- 12
+UPDATE public.orders SET status = 'preparing' WHERE id = 'a1000000-0000-4000-8000-000000000008';
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000008'),
+  2::bigint, 'later status updates do not duplicate jobs');                               -- 13
+SELECT enqueue_print_jobs('a1000000-0000-4000-8000-000000000001');
+SELECT is((SELECT count(*) FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000001'),
+  2::bigint, 'explicit enqueue is idempotent');                                          -- 14
+
+-- Claim leasing ------------------------------------------------------------
+CREATE TEMP TABLE first_claim AS SELECT * FROM public.claim_print_jobs('bridge', 10);
+SELECT is((SELECT count(*) FROM first_claim), 10::bigint,
+  'claim returns every due job up to the limit');                                        -- 15
+SELECT is((SELECT count(*) FROM first_claim WHERE status = 'printing' AND attempts = 1
+  AND claimed_by = 'bridge' AND locked_until > now()), 10::bigint,
+  'claimed jobs are leased to the channel with one attempt');                            -- 16
+SELECT is((SELECT count(*) FROM public.claim_print_jobs('staff', 10)), 0::bigint,
+  'a second channel cannot claim leased jobs');                                          -- 17
+
+-- Expired lease release ----------------------------------------------------
+UPDATE public.print_jobs SET locked_until = now() - interval '1 minute'
+WHERE id = (SELECT id FROM first_claim WHERE job_type = 'kitchen_docket' LIMIT 1);
+CREATE TEMP TABLE reclaimed AS SELECT * FROM public.claim_print_jobs('staff', 10);
+SELECT is((SELECT count(*) FROM reclaimed), 1::bigint,
+  'an expired lease is released and reclaimable');                                       -- 18
+SELECT is((SELECT attempts FROM reclaimed), 2,
+  'reclaiming increments attempts');                                                     -- 19
+
+-- Ack success --------------------------------------------------------------
+CREATE TEMP TABLE acked AS
+  SELECT public.ack_print_job((SELECT id FROM reclaimed LIMIT 1), true, NULL) AS job;
+SELECT is((SELECT (job).status FROM acked), 'printed', 'success ack marks the job printed'); -- 20
+SELECT ok((SELECT (job).printed_at IS NOT NULL AND (job).locked_until IS NULL FROM acked),
+  'success ack clears the lease and stamps printed_at');                                 -- 21
+SELECT ok(EXISTS (
+    SELECT 1 FROM public.order_events e
+    WHERE e.order_id = (SELECT (job).order_id FROM acked)
+      AND e.event_type = 'printed_' || (SELECT (job).job_type FROM acked)
+  ), 'success ack writes the legacy printed marker');                                    -- 22
+SELECT is((SELECT (public.ack_print_job((SELECT id FROM reclaimed LIMIT 1), true, NULL)).status),
+  'printed', 're-acking a printed job returns it unchanged');                            -- 23
+
+-- Ack on a non-printing job is a no-op -------------------------------------
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-000000000009', 'PJ-ACK-PENDING', 'paid', 'web', 'delivery', 0, 0);
+SELECT is((SELECT (public.ack_print_job(
+    (SELECT id FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-000000000009' AND job_type = 'receipt'),
+    true, NULL)).status), 'pending', 'acking a pending job leaves it pending');           -- 24
+
+-- Failure backoff ----------------------------------------------------------
+CREATE TEMP TABLE failure_claim AS
+  SELECT * FROM public.claim_print_jobs('bridge', 1);
+SELECT is((SELECT count(*) FROM failure_claim), 1::bigint, 'one job claimed for failure test'); -- 25
+CREATE TEMP TABLE failed_once AS
+  SELECT public.ack_print_job((SELECT id FROM failure_claim), false, 'printer offline') AS job;
+SELECT is((SELECT (job).status FROM failed_once), 'pending', 'failure ack reschedules the job'); -- 26
+SELECT ok((SELECT (job).available_at > now() AND (job).locked_until IS NULL
+  AND (job).last_error = 'printer offline' FROM failed_once),
+  'failure ack sets backoff, clears lease and records the error');                       -- 27
+
+-- Fifth failure parks the job ---------------------------------------------
+UPDATE public.print_jobs SET status = 'printing', attempts = 5, locked_until = now() + interval '1 minute'
+WHERE id = (SELECT id FROM failure_claim);
+SELECT is((SELECT (public.ack_print_job((SELECT id FROM failure_claim), false, 'still offline')).status),
+  'failed', 'the fifth failed attempt parks the job');                                   -- 28
+
+-- get_print_jobs -----------------------------------------------------------
+SELECT is((SELECT count(*) FROM public.get_print_jobs('a1000000-0000-4000-8000-000000000001')),
+  2::bigint, 'get_print_jobs returns one order''s jobs');                                -- 29
+SELECT ok((SELECT bool_and(order_id = 'a1000000-0000-4000-8000-000000000001')
+  FROM public.get_print_jobs('a1000000-0000-4000-8000-000000000001')),
+  'get_print_jobs never leaks another order''s jobs');                                   -- 30
+
+-- RLS and privileges -------------------------------------------------------
+SELECT ok((SELECT relrowsecurity FROM pg_class WHERE oid = 'public.print_jobs'::regclass),
+  'print_jobs has RLS enabled');                                                         -- 31
+SELECT is((SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND tablename = 'print_jobs'),
+  0::bigint, 'print_jobs has no anon/authenticated policies');                            -- 32
+SELECT ok(NOT has_function_privilege('anon', 'public.claim_print_jobs(text,integer)', 'EXECUTE')
+  AND has_function_privilege('service_role', 'public.claim_print_jobs(text,integer)', 'EXECUTE'),
+  'claim_print_jobs is service-role only');                                              -- 33
+
+-- Cancellation parks already-queued jobs -----------------------------------
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000a', 'PJ-CANCEL-CLEANUP', 'pending', 'web', 'dine_in', 0, 0);
+UPDATE public.orders SET status = 'cancelled' WHERE id = 'a1000000-0000-4000-8000-00000000000a';
+SELECT is((SELECT count(*) FROM public.print_jobs
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000a' AND status = 'failed'),
+  1::bigint, 'cancelling an order parks its queued jobs');                               -- 34
+
+-- Legacy markers suppress re-enqueue ---------------------------------------
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000b', 'PJ-LEGACY-MARKER', 'paid', 'web', 'delivery', 0, 0);
+DELETE FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-00000000000b';
+INSERT INTO public.order_events (order_id, event_type, new_value)
+VALUES ('a1000000-0000-4000-8000-00000000000b', 'printed_kitchen_docket', '{"via":"legacy"}');
+UPDATE public.orders SET status = 'preparing' WHERE id = 'a1000000-0000-4000-8000-00000000000b';
+SELECT is((SELECT count(*) FROM public.print_jobs
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000b'),
+  1::bigint, 'an existing legacy marker suppresses its job on re-enqueue');              -- 35
+
+-- Legacy markers close pre-existing queue rows ------------------------------
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000c', 'PJ-LEGACY-CLEANUP', 'paid', 'web', 'delivery', 0, 0);
+INSERT INTO public.order_events (order_id, event_type, new_value)
+VALUES ('a1000000-0000-4000-8000-00000000000c', 'printed_kitchen_docket', '{"via":"legacy"}');
+CREATE TEMP TABLE cleanup_claim AS SELECT * FROM public.claim_print_jobs('bridge', 100);
+SELECT is((SELECT status FROM public.print_jobs
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000c' AND job_type = 'kitchen_docket'),
+  'printed', 'a legacy marker closes its queued job instead of reprinting');             -- 36
+
+-- Manual retry -------------------------------------------------------------
+-- The fifth-failure job above is parked as `failed`; retrying it must reset
+-- the whole lease/backoff state and make it claimable again.
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000d', 'PJ-RETRY-PENDING', 'paid', 'web', 'delivery', 0, 0);
+
+-- Backdate the failed job past the staff claim window so the final claim probe
+-- proves a manual retry refreshes created_at instead of stranding old jobs.
+UPDATE public.print_jobs SET created_at = now() - interval '2 hours'
+WHERE id = (SELECT id FROM failure_claim);
+
+CREATE TEMP TABLE retried AS
+  SELECT public.retry_print_job((SELECT id FROM failure_claim)) AS job;
+SELECT is((SELECT (job).status FROM retried), 'pending',
+  'retry moves a failed job back to pending');                                           -- 37
+SELECT is((SELECT (job).attempts FROM retried), 0,
+  'retry resets the attempt counter');                                                   -- 38
+SELECT ok((SELECT (job).available_at <= now() AND (job).locked_until IS NULL
+  AND (job).last_error IS NULL FROM retried),
+  'retry clears the lease, backoff and last error');                                     -- 39
+
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs
+     WHERE order_id = 'a1000000-0000-4000-8000-00000000000d' AND job_type = 'receipt'))).status),
+  'pending', 'retrying a pending job returns it unchanged');                             -- 40
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs WHERE status = 'printing' LIMIT 1))).status),
+  'printing', 'retrying a printing job returns it unchanged');                           -- 41
+SELECT is((SELECT (public.retry_print_job((SELECT id FROM reclaimed LIMIT 1))).status),
+  'printed', 'retrying a printed job returns it unchanged');                             -- 42
+SELECT ok(public.retry_print_job('00000000-0000-4000-8000-000000000000') IS NULL,
+  'retrying a missing job returns null');                                                -- 43
+SELECT ok(NOT has_function_privilege('anon', 'public.retry_print_job(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'public.retry_print_job(uuid)', 'EXECUTE')
+  AND has_function_privilege('service_role', 'public.retry_print_job(uuid)', 'EXECUTE'),
+  'retry_print_job is service-role only');                                               -- 44
+
+CREATE TEMP TABLE retry_claim AS SELECT * FROM public.claim_print_jobs('retry-test', 100);
+SELECT is((SELECT count(*) FROM retry_claim WHERE id = (SELECT id FROM failure_claim)),
+  1::bigint, 'a retried job is claimable again');                                        -- 45
+SELECT is((SELECT (public.retry_print_job(
+    (SELECT id FROM public.print_jobs
+     WHERE order_id = 'a1000000-0000-4000-8000-00000000000a' AND status = 'failed'))).status),
+  'failed', 'retrying a cancelled order job leaves it failed');                          -- 46
+
+SELECT * FROM finish();
+ROLLBACK;

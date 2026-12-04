@@ -136,6 +136,7 @@ void main() {
         overrides: [
           staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
           posRealtimeWatcherProvider.overrideWith((ref) {}),
+          posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
           posBoardProvider.overrideWith(
             (ref) async => const PosBoardData(tables: [_table], openOrders: []),
           ),
@@ -204,6 +205,7 @@ void main() {
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuProvider.overrideWith((ref) {
           menuCalls++;
           return menuCalls == 2 ? menuPending.future : Future.value(menu);
@@ -250,6 +252,7 @@ void main() {
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => const PosBoardData(tables: [_table], openOrders: []),
         ),
@@ -304,6 +307,7 @@ void main() {
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => const PosBoardData(tables: [_table], openOrders: []),
         ),
@@ -370,6 +374,7 @@ void main() {
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => const PosBoardData(tables: [_table], openOrders: []),
         ),
@@ -425,6 +430,7 @@ void main() {
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => const PosBoardData(tables: [_table], openOrders: []),
         ),
@@ -485,6 +491,7 @@ void main() {
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => const PosBoardData(tables: [_table], openOrders: []),
         ),
@@ -543,6 +550,7 @@ void main() {
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith((ref) {
           boardCalls++;
           return Future.value(
@@ -592,6 +600,7 @@ void main() {
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
           (ref) async => PosBoardData(
             tables: const [_table],
@@ -678,6 +687,7 @@ Future<void> _pumpTakeAwaySale(
       staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
       posRepositoryProvider.overrideWith((ref) => repository),
       posRealtimeWatcherProvider.overrideWith((ref) {}),
+      posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
       posBoardProvider.overrideWith(
         (ref) async => const PosBoardData(tables: [_table], openOrders: []),
       ),

@@ -27,6 +27,30 @@ final posMenuProvider = FutureProvider.autoDispose<PosMenuData>((ref) {
   return ref.watch(posRepositoryProvider).fetchMenu();
 });
 
+/// Keeps the menu cache honest while the sale screen is visible.
+///
+/// Menu edits happen on the web admin; a change on any of the four menu tables
+/// invalidates both the repository cache and the auto-disposed menu provider.
+final posMenuRealtimeWatcherProvider = Provider.autoDispose<void>((ref) {
+  final repo = ref.watch(posRepositoryProvider);
+  Timer? timer;
+
+  final channel = repo.subscribeToMenuChanges(
+    onChange: () {
+      timer?.cancel();
+      timer = Timer(const Duration(milliseconds: 300), () {
+        repo.invalidateMenuCache();
+        ref.invalidate(posMenuProvider);
+      });
+    },
+  );
+
+  ref.onDispose(() {
+    timer?.cancel();
+    repo.unsubscribe(channel);
+  });
+});
+
 /// Live floor: active tables plus open dine-in / pending take-away orders.
 final posBoardProvider = FutureProvider.autoDispose<PosBoardData>((ref) {
   return ref.watch(posRepositoryProvider).fetchBoard();

@@ -3,13 +3,17 @@
  *
  * Every path that prints an order without being asked — the LAN bridge polling
  * and the merchant app's realtime auto-print — shares this routine so the two
- * can never disagree about what has already printed. A job is claimed by
- * inserting an `order_events` row named `printed_<type>`; the unique index on
- * (order_id, event_type) is what actually makes the claim atomic, so two
- * clients racing each other is harmless: the loser's insert fails and it skips.
+ * can never disagree about what has already printed.
+ *
+ * With PRINT_JOBS_V2 the durable `print_jobs` queue leases each row to one
+ * channel and only marks it printed after an explicit ack. The legacy path
+ * claims by inserting an `order_events` row named `printed_<type>`; its unique
+ * index on (order_id, event_type) makes that claim atomic.
  */
 
 import { getServiceClient } from '@/lib/supabase/server'
+import { env } from '@/lib/validators/env'
+import { ackPrintJob } from './ack'
 import { loadPrintOrder } from './order-loader'
 import {
   AUTO_COMPLETED_PICKUP_OR_FILTER,
@@ -81,13 +85,78 @@ async function fetchPrintedMarkers(
 }
 
 /**
- * Print jobs that became due inside the channel's window and have not printed
- * yet. Returns an empty list when auto-printing is switched off in settings.
+ * Print jobs that became due and have not printed yet. Returns an empty list
+ * when auto-printing is switched off in settings.
+ *
+ * PRINT_JOBS_V2 selects the durable queue; the legacy scan below stays in place
+ * until every printer acknowledges jobs so a rollback is a flag flip.
+ */
+export async function claimPendingJobs(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
+  if (env.PRINT_JOBS_V2) return claimPendingJobsV2(via)
+  return claimPendingJobsLegacy(via)
+}
+
+interface PrintJobRow {
+  id: string
+  order_id: string
+  job_type: PrintJobType
+}
+
+/**
+ * Claim from the durable queue, then render each leased row. Rendering happens
+ * after the lease is taken so a slow render cannot let two clients print the
+ * same job. A render failure acks the job as failed — that either schedules a
+ * retry or parks it — and is omitted from the response.
+ */
+async function claimPendingJobsV2(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
+  const supabase = getServiceClient()
+  const settings = await loadPrintStoreSettings(supabase)
+  if (!settings.autoPrintEnabled) return []
+
+  const { data, error } = await supabase.rpc('claim_print_jobs', {
+    p_channel: via,
+    p_limit: 10,
+  })
+  if (error) throw new Error(`Failed to claim print jobs: ${error.message}`)
+
+  const jobs: ClaimedJob[] = []
+  for (const row of (data ?? []) as PrintJobRow[]) {
+    try {
+      const order = await loadPrintOrder(supabase, row.order_id)
+      if (!order) throw new Error('Order not found while rendering print job')
+      const bytes = buildJobBytes(order, row.job_type, { store: settings })
+      jobs.push({
+        job_id: row.id,
+        order_id: row.order_id,
+        type: row.job_type,
+        bytes: toBase64(bytes),
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to render print job'
+      console.error(`[Print] failed to render claimed job ${row.id}:`, message)
+      try {
+        await ackPrintJob(row.id, false, message)
+      } catch (ackError) {
+        // The lease expires in 60 seconds and the job becomes claimable again.
+        console.error(
+          `[Print] failed to release unrenderable job ${row.id}:`,
+          ackError instanceof Error ? ackError.message : ackError
+        )
+      }
+    }
+  }
+  return jobs
+}
+
+/**
+ * Legacy claim path: scan recently updated active orders and insert a
+ * `printed_<type>` marker per job. The unique index on (order_id, event_type)
+ * makes the insert atomic, so two clients racing each other is harmless.
  *
  * The window uses `updated_at`, not `created_at`, so a pay-later order settled
  * hours later still prints its receipt; the docket marker dedupes it.
  */
-export async function claimPendingJobs(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
+async function claimPendingJobsLegacy(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
   const supabase = getServiceClient()
   const settings = await loadPrintStoreSettings(supabase)
   if (!settings.autoPrintEnabled) return []

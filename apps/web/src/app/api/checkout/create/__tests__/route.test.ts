@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   getAuthenticatedUser: vi.fn(),
+  getUserById: vi.fn(),
   createCoupon: vi.fn(),
   createSession: vi.fn(),
   expireSession: vi.fn(),
@@ -42,8 +43,9 @@ const promo = (scope: Promo['scope'], type: Promo['discount_type'], value: numbe
   max_discount_cents: cap, min_order_amount_cents: null, max_uses: null, current_uses: 0,
 })
 
-function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; error: unknown } | Error = { data: { id: 'order' }, error: null }) {
+function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; error: unknown } | Error = { data: { id: 'order' }, error: null }, emailConfirmedAt: string | null = '2026-01-01') {
   const client = {
+    auth: { admin: { getUserById: mocks.getUserById } },
     from(table: string) {
       let scope = ''
       let action = ''
@@ -80,7 +82,7 @@ function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; erro
     rpc: vi.fn().mockResolvedValue({ error: null }),
   }
   mocks.getAuthenticatedUser.mockResolvedValue({
-    user: { id: 'user', email: 'user@example.test', email_confirmed_at: '2026-01-01', user_metadata: {} },
+    user: { id: 'user', email: 'user@example.test', email_confirmed_at: emailConfirmedAt, user_metadata: {} },
     supabase: client,
   })
 }
@@ -171,5 +173,34 @@ describe('Stripe checkout amounts', () => {
     expect(mocks.insertOrder).not.toHaveBeenCalled()
     expect(mocks.createCoupon).not.toHaveBeenCalled()
     expect(mocks.createSession).not.toHaveBeenCalled()
+  })
+})
+
+describe('Email verification gate', () => {
+  it('admits a locally verified user the Auth admin lookup confirms', async () => {
+    setup([], 1001, { data: { id: 'order' }, error: null }, null)
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { id: 'user', email_confirmed_at: '2026-01-01T00:00:00Z' } },
+      error: null,
+    })
+
+    const response = await POST(request([]))
+
+    expect(response.status).toBe(200)
+    expect(mocks.getUserById).toHaveBeenCalledWith('user')
+  })
+
+  it('rejects a locally verified user the Auth admin lookup reports as unconfirmed', async () => {
+    setup([], 1001, { data: { id: 'order' }, error: null }, null)
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { id: 'user', email_confirmed_at: null } },
+      error: null,
+    })
+
+    const response = await POST(request([]))
+
+    expect(response.status).toBe(403)
+    expect((await response.json()).code).toBe('EMAIL_NOT_VERIFIED')
+    expect(mocks.insertOrder).not.toHaveBeenCalled()
   })
 })

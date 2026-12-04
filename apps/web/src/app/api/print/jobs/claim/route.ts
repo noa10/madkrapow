@@ -6,10 +6,10 @@ import { env } from '@/lib/validators/env'
 /**
  * Claim pending print jobs (print bridge poll target).
  *
- * The bridge on the restaurant LAN polls this endpoint; the shared claim
- * routine inserts an `printed_<type>` event per job so a job prints exactly
- * once. Reprints never go through here; they use the render endpoint
- * explicitly.
+ * The bridge on the restaurant LAN polls this endpoint. With PRINT_JOBS_V2 the
+ * shared claim routine leases rows from the durable print_jobs queue; otherwise
+ * it falls back to the legacy `printed_<type>` event claim. Reprints never go
+ * through here; they use the render endpoint explicitly.
  *
  * Auth: Bearer PRINT_BRIDGE_SECRET. Fails closed when the secret is unset in
  * production; local development may run without it.

@@ -51,6 +51,11 @@ class PosRepository {
   /// same set). Cleared whenever the menu is refetched.
   final _noModifierItems = <String>{};
 
+  static const _menuCacheTtl = Duration(minutes: 5);
+
+  PosMenuData? _cachedMenu;
+  DateTime? _cachedMenuAt;
+
   static const _orderColumns =
       'id, order_number, display_code, status, total_cents, created_at, '
       'customer_name, pax, table_id, table_label, delivery_type, source';
@@ -62,68 +67,52 @@ class PosRepository {
       'quantity, line_total_cents, notes, '
       'order_item_modifiers(modifier_name, modifier_price_delta_cents))';
 
-  Future<PosMenuData> fetchMenu() async {
-    _noModifierItems.clear();
-    final results = await Future.wait([
-      _supabase
-          .from('categories')
-          .select('id, name, sort_order')
-          .eq('is_active', true)
-          .isFilter('archived_at', null)
-          .order('sort_order', ascending: true),
-      _supabase
-          .from('menu_items')
-          .select(
-            'id, name, description, image_url, price_cents, is_available, '
-            'category_id, sort_order, categories!inner(id)',
-          )
-          .isFilter('archived_at', null)
-          .isFilter('categories.archived_at', null)
-          .order('sort_order', ascending: true),
-      _supabase
-          .from('menu_item_modifier_groups')
-          .select('menu_item_id, modifier_group_id, is_required'),
-    ]);
-
-    final categories = (results[0] as List)
-        .cast<Map<String, dynamic>>()
-        .map(PosCategory.fromJson)
-        .toList(growable: false);
-    final menuItems = (results[1] as List)
-        .cast<Map<String, dynamic>>()
-        .map(PosMenuItem.fromJson)
-        .toList(growable: false);
-    final junctions = (results[2] as List).cast<Map<String, dynamic>>();
-
-    final groupIds = junctions
-        .map((row) => row['modifier_group_id'] as String)
-        .toSet()
-        .toList(growable: false);
-
-    var groups = const <Map<String, dynamic>>[];
-    var modifiers = const <Map<String, dynamic>>[];
-
-    if (groupIds.isNotEmpty) {
-      final groupResults = await Future.wait([
-        _supabase
-            .from('modifier_groups')
-            .select('id, name, min_selections, max_selections')
-            .isFilter('archived_at', null)
-            .inFilter('id', groupIds)
-            .order('sort_order', ascending: true),
-        _supabase
-            .from('modifiers')
-            .select(
-              'id, name, price_delta_cents, modifier_group_id, sort_order',
-            )
-            .inFilter('modifier_group_id', groupIds)
-            .eq('is_available', true)
-            .isFilter('archived_at', null)
-            .order('sort_order', ascending: true),
-      ]);
-      groups = (groupResults[0] as List).cast<Map<String, dynamic>>();
-      modifiers = (groupResults[1] as List).cast<Map<String, dynamic>>();
+  Future<PosMenuData> fetchMenu({bool forceRefresh = false}) async {
+    final cachedMenu = _cachedMenu;
+    final cachedAt = _cachedMenuAt;
+    if (!forceRefresh &&
+        cachedMenu != null &&
+        cachedAt != null &&
+        DateTime.now().difference(cachedAt) < _menuCacheTtl) {
+      return cachedMenu;
     }
+
+    _cachedMenu = null;
+    _cachedMenuAt = null;
+    _noModifierItems.clear();
+
+    final payload = await _supabase.rpc('get_pos_menu');
+    final menu = _mapMenuPayload(payload);
+    _cachedMenu = menu;
+    _cachedMenuAt = DateTime.now();
+    return menu;
+  }
+
+  void invalidateMenuCache() {
+    _cachedMenu = null;
+    _cachedMenuAt = null;
+    _noModifierItems.clear();
+  }
+
+  PosMenuData _mapMenuPayload(dynamic payload) {
+    final json = (payload as Map).cast<String, dynamic>();
+
+    List<Map<String, dynamic>> rows(String key) {
+      final raw = json[key];
+      return raw is List
+          ? raw.whereType<Map<String, dynamic>>().toList(growable: false)
+          : const [];
+    }
+
+    final categories = rows(
+      'categories',
+    ).map(PosCategory.fromJson).toList(growable: false);
+    final menuItems = rows(
+      'items',
+    ).map(PosMenuItem.fromJson).toList(growable: false);
+    final junctions = rows('junctions');
+    final groups = rows('groups');
+    final modifiers = rows('modifiers');
 
     final groupsById = {
       for (final group in groups) group['id'] as String: group,
@@ -291,6 +280,45 @@ class PosRepository {
       tables: results[0] as List<RestaurantTable>,
       openOrders: results[1] as List<PosOpenOrder>,
     );
+  }
+
+  /// Any menu change invalidates the cached menu and the prefetched index.
+  RealtimeChannel subscribeToMenuChanges({required void Function() onChange}) {
+    return _supabase
+        .channel('pos-menu')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'categories',
+          callback: (_) => onChange(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'menu_items',
+          callback: (_) => onChange(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'modifier_groups',
+          callback: (_) => onChange(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'modifiers',
+          callback: (_) => onChange(),
+        )
+        // Binding a group to a dish changes the sellable menu too, and the
+        // cached get_pos_menu payload embeds those junctions.
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'menu_item_modifier_groups',
+          callback: (_) => onChange(),
+        )
+        .subscribe();
   }
 
   /// Any `orders` change can affect the board (a new round, a settle, a void),

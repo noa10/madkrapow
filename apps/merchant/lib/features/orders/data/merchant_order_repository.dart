@@ -1,6 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/utils/order_fields.dart';
 import '../../../generated/database.dart';
 import 'merchant_api_client.dart';
 
@@ -13,6 +12,17 @@ const _idBatchSize = 150;
 /// Order columns plus the channel identity shown as the merchant-facing
 /// reference for GrabFood orders.
 const _orderSelect = '*, channel_orders(channel, external_order_number)';
+
+/// Whether [error] is PostgREST rejecting `orders.kitchen_status` because the
+/// column is unknown: the migration was not applied, or the schema cache is
+/// stale. The kitchen board falls back to its base queue instead of failing.
+bool _isUnknownKitchenStatusColumn(Object? error) {
+  if (error is! PostgrestException) return false;
+  if (error.code == 'PGRST204' || error.code == '42703') return true;
+  final message = error.message.toLowerCase();
+  return message.contains('kitchen_status') &&
+      message.contains('does not exist');
+}
 
 /// Splits [ids] into consecutive batches of at most [size] entries.
 ///
@@ -116,102 +126,105 @@ class MerchantOrderRepository {
     return response.map(OrdersRow.fromJson).toList();
   }
 
-  /// PostgREST `or=` expression mirroring the web kitchen's `isKitchenActive`:
-  /// paid/accepted/preparing/ready, plus pending dine-in and pending counter
-  /// tickets (the kitchen starts those before payment is collected).
-  static const kitchenQueueOrFilter =
+  /// The kitchen queue without the delivered counter-pickup clause. Used when
+  /// the deployment does not know `kitchen_status` yet, so the board still
+  /// shows the tickets it can.
+  static const kitchenBaseOrFilter =
       'status.in.(paid,accepted,preparing,ready),'
       'and(status.eq.pending,delivery_type.eq.dine_in),'
       'and(status.eq.pending,source.eq.counter)';
 
+  /// PostgREST `or=` expression mirroring the web kitchen's `isKitchenActive`:
+  /// paid/accepted/preparing/ready, plus pending dine-in and pending counter
+  /// tickets (the kitchen starts those before payment is collected).
+  ///
+  /// A paid counter take-away is completed by the POS the moment it is paid,
+  /// so it reaches the board as `delivered`; its `kitchen_status` carries the
+  /// cooking journey until `ready`, after which it drops off.
+  static const kitchenQueueOrFilter =
+      '$kitchenBaseOrFilter,'
+      'and(status.eq.delivered,source.eq.counter,'
+      'delivery_type.eq.self_pickup,kitchen_status.in.(paid,preparing))';
+
   /// Active kitchen tickets, filtered at the database so abandoned checkouts
   /// and completed orders cannot crowd out the board.
+  ///
+  /// A deployment that has not applied the counter-POS migration rejects the
+  /// `kitchen_status` clause with an unknown-column error; retrying once with
+  /// [kitchenBaseOrFilter] keeps the rest of the board usable.
   Future<List<OrdersRow>> fetchKitchenOrders() async {
-    final response = await _supabase
-        .from('orders')
-        .select(_orderSelect)
-        .or(kitchenQueueOrFilter)
-        .order('created_at', ascending: false)
-        .limit(200);
+    List<Map<String, dynamic>> response;
+    try {
+      response = await _fetchKitchenOrders(kitchenQueueOrFilter);
+    } on PostgrestException catch (error) {
+      if (!_isUnknownKitchenStatusColumn(error)) rethrow;
+      response = await _fetchKitchenOrders(kitchenBaseOrFilter);
+    }
     return response.map(OrdersRow.fromJson).toList();
   }
 
-  /// Fetch a single order with items, modifiers, and events.
-  Future<OrderDetail> fetchOrderDetail(String orderId) async {
-    final orderRes = await _supabase
+  Future<List<Map<String, dynamic>>> _fetchKitchenOrders(String orFilter) {
+    return _supabase
         .from('orders')
         .select(_orderSelect)
-        .eq('id', orderId)
-        .single();
+        .or(orFilter)
+        .order('created_at', ascending: false)
+        .limit(200);
+  }
 
-    final order = OrdersRow.fromJson(orderRes);
+  /// Fetch a single order with items, modifiers, events and payment claim.
+  ///
+  /// One `get_order_detail` RPC replaces the previous six sequential reads;
+  /// RLS still applies because the function runs as the caller.
+  Future<OrderDetail> fetchOrderDetail(String orderId) async {
+    final result = await _supabase.rpc(
+      'get_order_detail',
+      params: {'p_order_id': orderId},
+    );
 
-    final itemsRes = await _supabase
-        .from('order_items')
-        .select()
-        .eq('order_id', orderId)
-        .order('created_at');
-
-    final items = itemsRes.map((json) => OrderItemsRow.fromJson(json)).toList();
-
-    // Fetch modifiers for all items in this order
-    final itemIds = items.map((i) => i.id).toList();
-    List<OrderItemModifiersRow> modifiers = [];
-    if (itemIds.isNotEmpty) {
-      final modifiersRes = await _supabase
-          .from('order_item_modifiers')
-          .select()
-          .inFilter('order_item_id', itemIds)
-          .order('created_at');
-
-      modifiers = modifiersRes
-          .map((json) => OrderItemModifiersRow.fromJson(json))
-          .toList();
+    if (result == null) {
+      throw StateError('Order $orderId not found');
     }
 
-    // Group modifiers by order_item_id
-    final itemsWithModifiers =
-        groupItemsAndModifiers(items, modifiers)[orderId] ?? const [];
+    final payload = Map<String, dynamic>.from(result as Map);
+    final orderJson = Map<String, dynamic>.from(payload['order'] as Map);
+    final order = OrdersRow.fromJson(orderJson);
 
-    final eventsRes = await _supabase
-        .from('order_events')
-        .select()
-        .eq('order_id', orderId)
-        .order('created_at', ascending: true);
+    final itemsWithModifiers = (orderJson['order_items'] as List<dynamic>? ??
+            const [])
+        .map((json) {
+      final itemJson = Map<String, dynamic>.from(json as Map);
+      final modifiers = (itemJson['order_item_modifiers'] as List<dynamic>? ??
+              const [])
+          .map((modifierJson) => OrderItemModifiersRow.fromJson(
+                Map<String, dynamic>.from(modifierJson as Map),
+              ))
+          .toList();
+      return OrderItemWithModifiers(
+        item: OrderItemsRow.fromJson(itemJson),
+        modifiers: modifiers,
+      );
+    }).toList();
 
-    final events =
-        eventsRes.map((json) => OrderEventsRow.fromJson(json)).toList();
+    final events = (payload['events'] as List<dynamic>? ?? const [])
+        .map((json) =>
+            OrderEventsRow.fromJson(Map<String, dynamic>.from(json as Map)))
+        .toList();
 
-    final shipmentRes = await _supabase
-        .from('lalamove_shipments')
-        .select()
-        .eq('order_id', orderId)
-        .order('created_at', ascending: false)
-        .limit(1);
-
-    final LalamoveShipmentsRow? shipment =
-        shipmentRes.isNotEmpty
-            ? LalamoveShipmentsRow.fromJson(shipmentRes.first)
-            : null;
-
-    // A diner can claim "I have paid" from the table QR (migration 065). That
-    // claim is self-declared — the server never saw the transfer — so the
-    // detail screen must be able to warn staff before hand-over.
-    final paymentRes = await _supabase
-        .from('payments')
-        .select('raw')
-        .eq('order_id', orderId)
-        .eq('status', 'succeeded')
-        .limit(1)
-        .maybeSingle();
-    final claimedByDiner = isClaimedByDiner(paymentRes?['raw']);
+    final shipmentJson = payload['shipment'];
+    final LalamoveShipmentsRow? shipment = shipmentJson is Map
+        ? LalamoveShipmentsRow.fromJson(
+            Map<String, dynamic>.from(shipmentJson),
+          )
+        : null;
 
     return OrderDetail(
-        order: order,
-        items: itemsWithModifiers,
-        events: events,
-        shipment: shipment,
-        paymentClaimedByDiner: claimedByDiner);
+      order: order,
+      items: itemsWithModifiers,
+      events: events,
+      shipment: shipment,
+      paymentClaimedByDiner: payload['payment_claimed_by_diner'] == true,
+    );
   }
 
   /// Fetch items (with their modifiers) for many orders at once.
@@ -258,6 +271,11 @@ class MerchantOrderRepository {
   /// Advance order status via the API route (server-side validation).
   Future<void> updateOrderStatus(String orderId, String newStatus) async {
     await _apiClient.updateOrderStatus(orderId, newStatus);
+  }
+
+  /// Advance the kitchen's own progress on a delivered counter take-away.
+  Future<void> updateKitchenStatus(String orderId, String newStatus) async {
+    await _apiClient.updateKitchenStatus(orderId, newStatus);
   }
 
   /// Cancel an order via the API route.

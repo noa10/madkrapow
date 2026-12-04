@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   values: [] as unknown[], index: 0, id: 'one',
   effects: [] as Array<() => void | (() => void)>,
-  requests: [] as Array<(value: { data: unknown; error: { message: string } | null }) => void>,
+  rpcCalls: [] as Array<{ fn: string; params: unknown }>,
+  rpcRequests: [] as Array<(value: { data: unknown; error: { message: string } | null }) => void>,
   update: undefined as ((payload: { new: unknown }) => void) | undefined,
-  paymentRequests: [] as Array<(value: { data: unknown; error: { message: string } | null }) => void>,
-  deferPayment: false,
+  shipmentUpdate: undefined as (() => void) | undefined,
   deferShipment: false,
   shipmentRequests: [] as Array<(value: { data: unknown }) => void>,
   retryRef: { current: null as (() => void) | null },
@@ -29,12 +29,10 @@ vi.mock('@/lib/supabase/client', () => ({
     const from = (table: string) => {
       const query = {
         select: () => query, eq: () => query, order: () => query, limit: () => query,
-        single: () => table === 'orders' ? new Promise((resolve) => state.requests.push(resolve)) : Promise.resolve({ data: null }),
-        maybeSingle: () => table === 'payments' && state.deferPayment
-          ? new Promise((resolve) => state.paymentRequests.push(resolve))
-          : table === 'lalamove_shipments' && state.deferShipment
-            ? new Promise((resolve) => state.shipmentRequests.push(resolve))
-            : Promise.resolve({ data: null, error: null }),
+        single: () => Promise.resolve({ data: null, error: null }),
+        maybeSingle: () => table === 'lalamove_shipments' && state.deferShipment
+          ? new Promise((resolve) => state.shipmentRequests.push(resolve))
+          : Promise.resolve({ data: null, error: null }),
         then: (resolve: (value: unknown) => void) => Promise.resolve({ data: [] }).then(resolve),
       }
       return query
@@ -42,11 +40,20 @@ vi.mock('@/lib/supabase/client', () => ({
     const channel = {
       on: (_type: string, filter: { table: string }, callback: (payload: { new: unknown }) => void) => {
         if (filter.table === 'orders') state.update = callback
+        if (filter.table === 'lalamove_shipments') state.shipmentUpdate = () => callback({ new: null })
         return channel
       },
       subscribe: () => channel,
     }
-    return { from, channel: () => channel, removeChannel: vi.fn() }
+    return {
+      from,
+      rpc: (fn: string, params: unknown) => {
+        state.rpcCalls.push({ fn, params })
+        return new Promise((resolve) => state.rpcRequests.push(resolve))
+      },
+      channel: () => channel,
+      removeChannel: vi.fn(),
+    }
   },
 }))
 vi.mock('next/dynamic', () => ({ default: () => () => null }))
@@ -58,6 +65,24 @@ const order = {
   id: 'one', display_code: 'ABC', status: 'paid', source: 'grabfood',
   created_at: '2026-01-01T00:00:00Z', delivery_type: 'pickup',
   total_cents: 1000, delivery_fee_cents: 0, order_items: [],
+}
+
+const detailPayload = (overrides: {
+  order?: Record<string, unknown>
+  events?: unknown[]
+  shipment?: unknown
+  customer?: unknown
+  payment_claimed_by_diner?: boolean
+} = {}) => ({
+  order: { ...order, order_items: [], ...(overrides.order ?? {}) },
+  events: overrides.events ?? [],
+  shipment: overrides.shipment ?? null,
+  customer: overrides.customer ?? null,
+  payment_claimed_by_diner: overrides.payment_claimed_by_diner ?? false,
+})
+
+const flush = async (turns = 8) => {
+  for (let i = 0; i < turns; i++) await Promise.resolve()
 }
 
 const renderDetail = () => {
@@ -78,6 +103,12 @@ const findByAriaLabel = (node: unknown, label: string): ElementLike | undefined 
   const element = node as ElementLike
   if (element.props?.['aria-label'] === label) return element
   return findByAriaLabel(element.props?.children, label)
+}
+const containsText = (node: unknown, text: string): boolean => {
+  if (typeof node === 'string') return node.includes(text)
+  if (Array.isArray(node)) return node.some((child) => containsText(child, text))
+  if (!node || typeof node !== 'object') return false
+  return containsText((node as ElementLike).props?.children, text)
 }
 
 describe('order detail refresh errors', () => {
@@ -105,6 +136,17 @@ describe('order detail refresh errors', () => {
     state.id = 'one'
   })
 
+  it('calls the get_order_detail RPC with the order id', async () => {
+    state.index = 0; state.id = 'one'; state.values = []; state.effects = []
+    state.rpcCalls = []; state.rpcRequests = []
+    renderDetail()
+    const cleanup = state.effects[0]() as () => void
+    expect(state.rpcCalls[0]).toEqual({ fn: 'get_order_detail', params: { p_order_id: 'one' } })
+    state.rpcRequests[0]({ data: detailPayload(), error: null })
+    await flush()
+    cleanup()
+  })
+
   it('ignores an in-flight shipment poll after the detail view is removed', async () => {
     vi.useFakeTimers()
     try {
@@ -113,7 +155,7 @@ describe('order detail refresh errors', () => {
       state.shipmentRequests = []; state.deferShipment = true
       renderDetail()
       const cleanup = state.effects[1]() as () => void
-      await vi.advanceTimersByTimeAsync(5000)
+      await vi.advanceTimersByTimeAsync(20000)
       cleanup()
       state.shipmentRequests[0]({ data: { dispatch_status: 'completed' } })
       await Promise.resolve()
@@ -121,40 +163,50 @@ describe('order detail refresh errors', () => {
     } finally { state.deferShipment = false; vi.useRealTimers() }
   })
 
-  it('blocks the loaded view when a payment claim lookup fails', async () => {
-    state.index = 0; state.values = []; state.effects = []; state.requests = []; state.paymentRequests = []; state.deferPayment = true
-    renderDetail()
-    const cleanup = state.effects[0]() as () => void
-    state.requests[0]({ data: order, error: null })
-    for (let i = 0; i < 8; i++) await Promise.resolve()
-    state.paymentRequests[0]({ data: null, error: { message: 'offline' } })
-    for (let i = 0; i < 4; i++) await Promise.resolve()
-    state.index = 0
-    const view = renderDetail()
-    expect(view.type).toBe('div')
-    expect(view.props.children[2].props.disabled).toBe(true)
-    expect(state.values[7]).toContain('Unable to verify payment')
-    cleanup(); state.deferPayment = false
+  it('blocks the loaded view when a payment claim refresh fails', async () => {
+    vi.useFakeTimers()
+    try {
+      state.index = 0; state.values = []; state.effects = []
+      state.rpcRequests = []; state.rpcCalls = []
+      renderDetail()
+      const cleanup = state.effects[0]() as () => void
+      state.rpcRequests[0]({ data: detailPayload(), error: null })
+      await flush()
+      state.update!({ new: { ...order, status: 'preparing' } })
+      await vi.advanceTimersByTimeAsync(200)
+      state.rpcRequests[1]({ data: null, error: { message: 'offline' } })
+      await flush(4)
+      state.index = 0
+      const view = renderDetail()
+      expect(view.type).toBe('div')
+      expect(view.props.children[2].props.disabled).toBe(true)
+      expect(state.values[7]).toContain('Unable to verify payment')
+      cleanup()
+    } finally { vi.useRealTimers() }
   })
 
   it('keeps the order visible and actions disabled through a failed realtime claim check and retry', async () => {
-    state.index = 0; state.id = 'one'; state.values = [order, null, false, null, [], null, false]; state.effects = []
-    state.requests = []; state.paymentRequests = []; state.deferPayment = true
-    renderDetail(); const cleanup = state.effects[0]() as () => void
-    state.update!({ new: { ...order, source: 'web', status: 'preparing' } })
-    state.index = 0; let view = renderDetail()
-    expect(view.type).toBe('div')
-    expect(view.props.children[2].props.disabled).toBe(true)
-    state.paymentRequests[0]({ data: null, error: { message: 'offline' } })
-    await Promise.resolve()
-    state.index = 0; view = renderDetail()
-    expect(view.props.children[2].props.disabled).toBe(true)
-    view.props.children[1].props.children[1].props.onClick()
-    state.paymentRequests[1]({ data: null, error: null })
-    await Promise.resolve()
-    state.index = 0; view = renderDetail()
-    expect(view.props.children[2].props.disabled).toBe(false)
-    cleanup(); state.deferPayment = false
+    vi.useFakeTimers()
+    try {
+      state.index = 0; state.id = 'one'; state.values = []; state.effects = []
+      state.rpcRequests = []; state.rpcCalls = []
+      renderDetail(); const cleanup = state.effects[0]() as () => void
+      state.rpcRequests[0]({ data: detailPayload(), error: null })
+      await flush()
+      state.update!({ new: { ...order, source: 'web', status: 'preparing' } })
+      await vi.advanceTimersByTimeAsync(200)
+      state.rpcRequests[1]({ data: null, error: { message: 'offline' } })
+      await flush(4)
+      state.index = 0; let view = renderDetail()
+      expect(view.type).toBe('div')
+      expect(view.props.children[2].props.disabled).toBe(true)
+      view.props.children[1].props.children[1].props.onClick()
+      state.rpcRequests[2]({ data: detailPayload(), error: null })
+      await flush()
+      state.index = 0; view = renderDetail()
+      expect(view.props.children[2].props.disabled).toBe(false)
+      cleanup()
+    } finally { vi.useRealTimers() }
   })
 
   it('does not show the previous order after navigating to another id', () => {
@@ -165,17 +217,29 @@ describe('order detail refresh errors', () => {
   })
 
   it.each([true, false])('accepts an older successful snapshot when the newer refresh fails (failure first: %s)', async (failureFirst) => {
-    state.index = 0; state.id = 'one'; state.values = []; state.effects = []; state.requests = []
-    renderDetail()
-    const cleanup = state.effects[0]() as () => void
-    state.update!({ new: { ...order, status: 'preparing' } })
-    if (failureFirst) { state.requests[1]({ data: null, error: { message: 'offline' } }); await Promise.resolve() }
-    state.requests[0]({ data: order, error: null })
-    for (let i = 0; i < 8; i++) await Promise.resolve()
-    if (!failureFirst) { state.requests[1]({ data: null, error: { message: 'offline' } }); await Promise.resolve() }
-    expect(state.values[0]).toMatchObject({ id: 'one', status: 'preparing' })
-    expect(state.values[2]).toBe(false)
-    cleanup()
+    vi.useFakeTimers()
+    try {
+      state.index = 0; state.id = 'one'; state.values = []; state.effects = []
+      state.rpcRequests = []; state.rpcCalls = []
+      renderDetail()
+      const cleanup = state.effects[0]() as () => void
+      state.update!({ new: { ...order, status: 'preparing' } })
+      await vi.advanceTimersByTimeAsync(200)
+      if (failureFirst) {
+        state.rpcRequests[0]({ data: null, error: { message: 'offline' } })
+        await flush()
+        state.rpcRequests[1]({ data: detailPayload({ order: { status: 'preparing' } }), error: null })
+        await flush()
+      } else {
+        state.rpcRequests[0]({ data: detailPayload({ order: { status: 'preparing' } }), error: null })
+        await flush()
+        state.rpcRequests[1]({ data: null, error: { message: 'offline' } })
+        await flush()
+      }
+      expect(state.values[0]).toMatchObject({ id: 'one', status: 'preparing' })
+      expect(state.values[2]).toBe(false)
+      cleanup()
+    } finally { vi.useRealTimers() }
   })
 
   it('keeps a loaded order visible after a refresh fails', () => {
@@ -183,6 +247,41 @@ describe('order detail refresh errors', () => {
     state.values = [order, null, false, 'offline', [], null, false]
     const result = renderDetail()
     expect(result.type).toBe('div')
+  })
+
+  it('shows an error instead of an empty order when the initial RPC fails', async () => {
+    state.index = 0; state.id = 'one'; state.values = []; state.effects = []
+    state.rpcRequests = []; state.rpcCalls = []
+    renderDetail()
+    const cleanup = state.effects[0]() as () => void
+    state.rpcRequests[0]({ data: null, error: { message: 'boom' } })
+    await flush(4)
+    state.index = 0
+    const view = renderDetail()
+    expect(view.type).not.toBe('div')
+    expect(view.props.className).toContain('border-red-200')
+    expect(containsText(view, 'boom')).toBe(true)
+    cleanup()
+  })
+
+  it('coalesces a burst of realtime order and shipment events into one RPC refresh', async () => {
+    vi.useFakeTimers()
+    try {
+      state.index = 0; state.id = 'one'; state.values = []; state.effects = []
+      state.rpcRequests = []; state.rpcCalls = []
+      renderDetail()
+      const cleanup = state.effects[0]() as () => void
+      state.rpcRequests[0]({ data: detailPayload(), error: null })
+      await flush()
+      state.update!({ new: order })
+      state.shipmentUpdate!()
+      state.update!({ new: order })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(state.rpcRequests).toHaveLength(2)
+      state.rpcRequests[1]({ data: detailPayload(), error: null })
+      await flush()
+      cleanup()
+    } finally { vi.useRealTimers() }
   })
 
   it('offers print controls in the order header', () => {

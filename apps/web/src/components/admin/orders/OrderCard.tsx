@@ -199,6 +199,7 @@ export function OrderCard({ order, onStatusChange, onOpenItems }: OrderCardProps
     createdAt: order.created_at,
     source: order.source,
     deliveryType: order.delivery_type,
+    kitchenStatus: order.kitchen_status,
     onStatusChange,
   })
 

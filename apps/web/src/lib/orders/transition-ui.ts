@@ -12,6 +12,7 @@ import { differenceInMinutes, parseISO } from 'date-fns';
 import {
   CANCELLABLE_STATUSES,
   TERMINAL_STATUSES,
+  isAutoCompletedCounterPickup,
   isCounterPickup,
   parseOrderStatus,
 } from './status';
@@ -69,16 +70,43 @@ export interface CancelAvailability {
   isTerminal: boolean;
 }
 
+/** Order facts needed to resolve cancellation for an auto-completed pickup. */
+export interface CancelContext {
+  source?: string | null;
+  deliveryType?: string | null;
+  kitchenStatus?: string | null;
+}
+
 /**
  * Whether the admin can cancel from this status, and whether the status is
  * terminal. Unknown wire values are treated as neither cancellable nor
  * terminal (mirrors `CompactOrderActions`).
+ *
+ * A counter take-away the POS completed at payment is `delivered` but still
+ * needs a correction path: a mis-keyed ticket has to be voidable. It is
+ * therefore cancellable (by an admin or manager — the status route enforces
+ * that) and not treated as terminal for the UI.
  */
-export function getCancelAvailability(status: string): CancelAvailability {
+export function getCancelAvailability(
+  status: string,
+  context?: CancelContext
+): CancelAvailability {
   const parsed = parseOrderStatus(status);
+  const cancellableAutoPickup =
+    parsed === 'delivered' &&
+    context != null &&
+    isAutoCompletedCounterPickup(
+      parsed,
+      context.source,
+      context.deliveryType,
+      context.kitchenStatus
+    );
   return {
-    canCancel: parsed !== 'unknown' && CANCELLABLE_STATUSES.has(parsed),
-    isTerminal: parsed !== 'unknown' && TERMINAL_STATUSES.has(parsed),
+    canCancel:
+      parsed !== 'unknown' &&
+      (CANCELLABLE_STATUSES.has(parsed) || cancellableAutoPickup),
+    isTerminal:
+      parsed !== 'unknown' && TERMINAL_STATUSES.has(parsed) && !cancellableAutoPickup,
   };
 }
 

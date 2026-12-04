@@ -110,6 +110,12 @@ const envSchema = z.object({
   PRINT_BRIDGE_SECRET: z.string().min(1).optional(),
   NEXT_PUBLIC_PRINT_BRIDGE_URL: z.string().url().optional(),
   NEXT_PUBLIC_PRINT_BRIDGE_TOKEN: z.string().min(1).optional(),
+  // Durable print_jobs queue. When false, the legacy claim-time
+  // `printed_<type>` marker path stays in charge so the migration can ship
+  // before printers are upgraded to acknowledge jobs.
+  PRINT_JOBS_V2: z.union([z.string(), z.boolean()]).transform(v =>
+    typeof v === 'string' ? v === 'true' : v
+  ).default(false),
   NEXT_PUBLIC_GOOGLE_MAPS_KEY: z.string().startsWith('AIza'),
   NEXT_PUBLIC_URL: z.string().url(),
   RESEND_API_KEY: z.string().startsWith('re_').optional(),
@@ -196,6 +202,7 @@ const envData = {
   PRINT_BRIDGE_SECRET: process.env.PRINT_BRIDGE_SECRET,
   NEXT_PUBLIC_PRINT_BRIDGE_URL: process.env.NEXT_PUBLIC_PRINT_BRIDGE_URL,
   NEXT_PUBLIC_PRINT_BRIDGE_TOKEN: process.env.NEXT_PUBLIC_PRINT_BRIDGE_TOKEN,
+  PRINT_JOBS_V2: process.env.PRINT_JOBS_V2,
   NEXT_PUBLIC_GOOGLE_MAPS_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY,
   NEXT_PUBLIC_URL: process.env.NEXT_PUBLIC_URL,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
@@ -256,5 +263,10 @@ const grabFoodRuntimeSchema = envSchema.pick({
   GRABFOOD_ACCEPTANCE_MODE: true,
 })
 env = { ...env, ...grabFoodRuntimeSchema.parse(envData) }
+
+// Print queue runtime flag: `"false"` must stay false even when general
+// validation is bypassed, otherwise the v2 path would silently activate.
+const printRuntimeSchema = envSchema.pick({ PRINT_JOBS_V2: true })
+env = { ...env, ...printRuntimeSchema.parse(envData) }
 
 export { env }

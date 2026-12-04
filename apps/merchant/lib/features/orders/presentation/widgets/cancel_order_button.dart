@@ -6,20 +6,40 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 import '../../providers/admin_order_providers.dart';
 import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../../../core/constants/roles.dart';
+import '../../../../core/utils/order_fields.dart';
 
 /// Cancel order button placed at the bottom of the order detail screen.
-/// Only visible to cashier/admin/manager for orders in cancellable statuses.
+/// Only visible to cashier/admin/manager for orders in cancellable statuses,
+/// plus the POS-completed counter pickup case described in [_canCancel].
 class CancelOrderButton extends ConsumerWidget {
   const CancelOrderButton({
     super.key,
     required this.orderId,
     required this.currentStatus,
+    this.source,
+    this.deliveryType,
+    this.kitchenStatus,
   });
 
   final String orderId;
   final String currentStatus;
 
+  /// Fulfilment facts. A POS-completed counter pickup is already `delivered`,
+  /// so the server only allows cancelling it while its kitchen work is
+  /// tracked and only for admin/manager.
+  final String? source;
+  final String? deliveryType;
+  final String? kitchenStatus;
+
+  bool _canCancelCompletedPickup(StaffRole? role) {
+    if (role != StaffRole.admin && role != StaffRole.manager) return false;
+    return currentStatus == 'delivered' &&
+        isCounterPickupOrder(source: source, deliveryType: deliveryType) &&
+        kitchenStatus != null;
+  }
+
   bool _canCancel(StaffRole? role) {
+    if (_canCancelCompletedPickup(role)) return true;
     if (!OrderStatusFlow.isCancellableWire(currentStatus)) return false;
     switch (role) {
       case StaffRole.kitchen:

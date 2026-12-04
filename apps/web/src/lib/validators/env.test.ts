@@ -49,6 +49,24 @@ describe('GrabFood environment normalization', () => {
   })
 })
 
+describe('Print queue environment normalization', () => {
+  it('parses PRINT_JOBS_V2 when general validation is skipped', async () => {
+    vi.stubEnv('SKIP_ENV_VALIDATION', 'true')
+    vi.stubEnv('PRINT_JOBS_V2', 'true')
+    const { env } = await import('./env')
+
+    expect(env.PRINT_JOBS_V2).toBe(true)
+  })
+
+  it('defaults PRINT_JOBS_V2 to the legacy path', async () => {
+    vi.stubEnv('SKIP_ENV_VALIDATION', 'true')
+    vi.stubEnv('PRINT_JOBS_V2', undefined)
+    const { env } = await import('./env')
+
+    expect(env.PRINT_JOBS_V2).toBe(false)
+  })
+})
+
 describe('Payment environment normalization', () => {
   it('parses disabled payment flags when general validation is skipped', async () => {
     vi.stubEnv('SKIP_ENV_VALIDATION', 'true')

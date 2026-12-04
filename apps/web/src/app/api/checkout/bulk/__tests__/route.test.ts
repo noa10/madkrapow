@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   getAuthenticatedUser: vi.fn(),
   getServiceClient: vi.fn(),
+  getUserById: vi.fn(),
   rpc: vi.fn(),
 }))
 
@@ -53,9 +54,8 @@ function builder(data: unknown, error: unknown = null) {
   return query
 }
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  const client = {
+function makeClient() {
+  return {
     from: vi.fn((table: string) => {
       if (table === 'store_settings') {
         return builder({ bulk_enabled: true, bulk_min_notice_hours: 48, kitchen_lead_minutes: 25 })
@@ -64,7 +64,15 @@ beforeEach(() => {
       if (table === 'menu_items') return builder([{ id: ITEM, name: 'Krapow', is_available: true }])
       throw new Error(`Unexpected table: ${table}`)
     }),
+    auth: { admin: { getUserById: mocks.getUserById } },
   }
+}
+
+let client: ReturnType<typeof makeClient>
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  client = makeClient()
   mocks.getAuthenticatedUser.mockResolvedValue({
     user: { id: USER, email_confirmed_at: '2026-01-01T00:00:00Z' },
     supabase: client,
@@ -264,6 +272,35 @@ describe('POST /api/checkout/bulk', () => {
     const response = await POST(makeRequest(body))
 
     expect(response.status).toBe(401)
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('Email verification gate', () => {
+  it('admits a locally verified user the Auth admin lookup confirms', async () => {
+    mocks.getAuthenticatedUser.mockResolvedValue({ user: { id: USER }, supabase: client })
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { id: USER, email_confirmed_at: '2026-01-01T00:00:00Z' } },
+      error: null,
+    })
+
+    const response = await POST(makeRequest(body))
+
+    expect(response.status).toBe(200)
+    expect(mocks.getUserById).toHaveBeenCalledWith(USER)
+  })
+
+  it('rejects a locally verified user the Auth admin lookup reports as unconfirmed', async () => {
+    mocks.getAuthenticatedUser.mockResolvedValue({ user: { id: USER }, supabase: client })
+    mocks.getUserById.mockResolvedValue({
+      data: { user: { id: USER, email_confirmed_at: null } },
+      error: null,
+    })
+
+    const response = await POST(makeRequest(body))
+
+    expect(response.status).toBe(403)
+    expect((await response.json()).code).toBe('EMAIL_NOT_VERIFIED')
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 })

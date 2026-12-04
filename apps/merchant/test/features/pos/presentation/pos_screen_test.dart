@@ -107,6 +107,15 @@ class _ClosingRepository extends Fake implements PosRepository {
   ) async => const PosCloseResult(success: true, closed: 1);
 }
 
+/// Spy for the repository call the refresh path makes before re-reading; tests
+/// that only override the menu/board providers still need a repository.
+class _SpyPosRepository extends Fake implements PosRepository {
+  int invalidations = 0;
+
+  @override
+  void invalidateMenuCache() => invalidations++;
+}
+
 PosOpenOrder _paidDineIn({bool claimedByDiner = false}) {
   return PosOpenOrder(
     id: 'o1',
@@ -204,6 +213,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+        posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuProvider.overrideWith((ref) {
@@ -487,9 +497,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     var menuCalls = 0;
+    final repository = _SpyPosRepository();
     final container = ProviderContainer(
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+        posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith(
@@ -522,6 +534,9 @@ void main() {
     await tester.tap(find.byTooltip('Refresh'));
     await tester.pumpAndSettle();
 
+    // The refresh must drop the cached menu payload before re-reading, or the
+    // sale keeps the stale price this test is about.
+    expect(repository.invalidations, greaterThanOrEqualTo(1));
     expect(find.text('Charge RM 15.00'), findsOneWidget);
     expect(find.textContaining('Review the updated total'), findsOneWidget);
 
@@ -549,6 +564,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+        posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
         posBoardProvider.overrideWith((ref) {

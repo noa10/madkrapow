@@ -46,12 +46,30 @@ const CLAIM_WINDOW_MS: Record<'bridge' | 'staff', number> = {
 }
 const ACTIVE_STATUSES = ['paid', 'preparing', 'ready', 'delivering', 'completed']
 
+/**
+ * How many jobs one claim may lease, per channel.
+ *
+ * The 60-second lease must cover every print plus its ack round-trip. The
+ * bridge prints at the 8s printer timeout and acks within 5s (3 × 13s = 39s),
+ * while the staff app prints at 15s and its ack can take 10s — or 20s across a
+ * token refresh — so it leases two (2 × 25s = 50s worst case).
+ */
+export const CLAIM_BATCH_LIMITS: Record<'bridge' | 'staff', number> = {
+  bridge: 3,
+  staff: 2,
+}
+
 export interface ClaimedJob {
   job_id: string
   order_id: string
   type: PrintJobType
   /** Base64 ESC/POS bytes, ready to send to a printer. */
   bytes: string
+  /**
+   * Lease token minted by claim_print_jobs. Required to ack the job; a reclaim
+   * rotates it, so a late ack from a previous lease is a no-op.
+   */
+  claim_token: string | null
 }
 
 /** Keep each `in.(...)` URL short enough for PostgREST. */
@@ -100,6 +118,7 @@ interface PrintJobRow {
   id: string
   order_id: string
   job_type: PrintJobType
+  claim_token: string | null
 }
 
 /**
@@ -115,7 +134,7 @@ async function claimPendingJobsV2(via: 'bridge' | 'staff'): Promise<ClaimedJob[]
 
   const { data, error } = await supabase.rpc('claim_print_jobs', {
     p_channel: via,
-    p_limit: 10,
+    p_limit: CLAIM_BATCH_LIMITS[via],
   })
   if (error) throw new Error(`Failed to claim print jobs: ${error.message}`)
 
@@ -130,12 +149,13 @@ async function claimPendingJobsV2(via: 'bridge' | 'staff'): Promise<ClaimedJob[]
         order_id: row.order_id,
         type: row.job_type,
         bytes: toBase64(bytes),
+        claim_token: row.claim_token,
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to render print job'
       console.error(`[Print] failed to render claimed job ${row.id}:`, message)
       try {
-        await ackPrintJob(row.id, false, message)
+        await ackPrintJob(row.id, false, message, row.claim_token)
       } catch (ackError) {
         // The lease expires in 60 seconds and the job becomes claimable again.
         console.error(
@@ -238,7 +258,13 @@ async function claimPendingJobsLegacy(via: 'bridge' | 'staff'): Promise<ClaimedJ
         console.error('[Print] failed to claim job:', markerError.message)
         continue
       }
-      jobs.push({ job_id: `${row.id}:${type}`, order_id: row.id, type, bytes: toBase64(bytes) })
+      jobs.push({
+        job_id: `${row.id}:${type}`,
+        order_id: row.id,
+        type,
+        bytes: toBase64(bytes),
+        claim_token: null,
+      })
     }
   }
 

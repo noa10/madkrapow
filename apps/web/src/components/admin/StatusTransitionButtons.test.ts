@@ -19,6 +19,7 @@ vi.mock('react', async (importOriginal) => ({
     return [typeof initial === 'function' ? initial() : initial, setter]
   },
   useCallback: (callback: unknown) => callback,
+  useRef: (initial: unknown) => ({ current: initial }),
   // Run the effect so the role subscription under test is actually exercised.
   useEffect: (effect: () => void | (() => void)) => { effect() },
 }))
@@ -86,10 +87,16 @@ describe('GrabFood local readiness confirmation', () => {
     await button?.props.onClick()
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining('will not notify Grab'))
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/admin/orders/order-1/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'ready', alreadyMarkedReadyInGrab: true }),
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/admin/orders/order-1/status')
+    expect(init.method).toBe('POST')
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json' })
+    expect(init.signal).toBeDefined()
+    expect(JSON.parse(init.body)).toMatchObject({
+      status: 'ready',
+      alreadyMarkedReadyInGrab: true,
+      request_id: expect.any(String),
     })
     expect(onStatusUpdate).toHaveBeenCalledWith('ready')
   })
@@ -128,25 +135,49 @@ describe('GrabFood local readiness confirmation', () => {
     expect(onStatusUpdate).toHaveBeenCalledWith('ready')
   })
 
-  it('preserves server error handling', async () => {
+  it('preserves server error handling and rolls the optimistic status back', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false, status: 409, json: async () => ({ error: 'Order changed' }),
     }))
     const onStatusUpdate = vi.fn()
     await findButton(render('preparing', false, onStatusUpdate), 'Mark Ready')?.props.onClick()
     expect(setters[2]).toHaveBeenCalledWith('Order changed')
+    // Optimistic paint of the target, then a rollback to the previous status.
+    expect(onStatusUpdate).toHaveBeenNthCalledWith(1, 'ready')
+    expect(onStatusUpdate).toHaveBeenLastCalledWith('preparing')
+  })
+
+  it('does not optimistically paint a terminal status', async () => {
+    let resolveFetch!: (value: unknown) => void
+    const fetch = vi.fn(
+      () => new Promise((resolve) => { resolveFetch = resolve })
+    )
+    vi.stubGlobal('fetch', fetch)
+    const onStatusUpdate = vi.fn()
+    const button = findButton(render('paid', false, onStatusUpdate), 'Cancel Order')
+    expect(button).toBeDefined()
+
+    void button!.props.onClick()
+    await Promise.resolve()
+
+    // Painting `cancelled` would make isTerminal true and unmount the whole
+    // button group, hiding the in-flight spinner for the request.
     expect(onStatusUpdate).not.toHaveBeenCalled()
+
+    resolveFetch({ ok: true, json: async () => ({ status: 'cancelled' }) })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(onStatusUpdate).toHaveBeenLastCalledWith('cancelled')
   })
 
   it('keeps the ordinary Mark Ready request unchanged', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('fetch', fetch)
     await findButton(render('preparing'), 'Mark Ready')?.props.onClick()
-    expect(fetch).toHaveBeenCalledWith('/api/admin/orders/order-1/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'ready' }),
-    })
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/admin/orders/order-1/status')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toMatchObject({ status: 'ready' })
+    expect(JSON.parse(init.body)).not.toHaveProperty('alreadyMarkedReadyInGrab')
   })
 })
 
@@ -178,12 +209,10 @@ describe('counter take-away completion', () => {
     await findButton(render('ready', false, onStatusUpdate, counterPickup), 'Complete Order')
       ?.props.onClick()
 
-    expect(fetch).toHaveBeenCalledWith('/api/admin/orders/order-1/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'delivered' }),
-    })
-    expect(onStatusUpdate).toHaveBeenCalledWith('delivered')
+    const [url, init] = fetch.mock.calls[0]
+    expect(url).toBe('/api/admin/orders/order-1/status')
+    expect(JSON.parse(init.body)).toMatchObject({ status: 'delivered' })
+    expect(onStatusUpdate).toHaveBeenLastCalledWith('delivered')
   })
 
   it('offers Cancel Order for a completed counter take-away with kitchen state', () => {

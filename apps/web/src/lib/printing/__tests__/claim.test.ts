@@ -4,7 +4,7 @@ const state = vi.hoisted(() => ({
   env: { PRINT_JOBS_V2: false },
   gteArgs: [] as Array<[string, string]>,
   rpcCalls: [] as Array<{ fn: string; args: unknown }>,
-  ackCalls: [] as Array<[string, boolean, string | null]>,
+  ackCalls: [] as Array<[string, boolean, string | null, string | null]>,
   rpcData: [] as Array<Record<string, unknown>>,
   rpcError: null as { message: string } | null,
   printOrders: new Map<string, unknown>(),
@@ -70,8 +70,13 @@ vi.mock('../dispatch', async (importOriginal) => {
 })
 
 vi.mock('../ack', () => ({
-  ackPrintJob: async (id: string, success: boolean, error: string | null) => {
-    state.ackCalls.push([id, success, error])
+  ackPrintJob: async (
+    id: string,
+    success: boolean,
+    error: string | null,
+    claimToken: string | null
+  ) => {
+    state.ackCalls.push([id, success, error, claimToken])
     return null
   },
 }))
@@ -125,8 +130,8 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
 
   it('claims from the queue RPC and renders every claimed job', async () => {
     state.rpcData = [
-      { id: 'job-1', order_id: 'order-1', job_type: 'kitchen_docket' },
-      { id: 'job-2', order_id: 'order-2', job_type: 'receipt' },
+      { id: 'job-1', order_id: 'order-1', job_type: 'kitchen_docket', claim_token: 'token-1' },
+      { id: 'job-2', order_id: 'order-2', job_type: 'receipt', claim_token: 'token-2' },
     ]
     state.printOrders.set('order-1', { orderNumber: 'MK1' })
     state.printOrders.set('order-2', { orderNumber: 'MK2' })
@@ -138,7 +143,7 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
         fn: 'claim_print_jobs',
         args: {
           p_channel: 'bridge',
-          p_limit: 10,
+          p_limit: 3,
         },
       },
     ])
@@ -148,16 +153,25 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
         order_id: 'order-1',
         type: 'kitchen_docket',
         bytes: expect.any(String),
+        claim_token: 'token-1',
       },
-      { job_id: 'job-2', order_id: 'order-2', type: 'receipt', bytes: expect.any(String) },
+      {
+        job_id: 'job-2',
+        order_id: 'order-2',
+        type: 'receipt',
+        bytes: expect.any(String),
+        claim_token: 'token-2',
+      },
     ])
     expect(state.ackCalls).toEqual([])
     // The queue path must not scan orders at all.
     expect(state.gteArgs).toHaveLength(0)
   })
 
-  it('acks a rendering failure and omits the job from the response', async () => {
-    state.rpcData = [{ id: 'job-1', order_id: 'order-1', job_type: 'receipt' }]
+  it('acks a rendering failure with the claim token and omits the job from the response', async () => {
+    state.rpcData = [
+      { id: 'job-1', order_id: 'order-1', job_type: 'receipt', claim_token: 'token-1' },
+    ]
     state.printOrders.set('order-1', { orderNumber: 'MK1' })
     state.failRender = true
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -165,21 +179,28 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
       const jobs = await claimPendingJobs('staff')
 
       expect(jobs).toEqual([])
-      expect(state.ackCalls).toEqual([['job-1', false, 'render exploded']])
+      expect(state.ackCalls).toEqual([['job-1', false, 'render exploded', 'token-1']])
+      // The staff app leases two: its 15s prints plus 10–20s acks must fit
+      // inside the 60-second lease.
+      expect(state.rpcCalls).toEqual([
+        { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 2 } },
+      ])
     } finally {
       errorSpy.mockRestore()
     }
   })
 
   it('acks a missing order as a failure so the lease is not left hanging', async () => {
-    state.rpcData = [{ id: 'job-1', order_id: 'order-1', job_type: 'receipt' }]
+    state.rpcData = [
+      { id: 'job-1', order_id: 'order-1', job_type: 'receipt', claim_token: 'token-1' },
+    ]
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const jobs = await claimPendingJobs('bridge')
 
       expect(jobs).toEqual([])
       expect(state.ackCalls).toEqual([
-        ['job-1', false, 'Order not found while rendering print job'],
+        ['job-1', false, 'Order not found while rendering print job', 'token-1'],
       ])
     } finally {
       errorSpy.mockRestore()

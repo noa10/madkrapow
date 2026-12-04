@@ -106,6 +106,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
       return;
     }
     setState(() => _refreshing = true);
+    // A visibility/resume/manual refresh must re-read the live menu: the
+    // repository's five-minute cache would otherwise return a stale price
+    // after a menu edit made while this tab was hidden (the realtime watcher
+    // is stopped then). Cash is taken from this screen before the server
+    // re-prices, so the shown total has to be current.
+    ref.read(posRepositoryProvider).invalidateMenuCache();
     // Read both concurrently but tolerate one failing: a menu edit is still
     // relevant when the board request fails, and vice versa. The failed
     // provider renders its own error state.

@@ -50,6 +50,7 @@ const job = (overrides: Partial<PrintJob> = {}): PrintJob => ({
   printed_at: null,
   last_error: null,
   claimed_by: null,
+  claim_token: null,
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),
   ...overrides,
@@ -141,8 +142,9 @@ describe('PrintJobStatus', () => {
   })
 
   it('loads the order jobs, polls while active, and stops once terminal', async () => {
-    const initial = render()
-    expect(initial).toContain('Loading print job status')
+    // Nothing renders until the first response says the queue is on: the
+    // queue is off by default, so a skeleton would flash and vanish.
+    expect(render()).toBe('')
 
     const cleanup = runEffect()
     expect(fetchMock).toHaveBeenCalledWith(
@@ -190,6 +192,18 @@ describe('PrintJobStatus', () => {
 
     respond(1, { ok: true, body: { ok: true, jobs: [job({ status: 'printing' })] } })
     await flush()
+    cleanup()
+  })
+
+  it('renders nothing and stops polling when the durable queue is disabled', async () => {
+    render()
+    const cleanup = runEffect()
+    respond(0, { ok: true, body: { ok: true, enabled: false, jobs: [] } })
+    await flush()
+
+    expect(render()).toBe('')
+    await vi.advanceTimersByTimeAsync(PRINT_JOB_POLL_INTERVAL_MS)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
     cleanup()
   })
 

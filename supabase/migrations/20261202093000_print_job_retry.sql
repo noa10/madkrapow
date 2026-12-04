@@ -45,6 +45,7 @@ BEGIN
       attempts = 0,
       available_at = now(),
       locked_until = NULL,
+      claim_token = NULL,
       last_error = NULL,
       -- claim_print_jobs keeps its legacy created_at window (30m staff / 24h
       -- bridge), so refresh it or an older failed job could never be claimed.

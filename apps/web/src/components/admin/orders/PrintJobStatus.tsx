@@ -69,6 +69,10 @@ export function PrintJobStatus({
 }) {
   const [jobs, setJobs] = useState<PrintJob[] | null>(null)
   const [loading, setLoading] = useState(true)
+  // `null` until the first status response says the queue is on: the queue is
+  // off by default, so rendering the skeleton first would flash a card that
+  // then vanishes.
+  const [enabled, setEnabled] = useState<boolean | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const [retryingId, setRetryingId] = useState<string | null>(null)
@@ -107,11 +111,23 @@ export function PrintJobStatus({
         })
         const payload = (await res.json().catch(() => null)) as {
           ok?: boolean
+          enabled?: boolean
           jobs?: PrintJob[]
           error?: string
         } | null
         if (!res.ok) throw new Error(payload?.error || 'Failed to load print job status')
         if (disposed) return
+        // The durable queue is off: nothing claims these rows, so the card
+        // would show "Pending" forever and poll every 5s for no reason.
+        if (payload?.enabled === false) {
+          setEnabled(false)
+          setJobs(null)
+          setLoadError(null)
+          shouldPoll = false
+          stopPolling()
+          return
+        }
+        setEnabled(true)
         const nextJobs = Array.isArray(payload?.jobs) ? payload.jobs : []
         setJobs(nextJobs)
         setLoadError(null)
@@ -176,7 +192,9 @@ export function PrintJobStatus({
     }
   }
 
-  if (loading) return <PrintJobStatusSkeleton />
+  if (enabled === false) return null
+
+  if (loading) return enabled === true ? <PrintJobStatusSkeleton /> : null
 
   if (loadError && jobs === null) {
     return (

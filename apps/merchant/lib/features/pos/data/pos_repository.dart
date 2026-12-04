@@ -310,6 +310,14 @@ class PosRepository {
           table: 'modifiers',
           callback: (_) => onChange(),
         )
+        // Binding a group to a dish changes the sellable menu too, and the
+        // cached get_pos_menu payload embeds those junctions.
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'menu_item_modifier_groups',
+          callback: (_) => onChange(),
+        )
         .subscribe();
   }
 

@@ -17,6 +17,9 @@ import { isBridgeRequest } from '@/lib/printing/bridge-auth'
 const ackSchema = z.object({
   success: z.boolean(),
   error: z.string().max(2000).optional(),
+  // Lease token from the claim response. Required: without it the ack is a
+  // no-op, so reject early instead of silently leaving the job leased.
+  claim_token: z.string().uuid(),
 })
 
 export async function POST(
@@ -49,7 +52,12 @@ export async function POST(
   }
 
   try {
-    const job = await ackPrintJob(id, parsed.data.success, parsed.data.error ?? null)
+    const job = await ackPrintJob(
+      id,
+      parsed.data.success,
+      parsed.data.error ?? null,
+      parsed.data.claim_token
+    )
     if (!job) {
       return NextResponse.json({ error: 'Print job not found' }, { status: 404 })
     }

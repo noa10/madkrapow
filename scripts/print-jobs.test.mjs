@@ -51,6 +51,14 @@ const assertions = `
     RETURN 'ok - ' || $2;
   END;
   $$;
+  CREATE FUNCTION public.isnt(anyelement, anyelement, text) RETURNS text LANGUAGE plpgsql AS $$
+  BEGIN
+    IF $1 IS NOT DISTINCT FROM $2 THEN
+      RAISE EXCEPTION 'assertion failed: % (got %, expected anything else)', $3, $1;
+    END IF;
+    RETURN 'ok - ' || $3;
+  END;
+  $$;
   CREATE FUNCTION public.finish() RETURNS SETOF text LANGUAGE sql AS $$ SELECT 'finished'::text $$;
 `
 
@@ -66,7 +74,7 @@ describe('print jobs SQL probes', () => {
       const passed = results.flatMap((result) => result.rows).filter((row) =>
         Object.values(row).some((value) => typeof value === 'string' && value.startsWith('ok - '))
       )
-      expect(passed).toHaveLength(46)
+      expect(passed).toHaveLength(48)
     } finally {
       await db.close()
     }

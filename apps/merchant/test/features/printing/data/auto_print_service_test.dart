@@ -36,6 +36,7 @@ class RecordingPrinter extends EscPosPrinter {
 
 const settings = PrinterSettings(host: '192.168.0.99', port: 9100);
 const orderId = 'ef72d60e-9e92-4b0a-a0a9-cd3b4095780a';
+const claimToken = '7b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
 
 const jobIds = {
   'kitchen_docket': '11111111-1111-4111-8111-111111111111',
@@ -49,6 +50,7 @@ Map<String, dynamic> job(String type, List<int> bytes) {
     'order_id': orderId,
     'type': type,
     'bytes': base64Encode(bytes),
+    'claim_token': claimToken,
   };
 }
 
@@ -82,16 +84,20 @@ void main() {
   }
 
   test('prints every job and acknowledges each successful print', () async {
-    when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
-      (_) async => {
+    var claimCalls = 0;
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+      claimCalls++;
+      return {
         'ok': true,
-        'jobs': [
-          job('kitchen_docket', [0x1B, 0x40, 0x01]),
-          job('receipt', [0x1B, 0x40, 0x02]),
-          job('grabfood_ticket', [0x1B, 0x40, 0x03]),
-        ],
-      },
-    );
+        'jobs': claimCalls == 1
+            ? [
+                job('kitchen_docket', [0x1B, 0x40, 0x01]),
+                job('receipt', [0x1B, 0x40, 0x02]),
+                job('grabfood_ticket', [0x1B, 0x40, 0x03]),
+              ]
+            : <Map<String, dynamic>>[],
+      };
+    });
     for (final id in jobIds.values) {
       stubAck(id);
     }
@@ -105,12 +111,16 @@ void main() {
       [0x1B, 0x40, 0x03],
     ]);
     expect(printer.printedSettings, [settings, settings, settings]);
-    verify(() => api.post('/print/jobs/claim-staff')).called(1);
+    // A full batch triggers one more claim, which comes back empty.
+    verify(() => api.post('/print/jobs/claim-staff')).called(2);
     for (final id in jobIds.values) {
       final captured = verify(
         () => api.post('/print/jobs/$id/ack', captureAny()),
       ).captured;
-      expect(captured.single, {'success': true});
+      expect(captured.single, {
+        'success': true,
+        'claim_token': claimToken,
+      });
     }
   });
 
@@ -163,7 +173,10 @@ void main() {
     final first = verify(
       () => api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', captureAny()),
     ).captured;
-    expect(first.single, {'success': true});
+    expect(first.single, {
+      'success': true,
+      'claim_token': claimToken,
+    });
 
     final failed = verify(
       () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
@@ -171,6 +184,7 @@ void main() {
     expect(failed.single, {
       'success': false,
       'error': 'printer is offline',
+      'claim_token': claimToken,
     });
     verifyNever(
       () => api.post('/print/jobs/${jobIds['grabfood_ticket']}/ack', any()),
@@ -208,15 +222,19 @@ void main() {
   test(
     'a job without usable bytes is skipped without failing the batch',
     () async {
-      when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
-        (_) async => {
+      var claimCalls = 0;
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+        claimCalls++;
+        return {
           'ok': true,
-          'jobs': [
-            {'job_id': jobIds['receipt'], 'order_id': orderId, 'bytes': ''},
-            job('receipt', [0x1B, 0x40, 0x09]),
-          ],
-        },
-      );
+          'jobs': claimCalls == 1
+              ? [
+                  {'job_id': jobIds['receipt'], 'order_id': orderId, 'bytes': ''},
+                  job('receipt', [0x1B, 0x40, 0x09]),
+                ]
+              : <Map<String, dynamic>>[],
+        };
+      });
       stubAck(jobIds['receipt']!);
 
       final printed = await buildService().printPendingJobs();
@@ -228,9 +246,15 @@ void main() {
 
   test('the re-entrancy guard prevents a second concurrent claim', () async {
     final response = Completer<Map<String, dynamic>>();
-    when(
-      () => api.post('/print/jobs/claim-staff'),
-    ).thenAnswer((_) => response.future);
+    var claimCalls = 0;
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) {
+      claimCalls++;
+      // The first call hangs until the test completes it; the drain's second
+      // round finds the queue empty.
+      return claimCalls == 1
+          ? response.future
+          : Future.value({'ok': true, 'jobs': <Map<String, dynamic>>[]});
+    });
     stubAck(jobIds['receipt']!);
     final service = buildService();
 
@@ -245,7 +269,89 @@ void main() {
     });
     expect(await first, 1);
 
-    verify(() => api.post('/print/jobs/claim-staff')).called(1);
+    verify(() => api.post('/print/jobs/claim-staff')).called(2);
     expect(printer.printed.single, [0x1B, 0x40, 0x07]);
+  });
+
+  test('drains a full batch by claiming again until the queue is empty', () async {
+    var claimCalls = 0;
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+      claimCalls++;
+      return {
+        'ok': true,
+        'jobs': switch (claimCalls) {
+          1 => [
+              job('kitchen_docket', [0x01]),
+              job('receipt', [0x02]),
+              job('grabfood_ticket', [0x03]),
+            ],
+          2 => [job('receipt', [0x04])],
+          _ => <Map<String, dynamic>>[],
+        },
+      };
+    });
+    for (final id in jobIds.values) {
+      stubAck(id);
+    }
+
+    final printed = await buildService().printPendingJobs();
+
+    expect(printed, 4);
+    // The server omits jobs whose render failed, so only an empty response
+    // ends the drain: round 3 comes back empty.
+    expect(claimCalls, 3);
+    expect(printer.printed, [
+      [0x01],
+      [0x02],
+      [0x03],
+      [0x04],
+    ]);
+  });
+
+  test('stops after _maxClaimRounds when the queue never drains', () async {
+    var claimCalls = 0;
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+      claimCalls++;
+      return {
+        'ok': true,
+        'jobs': [
+          job('kitchen_docket', [0x01]),
+          job('receipt', [0x02]),
+          job('grabfood_ticket', [0x03]),
+        ],
+      };
+    });
+    for (final id in jobIds.values) {
+      stubAck(id);
+    }
+
+    final printed = await buildService().printPendingJobs();
+
+    expect(printed, 15);
+    expect(claimCalls, 5);
+  });
+
+  test('stops draining when an ack fails so a later round cannot reprint', () async {
+    var claimCalls = 0;
+    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+      claimCalls++;
+      return {
+        'ok': true,
+        'jobs': [
+          job('kitchen_docket', [0x01]),
+          job('receipt', [0x02]),
+          job('grabfood_ticket', [0x03]),
+        ],
+      };
+    });
+    stubAck(jobIds['kitchen_docket']!, fails: true);
+
+    final printed = await buildService().printPendingJobs();
+
+    expect(printed, 1);
+    expect(claimCalls, 1);
+    expect(printer.printed, [
+      [0x01],
+    ]);
   });
 }

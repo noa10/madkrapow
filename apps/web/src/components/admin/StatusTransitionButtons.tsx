@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Package, X, Ban, BadgeDollarSign, ChefHat, CheckCircle2 } from "lucide-react";
 import { getAdminAuth, getCachedAdminAuth, subscribeAdminAuth } from "@/lib/admin/role-cache";
 import {
+  TERMINAL_STATUSES,
   isCounterPickup,
   parseOrderStatus,
 } from "@/lib/orders/status";
+import {
+  createRequestId,
+  postOrderStatus,
+} from "@/lib/orders/status-request";
 import { getCancelAvailability } from "@/lib/orders/transition-ui";
 
 interface StatusTransitionButtonsProps {
@@ -46,6 +51,14 @@ export function StatusTransitionButtons({
   const [cancelLoading, setCancelLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState(() => getCachedAdminAuth()?.role ?? null);
+
+  // Latest status the parent has shown us. The detail page refetches on
+  // realtime order updates, so an in-flight rollback must not overwrite a
+  // newer status that arrived while the request was pending.
+  const currentStatusRef = useRef(currentStatus);
+  useEffect(() => {
+    currentStatusRef.current = currentStatus;
+  }, [currentStatus]);
 
   useEffect(() => {
     if (!isGrabFood) return;
@@ -86,49 +99,46 @@ export function StatusTransitionButtons({
         setForwardLoading(true);
       }
 
-      try {
-        const response = await fetch(`/api/admin/orders/${orderId}/status`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            localReadyOnly
-              ? { status: targetStatus, alreadyMarkedReadyInGrab: true }
-              : { status: targetStatus }
-          ),
-        });
+      // Optimistic: paint the target status now and roll back on failure, so
+      // the detail page behaves like the orders list (shared transport with a
+      // 10s timeout, a request id and canonical-status reconciliation).
+      // Terminal targets are not painted: `isTerminal` would unmount this
+      // button group and hide the spinner for the whole request.
+      const parsedTarget = parseOrderStatus(targetStatus);
+      const paintsOptimistically =
+        parsedTarget !== "unknown" && !TERMINAL_STATUSES.has(parsedTarget);
+      const previousStatus = currentStatus;
+      if (paintsOptimistically) onStatusUpdate?.(targetStatus);
 
-        if (!response.ok) {
-          try {
-            const body = await response.json();
-            setError(
-              body.error || `Failed to update status (HTTP ${response.status})`
-            );
-          } catch {
-            setError(`Failed to update status (HTTP ${response.status})`);
-          }
-          return;
-        }
+      const body: Record<string, unknown> = {
+        status: targetStatus,
+        request_id: createRequestId(),
+      };
+      if (localReadyOnly) body.alreadyMarkedReadyInGrab = true;
 
-        let savedStatus = targetStatus;
-        try {
-          const result = await response.json();
-          const parsedStatus = parseOrderStatus(result?.status);
-          if (parsedStatus !== "unknown") savedStatus = parsedStatus;
-        } catch {
-          // Older responses may not contain JSON; keep the requested status.
-        }
+      const result = await postOrderStatus(orderId, body);
 
-        if (onStatusUpdate) {
-          onStatusUpdate(savedStatus);
+      if (!result.ok) {
+        // Only roll back if the parent still shows the status this request
+        // started from; a newer realtime status must win.
+        if (paintsOptimistically && currentStatusRef.current === previousStatus) {
+          onStatusUpdate?.(previousStatus);
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Network error");
-      } finally {
+        setError(
+          result.timedOut
+            ? "The status update timed out. Please try again."
+            : result.error || "Failed to update status"
+        );
         setForwardLoading(false);
         setCancelLoading(false);
+        return;
       }
+
+      onStatusUpdate?.(result.status ?? targetStatus);
+      setForwardLoading(false);
+      setCancelLoading(false);
     },
-    [orderId, onStatusUpdate]
+    [orderId, onStatusUpdate, currentStatus]
   );
 
   if (

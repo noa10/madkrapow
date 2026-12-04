@@ -2,7 +2,10 @@
 
 import { useState, useCallback, useLayoutEffect, useRef } from "react"
 import { useToastStore } from "@/stores/toast"
-import { parseOrderStatus } from "@/lib/orders/status"
+import {
+  createRequestId,
+  postOrderStatus,
+} from "@/lib/orders/status-request"
 import {
   getPrimaryAction,
   getCancelAvailability,
@@ -22,6 +25,8 @@ interface UseOrderStatusTransitionArgs {
   /** Fulfilment facts; a ready counter take-away can be completed. */
   source?: string | null
   deliveryType?: string | null
+  /** Set only for a counter take-away the POS completed at payment. */
+  kitchenStatus?: string | null
   onStatusChange?: (newStatus: string) => void
 }
 
@@ -61,6 +66,7 @@ export function useOrderStatusTransition({
   createdAt,
   source,
   deliveryType,
+  kitchenStatus,
   onStatusChange,
 }: UseOrderStatusTransitionArgs): UseOrderStatusTransitionResult {
   const [loading, setLoading] = useState<string | null>(null)
@@ -89,7 +95,11 @@ export function useOrderStatusTransition({
   const effectiveStatus = optimisticStatus ?? currentStatus
 
   const primaryAction = getPrimaryAction(effectiveStatus, { source, deliveryType })
-  const { canCancel, isTerminal } = getCancelAvailability(effectiveStatus)
+  const { canCancel, isTerminal } = getCancelAvailability(effectiveStatus, {
+    source,
+    deliveryType,
+    kitchenStatus,
+  })
 
   const doTransition = useCallback(
     async (targetStatus: string, note?: string) => {
@@ -97,42 +107,52 @@ export function useOrderStatusTransition({
       // Optimistic update
       setOptimisticStatus(targetStatus)
 
+      const body: Record<string, string> = {
+        status: targetStatus,
+        request_id: createRequestId(),
+      }
+      if (note) body.note = note
+
+      const result = await postOrderStatus(orderId, body)
+
       try {
-        const body: Record<string, string> = { status: targetStatus }
-        if (note) body.note = note
-
-        const response = await fetch(`/api/admin/orders/${orderId}/status`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        })
-
-        if (!response.ok) {
-          const err = await response.json().catch(() => null)
+        if (!result.ok) {
           // Revert optimistic
           setOptimisticStatus(null)
-          addToast({
-            type: "error",
-            title: "Status update failed",
-            description: err?.error || `HTTP ${response.status}`,
-          })
+          if (result.timedOut) {
+            addToast({
+              type: "error",
+              title: "Network timeout",
+              description: "The status update timed out. Please try again.",
+            })
+          } else if (result.httpStatus > 0) {
+            addToast({
+              type: "error",
+              title: "Status update failed",
+              description: result.error || `HTTP ${result.httpStatus}`,
+            })
+          } else {
+            addToast({
+              type: "error",
+              title: "Network error",
+              description: result.error || "Please try again",
+            })
+          }
           return
         }
 
-        let savedStatus = targetStatus
-        try {
-          const result = await response.json()
-          const parsedStatus = parseOrderStatus(result?.status)
-          if (parsedStatus !== "unknown") savedStatus = parsedStatus
-        } catch {
-          // Older responses may not contain JSON; keep the requested status.
-        }
+        const savedStatus = result.status ?? targetStatus
         if (serverRevision.current.version === requestVersion) {
           setOptimisticStatus(savedStatus)
           onStatusChange?.(savedStatus)
         }
 
-        if (savedStatus === "cancelled") {
+        if (result.already) {
+          addToast({
+            type: "success",
+            title: `Order already marked as ${savedStatus.charAt(0).toUpperCase() + savedStatus.slice(1)}`,
+          })
+        } else if (savedStatus === "cancelled") {
           addToast({ type: "success", title: "Refund initiated" })
         } else {
           addToast({
@@ -140,15 +160,9 @@ export function useOrderStatusTransition({
             title: `Order marked as ${savedStatus.charAt(0).toUpperCase() + savedStatus.slice(1)}`,
           })
         }
-      } catch (err) {
-        // Revert optimistic
-        setOptimisticStatus(null)
-        addToast({
-          type: "error",
-          title: "Network error",
-          description: err instanceof Error ? err.message : "Please try again",
-        })
       } finally {
+        // Release the row/modal spinners on every exit path, even if a parent
+        // callback or the toast store throws.
         setLoading(null)
         setModalLoading(false)
       }

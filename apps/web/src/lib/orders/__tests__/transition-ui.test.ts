@@ -121,6 +121,32 @@ describe('getCancelAvailability', () => {
       expect(canCancel && isTerminal).toBe(false);
     }
   });
+
+  it('allows cancelling a completed counter pickup while it is still in the kitchen queue', () => {
+    for (const kitchenStatus of ['paid', 'preparing', 'ready']) {
+      expect(
+        getCancelAvailability('delivered', {
+          source: 'counter',
+          deliveryType: 'self_pickup',
+          kitchenStatus,
+        })
+      ).toEqual({ canCancel: true, isTerminal: false });
+    }
+  });
+
+  it('keeps every other delivered order terminal and not cancellable', () => {
+    for (const context of [
+      { source: 'web', deliveryType: 'self_pickup', kitchenStatus: 'paid' },
+      { source: 'counter', deliveryType: 'delivery', kitchenStatus: 'paid' },
+      { source: 'counter', deliveryType: 'self_pickup', kitchenStatus: null },
+      { source: 'grabfood', deliveryType: 'self_pickup', kitchenStatus: 'paid' },
+    ]) {
+      expect(getCancelAvailability('delivered', context)).toEqual({
+        canCancel: false,
+        isTerminal: true,
+      });
+    }
+  });
 });
 
 describe('isReadyTooEarly', () => {

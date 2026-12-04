@@ -162,6 +162,50 @@ void main() {
       'test-anon-key',
       authOptions: const AuthClientOptions(autoRefreshToken: false),
       httpClient: MockClient((request) async {
+        if (request.url.pathSegments.last == 'get_pos_menu') {
+          final activeCategories = rows['categories']!
+              .where(
+                (category) =>
+                    category['is_active'] == true &&
+                    category['archived_at'] == null,
+              )
+              .toList();
+          final activeCategoryIds = activeCategories
+              .map((category) => category['id'])
+              .toSet();
+          final sellableItems = rows['menu_items']!
+              .where(
+                (item) =>
+                    item['archived_at'] == null &&
+                    activeCategoryIds.contains(item['category_id']),
+              )
+              .toList();
+          final itemIds = sellableItems.map((item) => item['id']).toSet();
+          return http.Response(
+            jsonEncode({
+              'categories': activeCategories,
+              'items': sellableItems,
+              'junctions': rows['menu_item_modifier_groups']!
+                  .where(
+                    (junction) => itemIds.contains(junction['menu_item_id']),
+                  )
+                  .toList(),
+              'groups': rows['modifier_groups']!
+                  .where((group) => group['archived_at'] == null)
+                  .toList(),
+              'modifiers': rows['modifiers']!
+                  .where(
+                    (modifier) =>
+                        modifier['is_available'] == true &&
+                        modifier['archived_at'] == null,
+                  )
+                  .toList(),
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
         final table = request.url.pathSegments.last;
         final query = request.url.queryParameters;
         var result = rows[table]!;
@@ -210,15 +254,11 @@ void main() {
   tearDown(() => client.dispose());
 
   test(
-    'menu excludes archived categories and items but keeps unavailable items',
+    'menu excludes archived and inactive categories but keeps unavailable items',
     () async {
       final menu = await repository.fetchMenu();
       expect(menu.categories.map((category) => category.id), ['active']);
-      expect(menu.menuItems.map((item) => item.id), [
-        'item',
-        'unavailable',
-        'inactive-category-item',
-      ]);
+      expect(menu.menuItems.map((item) => item.id), ['item', 'unavailable']);
     },
   );
 

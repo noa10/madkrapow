@@ -3,19 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
-import { MapPin, Phone, User, ArrowLeft, Zap, Loader2, Clock, CheckCircle, Circle, Globe, MessageCircle, MessageSquare, Smartphone, AlertTriangle, Printer } from "lucide-react";
+import { MapPin, Phone, User, ArrowLeft, Zap, Loader2, Clock, CheckCircle, Globe, MessageCircle, MessageSquare, Smartphone, AlertTriangle, Printer } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { getOrderDisplayCode } from "@/lib/utils/order-code";
-import { ADMIN_ORDER_DETAIL_SELECT } from "@/lib/admin/order-select";
 import { orderSubtotalCents, orderTotalCents } from "@/lib/orders/money";
-import { isClaimedByDiner } from "@/lib/pos/receipt";
+import {
+  mapOrderDetailPayload,
+  type OrderDetailCustomer as CustomerInfo,
+  type OrderDetailEvent as OrderEvent,
+  type OrderDetailOrder as Order,
+  type OrderDetailShipment,
+} from "@/lib/orders/detail";
 import { printJobInBrowser, type PrintJobType } from "@/lib/printing/client";
 import { useToastStore } from "@/stores/toast";
 import { StatusTransitionButtons } from "@/components/admin/StatusTransitionButtons";
@@ -23,6 +27,7 @@ import { BulkOrderReview } from "@/components/admin/BulkOrderReview";
 import { AdminDriverTrackingCard } from "@/components/admin/AdminDriverTrackingCard";
 import { GrabDeliveryStatusCard } from "@/components/admin/orders/GrabDeliveryStatusCard";
 import { OrderItemNotes } from "@/components/admin/orders/OrderItemNotes";
+import { PrintJobStatus } from "@/components/admin/orders/PrintJobStatus";
 import { ProviderBadges } from "@/components/orders/ProviderBadges";
 import {
   ADMIN_STATUS_LABELS,
@@ -37,75 +42,6 @@ const DeliveryMap = dynamic(
   () => import("@/components/order/DeliveryMap").then((mod) => mod.DeliveryMap),
   { ssr: false }
 );
-
-interface OrderItemModifier {
-  id: string;
-  modifier_name: string;
-  modifier_price_delta_cents: number;
-}
-
-interface OrderItem {
-  id: string;
-  menu_item_name: string;
-  menu_item_price_cents: number;
-  quantity: number;
-  line_total_cents: number;
-  notes: string | null;
-  image_url: string | null;
-  order_item_modifiers: OrderItemModifier[];
-}
-
-interface Order {
-  id: string;
-  display_code?: string | null;
-  channel_orders?: { channel: string; external_order_number: string | null }[] | null;
-  status: string;
-  total_cents: number;
-  delivery_fee_cents: number;
-  created_at: string;
-  updated_at: string | null;
-  delivery_address_json: Record<string, unknown> | null;
-  customer_phone: string | null;
-  customer_name: string | null;
-  customer_id: string | null;
-  driver_name: string | null;
-  driver_phone: string | null;
-  driver_plate_number: string | null;
-  delivery_type: string;
-  table_id: string | null;
-  table_label: string | null;
-  pax: number | null;
-  fulfillment_type: string;
-  scheduled_for: string | null;
-  dispatch_status: string | null;
-  order_kind: string;
-  approval_status: string;
-  requires_manual_review: boolean;
-  approved_total_cents: number | null;
-  review_notes: string | null;
-  bulk_company_name: string | null;
-  bulk_headcount: number | null;
-  bulk_requested_date: string | null;
-  bulk_budget_cents: number | null;
-  bulk_invoice_name: string | null;
-  bulk_contact_phone: string | null;
-  bulk_special_notes: string | null;
-  bulk_dropoff_instructions: string | null;
-  stripe_payment_intent_id: string | null;
-  stripe_session_id: string | null;
-  billplz_bill_id: string | null;
-  lalamove_order_id: string | null;
-  lalamove_quote_id: string | null;
-  order_items: OrderItem[];
-  source: import("@/types/orders").OrderSource;
-}
-
-interface CustomerInfo {
-  id: string;
-  telegram_id: string | null;
-  whatsapp_id: string | null;
-  auth_user_id: string | null;
-}
 
 const STATUS_CONFIG: Record<string, { color: string; label: string }> = Object.fromEntries(
   (Object.keys(ADMIN_STATUS_LABELS) as OrderStatus[]).map((s) => [
@@ -134,13 +70,8 @@ function isTerminalStatus(status: string): boolean {
   return parsed !== "unknown" && SHARED_TERMINAL_STATUSES.has(parsed);
 }
 
-interface OrderEvent {
-  id: string;
-  order_id: string;
-  event_type: string;
-  old_value: Record<string, unknown> | null;
-  new_value: Record<string, unknown> | null;
-  created_at: string;
+function isPageVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState === "visible";
 }
 
 function getAddressString(address: Record<string, unknown> | null): string {
@@ -236,27 +167,7 @@ export default function AdminOrderDetailPage() {
 
 function AdminOrderDetail({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<Order | null>(null);
-  const [shipment, setShipment] = useState<{
-    id: string
-    lalamove_order_id: string | null
-    dispatch_status: string
-    share_link: string | null
-    service_type: string
-    driver_name: string | null
-    driver_phone: string | null
-    driver_plate: string | null
-    driver_photo_url: string | null
-    driver_latitude: number | null
-    driver_longitude: number | null
-    driver_location_updated_at: string | null
-    quoted_fee_cents: number | null
-    actual_fee_cents: number | null
-    created_at: string
-    completed_at: string | null
-    cancelled_at: string | null
-    quotation_id: string | null
-    stop_ids?: { pickup: string; dropoff: string } | null
-  } | null>(null);
+  const [shipment, setShipment] = useState<OrderDetailShipment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [orderEvents, setOrderEvents] = useState<OrderEvent[]>([]);
@@ -271,156 +182,121 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
     let latestRequest = 0;
     let latestSuccess = 0;
     let latestFailure = 0;
-    let latestClaim = 0;
-    const pending = new Set<Order[]>();
+    let inFlight = false;
+    let refetchQueued = false;
+    let refetchTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // A diner claiming "I've paid" from the table QR is self-declared: the
-    // server never saw the bank transfer. Without this, a claim is
-    // indistinguishable from a cashier-confirmed payment and the order is
-    // served for free. Re-read it on every order change, not just on mount:
-    // a claim can land while a cashier has the page open.
-    const loadPaymentClaim = async () => {
-      const request = ++latestClaim;
-      setPaymentClaimedByDiner(null);
+    // One RPC returns the order, items with modifiers, events, latest shipment,
+    // customer and the diner payment-claim flag, all under the caller's RLS.
+    const fetchOrderDetail = async () => {
+      const request = ++latestRequest;
       setClaimError(null);
       try {
-        const { data: paymentRow, error: paymentError } = await supabase
-          .from('payments')
-          .select('raw')
-          .eq('order_id', orderId)
-          .eq('status', 'succeeded')
-          .limit(1)
-          .maybeSingle();
-        if (!active || request !== latestClaim) return;
-        if (paymentError) {
-          setClaimError('Unable to verify payment status. Actions are unavailable until verification succeeds.');
+        const { data, error: rpcError } = await supabase.rpc("get_order_detail", {
+          p_order_id: orderId,
+        });
+        if (!active || request < latestSuccess) return;
+        if (rpcError) {
+          if (request >= latestFailure) {
+            latestFailure = request;
+            setError(rpcError.message);
+            setPaymentClaimedByDiner(null);
+            setClaimError("Unable to verify payment status. Actions are unavailable until verification succeeds.");
+          }
+          setLoading(false);
           return;
         }
-        setPaymentClaimedByDiner(isClaimedByDiner(paymentRow?.raw));
-      } catch {
-        if (active && request === latestClaim) setClaimError('Unable to verify payment status. Actions are unavailable until verification succeeds.');
-      }
-    };
 
-    retryPaymentClaim.current = () => void loadPaymentClaim();
+        const payload = mapOrderDetailPayload(data);
+        if (!payload) {
+          if (request >= latestFailure) {
+            latestFailure = request;
+            setError("Order not found");
+            setPaymentClaimedByDiner(null);
+            setClaimError("Unable to verify payment status. Actions are unavailable until verification succeeds.");
+          }
+          setLoading(false);
+          return;
+        }
 
-    const fetchOrder = async () => {
-      const request = ++latestRequest;
-      const changes: Order[] = [];
-      pending.add(changes);
-      const isCurrent = () => active && request === latestSuccess;
-      const { data, error } = await supabase
-        .from("orders")
-        .select(ADMIN_ORDER_DETAIL_SELECT)
-        .eq("id", orderId)
-        .single();
-
-      pending.delete(changes);
-      if (!active || request < latestSuccess) return;
-      if (error) {
+        latestSuccess = request;
+        if (request > latestFailure) setError(null);
+        setOrder(payload.order);
+        setShipment(payload.shipment);
+        setCustomerInfo(payload.customer);
+        // The page only renders status transitions in its timeline.
+        setOrderEvents(payload.events.filter((event) => event.event_type === "status_changed"));
+        setPaymentClaimedByDiner(payload.payment_claimed_by_diner);
+        setClaimError(null);
+        setLoading(false);
+      } catch (err) {
+        if (!active || request < latestSuccess) return;
         if (request >= latestFailure) {
           latestFailure = request;
-          setError(error.message);
+          setError(err instanceof Error ? err.message : "Unable to load order");
+          setPaymentClaimedByDiner(null);
+          setClaimError("Unable to verify payment status. Actions are unavailable until verification succeeds.");
         }
         setLoading(false);
-        return;
       }
-
-      latestSuccess = request;
-      if (request > latestFailure) setError(null);
-      const orderData = changes.reduce((current, updated) => ({ ...current, ...updated }), data as unknown as Order);
-      setOrder(orderData);
-      if (orderData.customer_id) {
-        const { data: customerData } = await supabase
-          .from('customers')
-          .select('id, telegram_id, whatsapp_id, auth_user_id')
-          .eq('id', orderData.customer_id)
-          .single();
-        if (!isCurrent()) return;
-        if (customerData) {
-          setCustomerInfo(customerData as CustomerInfo);
-        }
-      }
-
-      // Fetch shipment data
-      const { data: shipmentData } = await supabase
-        .from('lalamove_shipments')
-        .select('*')
-        .eq('order_id', orderId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!isCurrent()) return;
-      if (shipmentData) {
-        setShipment(shipmentData);
-      }
-
-      // Fetch status history from order_events
-      const { data: eventsData } = await supabase
-        .from('order_events')
-        .select('*')
-        .eq('order_id', orderId)
-        .eq('event_type', 'status_changed')
-        .order('created_at', { ascending: true });
-
-      if (!isCurrent()) return;
-      if (eventsData) {
-        setOrderEvents(eventsData as unknown as OrderEvent[]);
-      }
-
-      await loadPaymentClaim();
-
-      if (isCurrent()) setLoading(false);
     };
 
-    fetchOrder();
+    const runFetch = async () => {
+      if (inFlight) {
+        refetchQueued = true;
+        return;
+      }
+      inFlight = true;
+      try {
+        await fetchOrderDetail();
+      } finally {
+        inFlight = false;
+        if (active && refetchQueued) {
+          refetchQueued = false;
+          void runFetch();
+        }
+      }
+    };
+
+    // Realtime can emit order + shipment events in a burst; collapse them into
+    // one RPC refresh.
+    const scheduleRefetch = () => {
+      if (refetchTimer) return;
+      refetchTimer = setTimeout(() => {
+        refetchTimer = null;
+        void runFetch();
+      }, 150);
+    };
+
+    retryPaymentClaim.current = () => void runFetch();
+
+    void runFetch();
 
     const channel = supabase
       .channel(`admin-order-${orderId}`)
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
-        (payload: RealtimePostgresChangesPayload<Order>) => {
-          const updated = payload.new as Order;
-          for (const changes of pending) changes.push(updated);
-          setOrder((prev) => prev?.id === orderId ? { ...prev, ...updated } : prev);
-          // A status change can be the diner's QR claim: refresh the
-          // provenance banner so the cashier sees it without reloading.
-          void loadPaymentClaim();
-          // Channel edits can change the Grab short number after the order row
-          // event; refetch so the header never falls back to the local code.
-          if (updated.source === "grabfood") void fetchOrder();
-        }
+        () => scheduleRefetch()
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "lalamove_shipments", filter: `order_id=eq.${orderId}` },
-        () => {
-          // Refetch shipment on any change
-          supabase
-            .from('lalamove_shipments')
-            .select('*')
-            .eq('order_id', orderId)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
-            .then(({ data }: { data: typeof shipment }) => { if (active && data) setShipment(data) })
-        }
+        () => scheduleRefetch()
       )
       .subscribe();
 
     return () => {
       active = false;
       retryPaymentClaim.current = null;
+      if (refetchTimer) clearTimeout(refetchTimer);
       supabase.removeChannel(channel);
     };
   }, [orderId]);
 
-  // Polling fallback: refresh shipment row every 5s while delivery is active.
-  // Realtime is the primary update path; this is the safety net for missed events.
-  // Deps are scalar fields only — including the full `shipment` object would
-  // re-create the interval on every poll write.
+  // Polling fallback: refresh the shipment row every 20s while delivery is
+  // active. Realtime is the primary path; this covers missed events. Hidden
+  // tabs do not poll and refresh once when they become visible again.
   useEffect(() => {
     const ACTIVE_DISPATCH = ['driver_pending', 'driver_assigned', 'in_transit'];
     if (!order || !shipment) return;
@@ -429,7 +305,9 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
 
     const supabase = getBrowserClient();
     let active = true;
-    const interval = setInterval(async () => {
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    const refreshShipment = async () => {
       const { data } = await supabase
         .from('lalamove_shipments')
         .select('*')
@@ -438,11 +316,42 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         .limit(1)
         .maybeSingle();
       if (active && data) setShipment(data);
-    }, 5000);
+    };
 
-    return () => { active = false; clearInterval(interval); };
+    const startPolling = () => {
+      if (interval || !isPageVisible()) return;
+      interval = setInterval(() => void refreshShipment(), 20000);
+    };
+
+    const stopPolling = () => {
+      if (!interval) return;
+      clearInterval(interval);
+      interval = null;
+    };
+
+    const handleVisibilityChange = () => {
+      if (isPageVisible()) {
+        startPolling();
+        void refreshShipment();
+      } else {
+        stopPolling();
+      }
+    };
+
+    startPolling();
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    return () => {
+      active = false;
+      stopPolling();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+    };
     // Scalar deps only: including the full `order`/`shipment` objects would
-    // re-create the interval on every poll write and reset the 5s cadence.
+    // re-create the interval on every poll write and reset the cadence.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, order?.status, shipment?.dispatch_status]);
 
@@ -571,6 +480,8 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
           </CardContent>
         </Card>
       )}
+
+      <PrintJobStatus orderId={orderId} canRetry={order.status !== 'cancelled'} />
 
       {/* Order Status Flow */}
       {order.status !== 'cancelled' && (
@@ -772,6 +683,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         isGrabFood={order.source === "grabfood"}
         source={order.source}
         deliveryType={order.delivery_type}
+        kitchenStatus={order.kitchen_status}
         onStatusUpdate={(newStatus) => setOrder(prev => prev ? { ...prev, status: newStatus } : null)}
       />
 

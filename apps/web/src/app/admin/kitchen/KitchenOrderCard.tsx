@@ -31,6 +31,7 @@ import { isPrintBridgeConfigured, printViaBridge } from '@/lib/printing/client';
 import { getOrderDisplayCode } from '@/lib/utils/order-code';
 import { formatMoney, orderTotalCents } from '@/lib/orders/money';
 import { isCounterPickup } from '@/lib/orders/status';
+import { KITCHEN_COUNTER_PICKUP_STATUSES } from '@/lib/orders/kitchen';
 import { statusConfigFor } from './utils/order-status';
 import { formatElapsed, ticketAge, type TicketAge } from './utils/ticket-age';
 import type { KitchenItem } from './hooks/useKitchenOrderItems';
@@ -102,7 +103,11 @@ export function KitchenOrderCard({
   now,
   onStatusChange,
 }: KitchenOrderCardProps) {
-  const statusConfig = statusConfigFor(order.status);
+  const counterPickupKitchenStatus =
+    order.status === 'delivered' && isCounterPickup(order.source, order.delivery_type)
+      ? order.kitchen_status ?? null
+      : null;
+  const statusConfig = statusConfigFor(counterPickupKitchenStatus ?? order.status);
   const currentTime = now ?? new Date();
   const note = order.notes?.trim();
   const dishCount = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -286,6 +291,7 @@ export function KitchenOrderCard({
               currentStatus={order.status}
               source={order.source}
               deliveryType={order.delivery_type}
+              kitchenStatus={counterPickupKitchenStatus}
               onStatusChange={onStatusChange}
             />
           </div>
@@ -355,6 +361,7 @@ interface KitchenStatusTransitionButtonsProps {
   currentStatus: string;
   source?: string;
   deliveryType?: string;
+  kitchenStatus?: 'paid' | 'preparing' | 'ready' | null;
   onStatusChange?: () => void;
 }
 
@@ -368,21 +375,38 @@ function KitchenStatusTransitionButtons({
   currentStatus,
   source,
   deliveryType,
+  kitchenStatus,
   onStatusChange,
 }: KitchenStatusTransitionButtonsProps) {
   const [loading, setLoading] = useState(false);
   const { addToast } = useToastStore();
 
+  // A counter take-away completed at payment is already `delivered`; its
+  // kitchen progress lives in `kitchen_status` instead of `status`.
+  const usesKitchenRoute =
+    currentStatus === 'delivered' &&
+    isCounterPickup(source, deliveryType) &&
+    (KITCHEN_COUNTER_PICKUP_STATUSES as readonly string[]).includes(
+      kitchenStatus ?? ''
+    );
+
+  // Reuse the shared flow entry so the label and icon cannot drift from the
+  // ordinary preparing/ready steps.
+  const kitchenStep = usesKitchenRoute
+    ? KITCHEN_STATUS_FLOW.find((step) => step.status === kitchenStatus)
+    : undefined;
+
   const currentStep = KITCHEN_STATUS_FLOW.find(
     (s) => s.status === currentStatus
-  ) ?? (currentStatus === 'ready' && isCounterPickup(source, deliveryType)
+  ) ?? kitchenStep ?? (currentStatus === 'ready' && isCounterPickup(source, deliveryType)
     ? { status: 'ready', label: 'Complete Order', icon: CheckCircle2, next: 'delivered' }
     : source === 'grabfood' && currentStatus === 'ready'
     ? { status: 'ready', label: 'Check / retry Grab notification', icon: Package, next: 'ready' }
     : undefined);
   const canTransition =
     currentStep &&
-    !['picked_up', 'delivered', 'cancelled'].includes(currentStatus);
+    (usesKitchenRoute ||
+      !['picked_up', 'delivered', 'cancelled'].includes(currentStatus));
 
   const handleTransition = async () => {
     if (!currentStep) return;
@@ -392,10 +416,13 @@ function KitchenStatusTransitionButtons({
       // GrabFood orders must notify Grab; the dedicated route owns the
       // once-only Mark Ready rule and surfaces uncertain outcomes.
       const useGrabRoute = source === 'grabfood' && currentStep.next === 'ready';
-      let response = await fetch(
-        useGrabRoute
+      const endpoint = usesKitchenRoute
+        ? `/api/admin/orders/${orderId}/kitchen-status`
+        : useGrabRoute
           ? `/api/integrations/grabfood/orders/${orderId}/ready`
-          : `/api/admin/orders/${orderId}/status`,
+          : `/api/admin/orders/${orderId}/status`;
+      let response = await fetch(
+        endpoint,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

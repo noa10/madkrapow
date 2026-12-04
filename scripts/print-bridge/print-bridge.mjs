@@ -8,7 +8,9 @@
  *
  *   auto-print:  polls {APP_URL}/api/print/jobs/claim every POLL_MS and sends
  *                each claimed job's bytes to the printer (counter + GrabFood
- *                orders; the server claims each job exactly once).
+ *                orders). After each print the job is acknowledged so the
+ *                server marks it printed; a printer failure acks the job as
+ *                failed and the server schedules the retry.
  *   manual:      POST http://127.0.0.1:{BRIDGE_PORT}/print {order_id, type}
  *                from the /pos or admin pages (localhost is exempt from
  *                mixed-content blocking) -> renders via the app API -> prints.
@@ -33,7 +35,7 @@ const DEFAULTS = {
 
 /**
  * Send raw bytes to the printer. Resolves when the socket drains; rejects on
- * connect errors or timeouts so the retry queue can pick the job up again.
+ * connect errors or timeouts so the caller can report the failure.
  */
 export function printBytes(bytes, config, socketFactory = (opts, cb) => net.connect(opts, cb)) {
   return new Promise((resolve, reject) => {
@@ -62,7 +64,12 @@ export function decodeClaimResponse(payload) {
   if (!payload || payload.ok !== true || !Array.isArray(payload.jobs)) return []
   return payload.jobs
     .filter((job) => job && typeof job.bytes === 'string' && job.bytes.length > 0)
-    .map((job) => ({ jobId: job.job_id ?? `${job.order_id}:${job.type}`, type: job.type, bytes: job.bytes }))
+    .map((job) => ({
+      jobId: job.job_id ?? `${job.order_id}:${job.type}`,
+      type: job.type,
+      bytes: job.bytes,
+      claimToken: typeof job.claim_token === 'string' ? job.claim_token : null,
+    }))
 }
 
 const PRINT_TYPES = ['kitchen_docket', 'receipt', 'grabfood_ticket']
@@ -82,6 +89,28 @@ export function safeJobId(value) {
   return type && PRINT_TYPES.includes(type) ? `${match[1]}:${type}` : match[1]
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Legacy (flag-off) claims write the printed marker before the printer runs,
+ * so a transient failure would lose the job. Retry those locally a bounded
+ * number of times; durable queue jobs are retried by the server instead.
+ */
+const MAX_LOCAL_RETRIES = 3
+const MAX_RETRY_QUEUE = 100
+
+/** Bound the polling fetch so one blackholed connection cannot stall printing. */
+const CLAIM_TIMEOUT_MS = 10_000
+const ACK_TIMEOUT_MS = 5_000
+
+/**
+ * Only durable print_jobs ids can be acknowledged. The legacy claim path
+ * returns `<order_id>:<type>` composites, which have no queue row.
+ */
+function isQueueJobId(value) {
+  return typeof value === 'string' && UUID_PATTERN.test(value)
+}
+
 /**
  * Start the bridge. Returns the running HTTP server and handles for tests.
  * `deps` is injectable: fetchImpl, printer (printBytes), setTimeoutImpl.
@@ -97,40 +126,120 @@ export function startBridge(configOverrides = {}, deps = {}) {
     throw new Error('PRINT_BRIDGE_SECRET is required (the app API fails closed without it)')
   }
 
-  const retryQueue = []
   let pollingTimer = null
+  let pollInFlight = false
   let stopped = false
   let lastPrintAt = null
   let printedCount = 0
+  /** Legacy jobs awaiting a local retry; drained once per poll. */
+  const retryQueue = []
 
-  async function sendToPrinter(task) {
+  /**
+   * Report the printer outcome for a claimed job. The claim token proves this
+   * bridge still holds the lease; a stale token is a server-side no-op. A
+   * missing token cannot be acked (the route requires it), so skip with an
+   * explicit log instead of firing a guaranteed 400. An ack failure is logged,
+   * not retried locally: the server lease expires after 60 seconds and the
+   * job becomes claimable again.
+   */
+  async function ackJob(jobId, success, error = null, claimToken = null) {
+    if (!isQueueJobId(jobId)) return
+    if (!claimToken) {
+      logError(`ack skipped for ${safeJobId(jobId)}: missing claim token`)
+      return
+    }
+    const body = success ? { success: true } : { success: false, error }
+    body.claim_token = claimToken
+    try {
+      const res = await fetchImpl(`${config.appUrl}/api/print/jobs/${jobId}/ack`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          authorization: `Bearer ${config.bridgeSecret}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(ACK_TIMEOUT_MS),
+      })
+      if (!res.ok) {
+        logError(`ack failed for ${safeJobId(jobId)}: HTTP ${res.status}`)
+      }
+    } catch {
+      logError(`ack unreachable for ${safeJobId(jobId)}`)
+    }
+  }
+
+  async function printTask(task) {
     const bytes = Buffer.from(task.bytes, 'base64')
-    await printer(new Uint8Array(bytes), config)
+    try {
+      await printer(new Uint8Array(bytes), config)
+    } catch (err) {
+      // Error text is sent to the app for the job's last_error, but never
+      // echoed into the bridge log — a hostile printer/network error could
+      // otherwise forge log lines (CWE-117).
+      const message = String(err?.message ?? 'printer error').slice(0, 500)
+      if (isQueueJobId(task.jobId)) {
+        // Durable queue: the server owns retry/backoff.
+        logError(`print failed for ${safeJobId(task.jobId)}; acked for retry`)
+        await ackJob(task.jobId, false, message, task.claimToken)
+        return
+      }
+      // Legacy claim: the printed marker is already written, so a local retry
+      // buffer is the only thing between this failure and a lost docket.
+      if (retryQueue.length >= MAX_RETRY_QUEUE) {
+        logError(`print failed for ${safeJobId(task.jobId)}; retry queue full, dropped`)
+        return
+      }
+      retryQueue.push({ task, attempts: 0 })
+      logError(`print failed for ${safeJobId(task.jobId)}; queued for local retry`)
+      return
+    }
     lastPrintAt = new Date().toISOString()
     printedCount += 1
     log(`printed ${safeJobId(task.jobId)} (${bytes.length} bytes)`)
+    await ackJob(task.jobId, true, null, task.claimToken)
   }
 
-  async function withRetry(task) {
-    try {
-      await sendToPrinter(task)
-    } catch (err) {
-      task.attempts = (task.attempts ?? 0) + 1
-      if (task.attempts >= 5) {
-        logError(`giving up on ${safeJobId(task.jobId)} after ${task.attempts} attempts`)
-        return
+  /**
+   * Retry legacy jobs that failed to print. Runs once per poll so a printer
+   * that comes back online recovers without a second claim (there is none in
+   * the legacy path). Gives up after MAX_LOCAL_RETRIES and surfaces the loss
+   * in the log.
+   */
+  async function drainRetries() {
+    if (retryQueue.length === 0) return
+    const pending = retryQueue.splice(0)
+    for (const entry of pending) {
+      const bytes = Buffer.from(entry.task.bytes, 'base64')
+      try {
+        await printer(new Uint8Array(bytes), config)
+        lastPrintAt = new Date().toISOString()
+        printedCount += 1
+        log(`printed ${safeJobId(entry.task.jobId)} (${bytes.length} bytes, local retry)`)
+      } catch {
+        entry.attempts += 1
+        if (entry.attempts >= MAX_LOCAL_RETRIES) {
+          logError(
+            `giving up on ${safeJobId(entry.task.jobId)} after ${MAX_LOCAL_RETRIES} local retries`
+          )
+        } else {
+          retryQueue.push(entry)
+        }
       }
-      logError(`print failed for ${safeJobId(task.jobId)} (attempt ${task.attempts}), will retry`)
-      retryQueue.push(task)
     }
   }
 
   async function pollOnce() {
+    // Retry legacy failures from the previous poll first, so a freshly queued
+    // job waits at least one poll interval before its next attempt.
+    await drainRetries()
     let payload
     try {
       const res = await fetchImpl(
         `${config.appUrl}/api/print/jobs/claim`,
-        { headers: { authorization: `Bearer ${config.bridgeSecret}` } }
+        {
+          headers: { authorization: `Bearer ${config.bridgeSecret}` },
+          signal: AbortSignal.timeout(CLAIM_TIMEOUT_MS),
+        }
       )
       if (!res.ok) {
         logError(`claim failed: HTTP ${res.status}`)
@@ -143,14 +252,7 @@ export function startBridge(configOverrides = {}, deps = {}) {
     }
     const tasks = decodeClaimResponse(payload)
     for (const task of tasks) {
-      await withRetry(task)
-    }
-  }
-
-  async function flushRetryQueue() {
-    const pending = retryQueue.splice(0, retryQueue.length)
-    for (const task of pending) {
-      await withRetry(task)
+      await printTask(task)
     }
   }
 
@@ -250,9 +352,17 @@ export function startBridge(configOverrides = {}, deps = {}) {
 
   function startPolling() {
     if (config.autoPrint === false || deps.noAutoPrint || config.pollMs <= 0) return
+    // Single-flight: a batch can outlast the poll interval (3 jobs × 8s), and
+    // a second tick while it is printing would claim another batch and print
+    // to the same socket concurrently.
     pollingTimer = setInterval(() => {
-      if (stopped) return
-      void pollOnce().then(flushRetryQueue)
+      if (stopped || pollInFlight) return
+      pollInFlight = true
+      void pollOnce()
+        .catch((err) => logError(`poll failed: ${err?.message ?? err}`))
+        .finally(() => {
+          pollInFlight = false
+        })
     }, config.pollMs)
   }
 
@@ -260,7 +370,6 @@ export function startBridge(configOverrides = {}, deps = {}) {
     server,
     config,
     pollOnce,
-    flushRetryQueue,
     startPolling,
     stopBridge: () => {
       stopped = true

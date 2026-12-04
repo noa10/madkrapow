@@ -106,6 +106,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
       return;
     }
     setState(() => _refreshing = true);
+    // A visibility/resume/manual refresh must re-read the live menu: the
+    // repository's five-minute cache would otherwise return a stale price
+    // after a menu edit made while this tab was hidden (the realtime watcher
+    // is stopped then). Cash is taken from this screen before the server
+    // re-prices, so the shown total has to be current.
+    ref.read(posRepositoryProvider).invalidateMenuCache();
     // Read both concurrently but tolerate one failing: a menu edit is still
     // relevant when the board request fails, and vice versa. The failed
     // provider renders its own error state.
@@ -376,6 +382,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 '${result.pax ?? sale.pax} pax'
           : 'Take-away';
 
+      // A take-away the server completed at payment is no longer waiting on
+      // the kitchen, so the cashier must not read it as merely paid.
+      final completionNote = result.orderStatus == 'delivered'
+          ? ' · completed'
+          : '';
+
       // Only safe once the screen is still mounted — a disposed
       // TextEditingController must not be touched.
       _customerNameController.clear();
@@ -383,7 +395,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       showPosSnackBar(
         context,
         'Order ${result.code} paid · ${formatPrice(result.totalCents)} · '
-        '$contextLabel$priceNote',
+        '$contextLabel$priceNote$completionNote',
       );
 
       await _refreshBoard();
@@ -692,10 +704,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
 
     // The POS branch stays mounted while another tab is active (IndexedStack),
-    // so gate the Realtime subscription on visibility — hidden tabs must not
-    // keep refetching the board on every order event.
+    // so gate the Realtime subscriptions on visibility — hidden tabs must not
+    // keep refetching the board or hold a menu channel open.
     if (TickerMode.valuesOf(context).enabled) {
       ref.watch(posRealtimeWatcherProvider);
+      ref.watch(posMenuRealtimeWatcherProvider);
     }
 
     final boardAsync = ref.watch(posBoardProvider);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/admin/require-role';
-import { ADMIN_VALID_TRANSITIONS, isCounterPickup } from '@/lib/orders/status';
+import { ADMIN_VALID_TRANSITIONS, isAutoCompletedCounterPickup, isCounterPickup } from '@/lib/orders/status';
 import { markGrabOrderReady } from '@/lib/grabfood/order-actions';
 import { getServiceClient } from '@/lib/supabase/server';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { z } from 'zod';
 const requestSchema = z.object({
   status: z.string(),
   alreadyMarkedReadyInGrab: z.boolean().optional(),
+  request_id: z.string().uuid().optional(),
 });
 
 export async function POST(
@@ -127,7 +128,7 @@ export async function POST(
 
     const { data: order, error: fetchError } = await db
       .from('orders')
-      .select('status, delivery_type, source')
+      .select('status, delivery_type, source, kitchen_status')
       .eq('id', id)
       .single();
 
@@ -139,6 +140,25 @@ export async function POST(
         { error: fetchError ? 'Failed to load order' : 'Order not found' },
         { status: fetchError ? 500 : 404 }
       );
+    }
+
+    // A counter takeaway has no delivery provider to complete it later.
+    // Marking it ready is the staff's final action for this POS order, so the
+    // stored status is `delivered`.
+    const savedStatus =
+      newStatus === 'ready' && isCounterPickup(order.source, order.delivery_type)
+        ? 'delivered'
+        : newStatus;
+
+    // A retry after a lost response — or a concurrent second tap — must be a
+    // no-op success rather than an invalid-transition error. This check runs
+    // before the Grab path so an already-ready Grab order is not re-notified.
+    if (order.status === savedStatus) {
+      return NextResponse.json({
+        success: true,
+        status: savedStatus,
+        already: true,
+      });
     }
 
     const isPosOrder =
@@ -194,9 +214,23 @@ export async function POST(
       order.status === 'ready' &&
       isCounterPickup(order.source, order.delivery_type);
 
+    // These orders are `delivered` the moment they are paid, so the normal
+    // cancellable statuses never apply. A mis-keyed take-away still has to be
+    // voidable, so an admin or manager may cancel one (the role gate below
+    // already blocks cashiers from cancelling anything not pending).
+    const cancelsAutoCompletedPickup =
+      newStatus === 'cancelled' &&
+      isAutoCompletedCounterPickup(
+        order.status,
+        order.source,
+        order.delivery_type,
+        order.kitchen_status
+      );
+
     const expectedNext = ADMIN_VALID_TRANSITIONS[order.status];
     if (
       !completesCounterPickup &&
+      !cancelsAutoCompletedPickup &&
       (!expectedNext || !expectedNext.includes(newStatus))
     ) {
       return NextResponse.json(
@@ -222,13 +256,6 @@ export async function POST(
       });
     }
 
-    // A paid counter takeaway has no delivery provider to complete it later.
-    // Marking it ready is the staff's final action for this POS order.
-    const savedStatus =
-      newStatus === 'ready' && isCounterPickup(order.source, order.delivery_type)
-        ? 'delivered'
-        : newStatus;
-
     const { data: updated, error: updateError } = await db
       .from('orders')
       .update({ status: savedStatus, updated_at: new Date().toISOString() })
@@ -243,6 +270,23 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
     }
     if (!updated || updated.length === 0) {
+      // The compare-and-set lost the race. Re-read once: if a concurrent
+      // request already moved the order to the target, this is a safe retry
+      // and must not surface as a conflict.
+      const { data: current, error: rereadError } = await db
+        .from('orders')
+        .select('status')
+        .eq('id', id)
+        .single();
+
+      if (!rereadError && current?.status === savedStatus) {
+        return NextResponse.json({
+          success: true,
+          status: savedStatus,
+          already: true,
+        });
+      }
+
       return NextResponse.json(
         { error: 'Order state changed; refresh and retry.' },
         { status: 409 }
@@ -253,7 +297,12 @@ export async function POST(
       order_id: id,
       event_type: 'status_changed',
       old_value: { status: order.status },
-      new_value: { status: savedStatus },
+      new_value: {
+        status: savedStatus,
+        ...(validation.data.request_id
+          ? { request_id: validation.data.request_id }
+          : {}),
+      },
       actor_id: user.id,
     });
 

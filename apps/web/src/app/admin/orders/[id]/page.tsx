@@ -28,6 +28,7 @@ import { AdminDriverTrackingCard } from "@/components/admin/AdminDriverTrackingC
 import { GrabDeliveryStatusCard } from "@/components/admin/orders/GrabDeliveryStatusCard";
 import { OrderItemNotes } from "@/components/admin/orders/OrderItemNotes";
 import { PrintJobStatus } from "@/components/admin/orders/PrintJobStatus";
+import { GrabReadyStatus } from "@/components/admin/orders/GrabReadyStatus";
 import { ProviderBadges } from "@/components/orders/ProviderBadges";
 import {
   ADMIN_STATUS_LABELS,
@@ -482,6 +483,12 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
       )}
 
       <PrintJobStatus orderId={orderId} canRetry={order.status !== 'cancelled'} />
+
+      <GrabReadyStatus
+        orderId={orderId}
+        orderSource={order.source}
+        orderStatus={order.status}
+      />
 
       {/* Order Status Flow */}
       {order.status !== 'cancelled' && (

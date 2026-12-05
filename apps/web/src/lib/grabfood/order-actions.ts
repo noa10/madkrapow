@@ -48,11 +48,36 @@ async function recordEvent(
   })
 }
 
-export async function markGrabOrderReady(
+export type GrabReadyClaimState = 'pending' | 'sent' | 'failed' | 'uncertain'
+
+export interface BeginGrabReadyResult extends OrderActionResult {
+  /** Present only when the caller owns a fresh pending claim and must send it. */
+  claimToken?: string
+  /** Current durable claim state, when one exists. */
+  claimState?: GrabReadyClaimState
+  /** Grab was already told this order is ready. */
+  alreadySent?: boolean
+  /** Another request holds a fresh pending claim. */
+  inProgress?: boolean
+  /** An operator must check the Grab app before retrying. */
+  needsReview?: boolean
+}
+
+/**
+ * Commit the local ready state and take ownership of the Grab notification.
+ *
+ * The local status is written first, so a Grab outage can no longer leave the
+ * kitchen unable to advance a ticket. The returned `claimToken` is a short
+ * lease on the provider call: exactly one caller receives it and must hand it
+ * to {@link sendGrabOrderReadyAck}. Callers that do not receive a token get the
+ * current claim state and can surface it as a badge instead of failing the
+ * staff action.
+ */
+export async function beginGrabOrderReady(
   supabase: SupabaseClient,
   internalOrderId: string,
-  options: { retryUncertain?: boolean; client?: GrabFoodClient } = {}
-): Promise<OrderActionResult> {
+  options: { retryUncertain?: boolean } = {}
+): Promise<BeginGrabReadyResult> {
   const { data: channelOrder } = await supabase
     .from('channel_orders')
     .select('id, order_id, external_order_id, external_store_id, orders(status)')
@@ -90,33 +115,86 @@ export async function markGrabOrderReady(
   const { error: insertError } = await claims().insert({
     order_id: internalOrderId, state: 'pending', claim_token: token,
   })
-  if (insertError) {
-    if (insertError.code !== '23505') {
-      return { ok: false, status: 503, error: 'Could not claim the Grab notification. Please retry.' }
-    }
-    const { data: claim, error } = await claims().select('state, claim_token, updated_at')
-      .eq('order_id', internalOrderId).maybeSingle()
-    if (error || !claim) return { ok: false, status: 503, error: 'Could not check Grab notification state.' }
-    if (claim.state === 'sent') {
-      return { ok: true, status: 200, warning: 'Grab was already told this order is ready.' }
-    }
-    // Allow the original request time to finish before offering recovery. An
-    // explicit retry after checking Grab accepts the remaining uncertainty.
-    if (claim.state === 'pending' && Date.now() - Date.parse(claim.updated_at) < 120_000) {
-      return { ok: false, status: 409, error: 'Grab notification is in progress. Check again shortly.' }
-    }
-    const uncertain = claim.state !== 'failed'
-    if (uncertain && !options.retryUncertain) {
-      return { ok: false, status: 409, uncertain: true,
-        error: 'Grab may have received Mark Ready. Check the Grab merchant app before explicitly retrying.' }
-    }
-    const { data: claimed, error: claimError } = await claims().update({
-      state: 'pending', claim_token: token, updated_at: new Date().toISOString(),
-    }).eq('order_id', internalOrderId).eq('state', claim.state)
-      .eq('claim_token', claim.claim_token).select('order_id')
-    if (claimError) return { ok: false, status: 503, error: 'Could not claim the Grab notification.' }
-    if (!claimed?.length) return { ok: false, status: 409, error: 'Grab notification state changed. Check again.' }
+  if (!insertError) {
+    return { ok: true, status: 200, claimToken: token, claimState: 'pending' }
   }
+  if (insertError.code !== '23505') {
+    return { ok: false, status: 503, error: 'Could not claim the Grab notification. Please retry.' }
+  }
+
+  const { data: claim, error } = await claims().select('state, claim_token, updated_at')
+    .eq('order_id', internalOrderId).maybeSingle()
+  if (error || !claim) {
+    return { ok: false, status: 503, error: 'Could not check Grab notification state.' }
+  }
+  const state = claim.state as GrabReadyClaimState
+
+  if (state === 'sent') {
+    return {
+      ok: true, status: 200, claimState: 'sent', alreadySent: true,
+      warning: 'Grab was already told this order is ready.',
+    }
+  }
+
+  // Allow the original request time to finish before offering recovery. An
+  // explicit retry after checking Grab accepts the remaining uncertainty.
+  if (state === 'pending' && Date.now() - Date.parse(claim.updated_at) < 120_000) {
+    return {
+      ok: true, status: 200, claimState: 'pending', inProgress: true,
+      warning: 'Grab notification is in progress. Check again shortly.',
+    }
+  }
+
+  // A stale pending claim or an uncertain one needs a human to check the Grab
+  // merchant app. A definite failure is safe to retry automatically.
+  if ((state === 'pending' || state === 'uncertain') && !options.retryUncertain) {
+    return {
+      ok: true, status: 200, claimState: state, needsReview: true,
+      warning: state === 'pending'
+        ? 'Grab notification may not have completed. Check the Grab merchant app before retrying.'
+        : 'Grab may have received Mark Ready. Check the Grab merchant app before retrying.',
+    }
+  }
+
+  const { data: claimed, error: claimError } = await claims().update({
+    state: 'pending', claim_token: token, updated_at: new Date().toISOString(),
+  }).eq('order_id', internalOrderId).eq('state', claim.state)
+    .eq('claim_token', claim.claim_token).select('order_id')
+  if (claimError) {
+    return { ok: false, status: 503, error: 'Could not claim the Grab notification.' }
+  }
+  if (!claimed?.length) {
+    return {
+      ok: true, status: 200, claimState: state, needsReview: true,
+      warning: 'Grab notification state changed. Check again.',
+    }
+  }
+  return { ok: true, status: 200, claimToken: token, claimState: 'pending' }
+}
+
+/**
+ * Send the Mark Ready call for a claim returned by
+ * {@link beginGrabOrderReady}. The claim token is the lease: a late ack after
+ * a reclaim is a harmless no-op.
+ */
+export async function sendGrabOrderReadyAck(
+  supabase: SupabaseClient,
+  internalOrderId: string,
+  options: { claimToken: string; client?: GrabFoodClient }
+): Promise<OrderActionResult> {
+  const { data: channelOrder } = await supabase
+    .from('channel_orders')
+    .select('id, order_id, external_order_id, external_store_id, orders(status)')
+    .eq('order_id', internalOrderId)
+    .eq('channel', 'grabfood')
+    .maybeSingle()
+
+  if (!channelOrder) {
+    return { ok: false, status: 404, error: 'Not a GrabFood channel order' }
+  }
+  const row = channelOrder as unknown as ChannelOrderRow
+  const token = options.claimToken
+  const claims = () => supabase.from('grabfood_ready_claims')
 
   const finish = async (state: 'sent' | 'failed' | 'uncertain') => {
     try {
@@ -150,6 +228,42 @@ export async function markGrabOrderReady(
         : 'Order is ready locally, but Grab rejected the notification. Retry the Grab notification.',
     }
   }
+}
+
+/**
+ * Backwards-compatible synchronous helper: begin a claim and send it in the
+ * same request. Kept for the explicit "confirm Grab ready" retry route, which
+ * must report the provider result before answering.
+ */
+export async function markGrabOrderReady(
+  supabase: SupabaseClient,
+  internalOrderId: string,
+  options: { retryUncertain?: boolean; client?: GrabFoodClient } = {}
+): Promise<OrderActionResult> {
+  const begin = await beginGrabOrderReady(supabase, internalOrderId, options)
+  if (!begin.ok) return begin
+  if (begin.claimToken) {
+    return sendGrabOrderReadyAck(supabase, internalOrderId, {
+      claimToken: begin.claimToken,
+      client: options.client,
+    })
+  }
+  if (begin.alreadySent) {
+    return { ok: true, status: 200, warning: begin.warning }
+  }
+  if (begin.inProgress) {
+    return {
+      ok: false, status: 409,
+      error: 'Grab notification is in progress. Check again shortly.',
+    }
+  }
+  if (begin.needsReview) {
+    return {
+      ok: false, status: 409, uncertain: true,
+      error: 'Grab may have received Mark Ready. Check the Grab merchant app before explicitly retrying.',
+    }
+  }
+  return { ok: true, status: 200 }
 }
 
 export async function cancelGrabOrder(

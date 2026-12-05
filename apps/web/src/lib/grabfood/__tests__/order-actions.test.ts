@@ -1,19 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
-import { markGrabOrderReady } from '../order-actions'
+import { beginGrabOrderReady, markGrabOrderReady, sendGrabOrderReadyAck } from '../order-actions'
 import { GrabFoodApiError } from '../client'
 
 type Claim = { state: string; claim_token: string; updated_at: string }
-function database(initial: Claim | null = null) {
+function database(initial: Claim | null = null, initialStatus = 'ready') {
   let claim = initial
+  let status = initialStatus
   let failFinish = false
   const db = {
     get claim() { return claim },
+    get status() { return status },
     failFinish() { failFinish = true },
     from(table: string) {
       if (table === 'channel_orders') return {
         select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({
-          data: { order_id: 'o', external_order_id: 'g', orders: { status: 'ready' } }, error: null,
+          data: { order_id: 'o', external_order_id: 'g', orders: { status } }, error: null,
         }) }) }) }),
+      }
+      if (table === 'orders') return {
+        update: (value: { status: string }) => ({
+          eq: () => ({ eq: () => ({ select: async () => {
+            status = value.status
+            return { data: [{ id: 'o' }], error: null }
+          } }) }),
+        }),
       }
       if (table !== 'grabfood_ready_claims') throw Error(`Unexpected table ${table}`)
       return {
@@ -84,5 +94,59 @@ describe('Grab Mark Ready claims', () => {
     expect(db.claim?.state).toBe('pending')
     expect(await markGrabOrderReady(db as never, 'o', { client: retry as never })).toMatchObject({ status: 409 })
     expect(retry.markOrderReady).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('split local ready from the Grab ack', () => {
+  it('commits local ready and returns a claim token without calling Grab', async () => {
+    const db = database(null, 'preparing')
+    const begin = await beginGrabOrderReady(db as never, 'o')
+
+    expect(begin).toMatchObject({ ok: true, claimState: 'pending' })
+    expect(begin.claimToken).toEqual(expect.any(String))
+    expect(db.status).toBe('ready')
+    expect(db.claim?.state).toBe('pending')
+  })
+
+  it('returns a review state for an uncertain claim without taking a new token', async () => {
+    const db = database({
+      state: 'uncertain',
+      claim_token: 'old',
+      updated_at: new Date().toISOString(),
+    })
+
+    const begin = await beginGrabOrderReady(db as never, 'o')
+
+    expect(begin).toMatchObject({ ok: true, claimState: 'uncertain', needsReview: true })
+    expect(begin.claimToken).toBeUndefined()
+  })
+
+  it('retries a definite failure automatically', async () => {
+    const db = database({
+      state: 'failed',
+      claim_token: 'old',
+      updated_at: new Date().toISOString(),
+    })
+
+    const begin = await beginGrabOrderReady(db as never, 'o')
+
+    expect(begin).toMatchObject({ ok: true, claimState: 'pending' })
+    expect(begin.claimToken).toEqual(expect.any(String))
+    expect(begin.claimToken).not.toBe('old')
+  })
+
+  it('sends with the lease token and marks the claim sent', async () => {
+    const db = database()
+    const begin = await beginGrabOrderReady(db as never, 'o')
+    const grab = client(async () => {})
+
+    const result = await sendGrabOrderReadyAck(db as never, 'o', {
+      claimToken: begin.claimToken!,
+      client: grab as never,
+    })
+
+    expect(result).toMatchObject({ ok: true })
+    expect(db.claim?.state).toBe('sent')
+    expect(grab.markOrderReady).toHaveBeenCalledWith('g', 1)
   })
 })

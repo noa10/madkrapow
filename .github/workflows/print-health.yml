@@ -1,0 +1,35 @@
+name: Print Queue Health
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check print queue health
+        run: |
+          # No -L on purpose: a redirect would forward the bearer token.
+          response=$(curl --fail-with-body --silent --show-error --max-time 60 \
+            "${NEXT_PUBLIC_URL}/api/cron/print-health" \
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          printf '%s\n' "${response}"
+          enabled=$(printf '%s' "${response}" | jq -r '.enabled // false')
+          if [ "${enabled}" != "true" ]; then
+            echo "Print queue is disabled; health check skipped."
+            exit 0
+          fi
+          healthy=$(printf '%s' "${response}" | jq -r '.healthy // false')
+          if [ "${healthy}" != "true" ]; then
+            echo "::error::Print queue is unhealthy"
+            exit 1
+          fi
+        env:
+          NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

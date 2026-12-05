@@ -310,9 +310,14 @@ class MerchantOrderRepository {
   }
 
   /// Subscribe to realtime updates for a specific order.
+  ///
+  /// [onOrderRecord] receives the new `orders` row so callers can patch a
+  /// cached snapshot before the refetch lands. Shipment changes only trigger
+  /// [onUpdate], because they do not carry an order row.
   RealtimeChannel subscribeToOrder(
     String orderId, {
     required void Function() onUpdate,
+    void Function(Map<String, dynamic> record)? onOrderRecord,
   }) {
     return _supabase
         .channel('order:$orderId')
@@ -325,7 +330,12 @@ class MerchantOrderRepository {
             column: 'id',
             value: orderId,
           ),
-          callback: (_) => onUpdate(),
+          callback: (payload) {
+            if (payload.newRecord.isNotEmpty) {
+              onOrderRecord?.call(payload.newRecord);
+            }
+            onUpdate();
+          },
         )
         .onPostgresChanges(
           event: PostgresChangeEvent.all,

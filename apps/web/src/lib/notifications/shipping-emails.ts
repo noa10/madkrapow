@@ -13,7 +13,7 @@ interface EmailPayload {
 /**
  * Send an email via Resend API.
  */
-async function sendEmail({ to, subject, html }: EmailPayload): Promise<boolean> {
+export async function sendEmail({ to, subject, html }: EmailPayload): Promise<boolean> {
   const apiKey = env.RESEND_API_KEY
   if (!apiKey) {
     console.warn('[Email] RESEND_API_KEY not configured, skipping email')

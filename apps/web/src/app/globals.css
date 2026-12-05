@@ -229,3 +229,36 @@
     transform: scale(1);
   }
 }
+
+/* Notice bar marquee.
+   The track renders the message twice and translates exactly one copy width
+   (-50%), so the loop restarts on an identical frame with no visible seam. */
+@keyframes notice-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.notice-marquee {
+  animation-name: notice-marquee-scroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+/* Pause while the visitor reads it — hovering the bar or keyboard-focusing
+   anything inside it. */
+.notice-marquee-wrap:hover .notice-marquee,
+.notice-marquee-wrap:focus-within .notice-marquee {
+  animation-play-state: paused;
+}
+
+/* Respect the OS reduced-motion preference: show the first copy, static. */
+@media (prefers-reduced-motion: reduce) {
+  .notice-marquee {
+    animation: none;
+  }
+}

@@ -11,13 +11,20 @@ import { useClientUser } from "@/lib/auth/client-user"
 import { useCartStore } from "@/stores/cart"
 import { useIsClient } from "@/hooks/useIsClient"
 import { useRealtimeBranding } from "@/hooks/use-realtime-branding"
+import { NoticeBar } from "@/components/home/NoticeBar"
+import type { NoticeSettings } from "@/lib/storefront/notice"
 import { ClientFooter } from "./ClientFooter"
 
 interface ClientPageShellProps {
   children: React.ReactNode
+  /**
+   * Server-rendered notice bar. Only the homepage passes it; the realtime
+   * branding subscription keeps it in sync after an admin edits the settings.
+   */
+  notice?: NoticeSettings | null
 }
 
-export function ClientPageShell({ children }: ClientPageShellProps) {
+export function ClientPageShell({ children, notice: initialNotice }: ClientPageShellProps) {
   // Both totals come from the same store helpers the cart drawer uses, so
   // modifier deltas and discounts are included and the header cannot drift.
   const totalItems = useCartStore((state) => state.getTotalItems())
@@ -31,7 +38,10 @@ export function ClientPageShell({ children }: ClientPageShellProps) {
   const displaySubtotalCents = isClient ? subtotalCents : 0
   const openDrawer = useCartStore((state) => state.openDrawer)
   const user = useClientUser()
-  const { logoUrl } = useRealtimeBranding()
+  const { logoUrl, notice: liveNotice } = useRealtimeBranding()
+  // Live value wins once the subscription has data; until then the shell shows
+  // what the server rendered, so there is no layout shift on first paint.
+  const notice = liveNotice ?? initialNotice ?? null
   const supabase = getBrowserClient()
   const isAdmin = isAdminUser(user)
   const router = useRouter()
@@ -48,9 +58,18 @@ export function ClientPageShell({ children }: ClientPageShellProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Topbar — brand + account + cart only: the storefront is the single
-          ordering surface, so there are no section nav links any more. */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/92 backdrop-blur-xl">
+      {/* Pinned stack: the notice bar (homepage only) sits above the topbar and
+          both stick together, so the bar cannot scroll under the header. */}
+      <div className="sticky top-0 z-30">
+        {notice?.enabled && (
+          <NoticeBar
+            text={notice.text}
+            speedSeconds={notice.speedSeconds}
+            bgColor={notice.bgColor}
+            textColor={notice.textColor}
+          />
+        )}
+        <header className="border-b border-border bg-background/92 backdrop-blur-xl">
         <div className="mx-auto flex h-[var(--topbar-h)] w-full max-w-[1280px] items-center gap-3 px-4 sm:px-6 md:gap-3.5 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center" aria-label="Mad Krapow — home">
             <Image
@@ -201,7 +220,8 @@ export function ClientPageShell({ children }: ClientPageShellProps) {
             </nav>
           </div>
         )}
-      </header>
+        </header>
+      </div>
 
       {/* Main Content */}
       <main className="w-full overflow-x-clip">{children}</main>

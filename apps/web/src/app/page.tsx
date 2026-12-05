@@ -7,6 +7,9 @@ import {
 } from '@/lib/queries/menu'
 import { ClientPageShell } from '@/components/layout/ClientPageShell'
 import { getStoreSettings, type StoreSettings } from '@/lib/queries/settings'
+import { getStorefrontNotice } from '@/lib/queries/branding'
+import { getGrabReviewSummary } from '@/lib/queries/reviews'
+import { GrabReviewsSection } from '@/components/home/GrabReviewsSection'
 import { HeroView } from '@/components/home/HeroView'
 import { MenuCatalogView } from '@/components/menu/MenuCatalogView'
 import { MenuListView } from '@/components/menu/MenuListView'
@@ -52,18 +55,21 @@ async function getStorefrontSettings(): Promise<StoreSettings | null> {
  * The `/menu` route redirects here for old links and QR codes.
  */
 export default async function Home() {
-  const [categories, modifierGroupsByItem, storeSettings] = await Promise.all([
-    getMenuData(),
-    getModifiersData(),
-    getStorefrontSettings(),
-  ])
+  const [categories, modifierGroupsByItem, storeSettings, notice, reviewSummary] =
+    await Promise.all([
+      getMenuData(),
+      getModifiersData(),
+      getStorefrontSettings(),
+      getStorefrontNotice(),
+      getGrabReviewSummary(),
+    ])
 
   // Absent column (older deploy) reads as enabled, matching the DB default.
   const deliveryEnabled = storeSettings?.delivery_enabled !== false
   const pickupEnabled = storeSettings?.pickup_enabled !== false
 
   return (
-    <ClientPageShell>
+    <ClientPageShell notice={notice}>
       <HeroView deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       {/* A Suspense boundary keeps any search-param-driven client state in
           the menu from deopting the whole storefront to client rendering. */}
@@ -76,6 +82,7 @@ export default async function Home() {
           </div>
         )}
       </Suspense>
+      <GrabReviewsSection summary={reviewSummary} />
       <HowToOrderSection deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       <HowItWorksSection />
     </ClientPageShell>

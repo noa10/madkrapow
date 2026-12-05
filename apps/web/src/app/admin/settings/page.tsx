@@ -7,6 +7,7 @@ import { RefreshCw, Activity, AlertTriangle, CheckCircle, XCircle, Clock, ListTo
 import { BrandingSettings } from "@/components/admin/BrandingSettings";
 import { BotSettingsSection } from "@/components/admin/BotSettingsSection";
 import { ReceiptSettingsCard } from "@/components/admin/settings/ReceiptSettingsCard";
+import { FulfilmentSettingsCard } from "@/components/admin/settings/FulfilmentSettingsCard";
 import { pickCanonicalBrandingRow } from "@/lib/branding";
 
 async function getHubboPosStatus() {
@@ -90,6 +91,8 @@ export default async function AdminSettingsPage() {
       <BrandingSettings logoUrl={logoUrl} heroImageUrl={heroImageUrl} />
 
       <BotSettingsSection />
+
+      <FulfilmentSettingsCard />
 
       <ReceiptSettingsCard />
 

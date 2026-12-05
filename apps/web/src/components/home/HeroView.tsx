@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { CheckCircle2, Clock, Flame, Leaf, MapPin, ShieldCheck } from "lucide-react";
 import { useRealtimeBranding } from "@/hooks/use-realtime-branding";
+import { GrabOrderLink } from "@/components/home/GrabOrderLink";
 
 const trustChips = [
   { label: "Freshly cooked to order", icon: CheckCircle2, color: "text-sesame" },
@@ -10,7 +11,12 @@ const trustChips = [
   { label: "Locally sourced ingredients", icon: Leaf, color: "text-herb-text" },
 ];
 
-export function HeroView() {
+interface HeroViewProps {
+  /** False while the storefront's delivery switch is off. */
+  deliveryEnabled?: boolean;
+}
+
+export function HeroView({ deliveryEnabled = true }: HeroViewProps) {
   const { heroImageUrl, storeName } = useRealtimeBranding();
 
   return (
@@ -55,8 +61,9 @@ export function HeroView() {
         </h1>
 
         <p className="max-w-[62ch] text-sm leading-6 text-muted-foreground md:text-[15px]">
-          Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish —
-          wok-fired fresh to order and delivered fast from Kampung Baru Subang, Shah Alam.
+          {deliveryEnabled
+            ? "Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish — wok-fired fresh to order and delivered fast from Kampung Baru Subang, Shah Alam."
+            : "Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish — wok-fired fresh to order and ready for pickup in Kampung Baru Subang, Shah Alam."}
         </p>
 
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-foreground">
@@ -101,6 +108,14 @@ export function HeroView() {
             Explore menu
           </a>
         </div>
+
+        <p className="text-[13px] font-semibold text-muted-foreground">
+          Prefer GrabFood?{" "}
+          <GrabOrderLink
+            url={process.env.NEXT_PUBLIC_GRABFOOD_URL}
+            className="text-ember-text underline-offset-4 transition hover:underline"
+          />
+        </p>
       </div>
     </section>
   );

@@ -393,7 +393,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     // ── Fetch store settings for scheduling validation ─────────────
     const { data: storeSettings } = await supabase
       .from('store_settings')
-      .select('kitchen_lead_minutes, pickup_enabled, operating_hours, cutlery_enabled, cutlery_default')
+      .select('kitchen_lead_minutes, pickup_enabled, delivery_enabled, operating_hours, cutlery_enabled, cutlery_default')
       .limit(1)
       .single()
 
@@ -402,6 +402,15 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     const effectiveIncludeCutlery = storeSettings?.cutlery_enabled
       ? (parsed.data.includeCutlery ?? storeSettings?.cutlery_default ?? true)
       : (storeSettings?.cutlery_default ?? true)
+
+    // Validate delivery availability (storefront kill switch). A missing
+    // column on an older deploy reads as enabled, matching the DB default.
+    if (deliveryType === 'delivery' && storeSettings?.delivery_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Delivery is not currently available', code: 'DELIVERY_DISABLED' },
+        { status: 400 }
+      )
+    }
 
     // Validate self-pickup availability
     if (deliveryType === 'self_pickup' && !storeSettings?.pickup_enabled) {

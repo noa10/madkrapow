@@ -44,6 +44,7 @@ function builder(data: unknown, error: unknown = null) {
   const result = { data, error }
   const query = {
     select: () => query,
+    order: () => query,
     limit: () => query,
     eq: () => query,
     in: () => query,

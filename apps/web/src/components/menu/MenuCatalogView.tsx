@@ -1,6 +1,14 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type {
   CategoryWithMenuItems,
@@ -13,6 +21,11 @@ import { MenuSearchInput } from "./MenuSearchInput";
 import { ItemQuickView } from "./ItemQuickView";
 import { MenuDeepLinkScroller } from "./MenuDeepLinkScroller";
 import { cn } from "@/lib/utils";
+import {
+  countMenuItems,
+  filterMenuCategories,
+  normalizeMenuQuery,
+} from "@/lib/menu/search";
 
 interface MenuCatalogViewProps {
   categories: CategoryWithMenuItems[];
@@ -23,6 +36,9 @@ interface MenuCatalogViewProps {
    */
   modifierGroupsByItem: ModifierGroupsByMenuItem | null;
 }
+
+/** Fallback sticky offset (topbar + mobile search/category bar) for SSR. */
+const DEFAULT_STICKY_OFFSET = 96;
 
 function slugifyCategoryName(name: string): string {
   return name
@@ -38,11 +54,13 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [quickViewItem, setQuickViewItem] = useState<MenuItemWithModifiers | null>(null);
+  const [stickyOffset, setStickyOffset] = useState(DEFAULT_STICKY_OFFSET);
   const observerRef = useRef<IntersectionObserver | null>(null);
+  const stickyNavRef = useRef<HTMLDivElement | null>(null);
   const catbarRef = useRef<HTMLDivElement | null>(null);
   const sidebarRef = useRef<HTMLDivElement | null>(null);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = normalizeMenuQuery(query);
   const isSearching = normalizedQuery.length > 0;
 
   // Browse mode: the signature items live in the hero, not in the sections.
@@ -61,23 +79,63 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
 
   // Search mode: match every item (signature ones included) by name and
   // description, dropping categories that end up with no matches.
-  const searchCategories = useMemo(() => {
-    if (!isSearching) return [];
-    return categories
-      .map((category) => ({
-        ...category,
-        menu_items: category.menu_items.filter((item) =>
-          `${item.name} ${item.description ?? ""}`.toLowerCase().includes(normalizedQuery)
-        ),
-      }))
-      .filter((category) => category.menu_items.length > 0);
-  }, [categories, isSearching, normalizedQuery]);
+  const searchCategories = useMemo(
+    () => (isSearching ? filterMenuCategories(categories, query) : []),
+    [categories, isSearching, query]
+  );
 
   const visibleCategories = isSearching ? searchCategories : browseCategories;
   const navCategories = useMemo(
     () => visibleCategories.filter((category) => category.menu_items.length > 0),
     [visibleCategories]
   );
+  const resultCount = useMemo(() => countMenuItems(navCategories), [navCategories]);
+
+  // Debounced announcement for screen readers. Living outside the `lg:hidden`
+  // bar means desktop users hear it too, and the delay stops every keystroke
+  // from re-announcing the count.
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => {
+    if (!isSearching) {
+      setAnnounced("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAnnounced(
+        `${resultCount} ${resultCount === 1 ? "item matches" : "items match"} “${query.trim()}”`
+      );
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [isSearching, resultCount, query]);
+
+  // The sticky mobile bar (search + category pills) sits under the topbar and
+  // its height changes with the breakpoint, the pill text and the font scale.
+  // Measure it so section scroll offsets and the scroll-spy line up with
+  // whatever is actually pinned, instead of a hardcoded pixel guess.
+  useEffect(() => {
+    const measure = () => {
+      const topbarHeight =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")
+        ) || 56;
+      const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+      const navHeight = isDesktop ? 0 : stickyNavRef.current?.offsetHeight ?? 0;
+      const gap = isDesktop ? 24 : 8;
+      const next = Math.round(topbarHeight + navHeight + gap);
+      setStickyOffset((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    const resizeObserver = new ResizeObserver(measure);
+    if (stickyNavRef.current) resizeObserver.observe(stickyNavRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+    // Re-runs when the bar mounts (menu data arrives) so the observer always
+    // watches a real element.
+  }, [categories.length]);
 
   // ?category=<slug> → the section element that deep link should land on.
   const deepLinkTargets = useMemo(
@@ -122,15 +180,16 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
     };
   }, [quickViewItem, categories, modifierGroupsByItem]);
 
-  // Scroll-spy: highlight the section parked under the topbar (+ the mobile
-  // category bar when it is showing). Re-observes when the visible set
-  // changes (search) and when the layout switch flips at the lg breakpoint.
+  // Scroll-spy: highlight the section parked under the topbar (+ the sticky
+  // search/category bar when it is showing). Re-observes when the visible set
+  // changes (search), the measured offset changes, or the layout switches at
+  // the lg breakpoint.
   useEffect(() => {
     const breakpoint = window.matchMedia("(min-width: 1024px)");
+    const topOffset = stickyOffset;
 
     const observeSections = () => {
       observerRef.current?.disconnect();
-      const topOffset = breakpoint.matches ? 96 : 136;
       observerRef.current = new IntersectionObserver(
         (entries) => {
           let topmost: IntersectionObserverEntry | null = null;
@@ -162,7 +221,7 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
       breakpoint.removeEventListener("change", observeSections);
       observerRef.current?.disconnect();
     };
-  }, [navCategories]);
+  }, [navCategories, stickyOffset]);
 
   // Keep the active pill visible in the mobile category bar as sections scroll by
   useEffect(() => {
@@ -208,48 +267,64 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
   };
 
   return (
-    <div id="menu" className="relative min-h-screen scroll-mt-[var(--topbar-h)] bg-background">
+    <div
+      id="menu"
+      className="relative min-h-screen scroll-mt-[var(--topbar-h)] bg-background"
+      style={{ "--menu-sticky-offset": `${stickyOffset}px` } as CSSProperties}
+    >
       {/* Deep links (?category=...) — isolated in its own boundary so this
           search-param hook can't deopt the storefront to client rendering. */}
       <Suspense fallback={null}>
         <MenuDeepLinkScroller targets={deepLinkTargets} />
       </Suspense>
 
-      <div className="px-4 pt-7 sm:px-6 lg:hidden">
-        <div className="mx-auto max-w-7xl">
-          <MenuSearchInput value={query} onChange={setQuery} />
-        </div>
-      </div>
+      <p className="sr-only" role="status" aria-live="polite">
+        {announced}
+      </p>
 
-      {!isSearching && <SignatureHero items={signatureItems} onSelectItem={handleSelectItem} />}
-
-      {navCategories.length > 0 && (
-        <nav
-          aria-label="Menu categories"
+      {/* Search + categories are pinned under the topbar on mobile so search
+          stays reachable while browsing, and they stay mounted when a search
+          returns nothing — otherwise clearing a typo means scrolling away.
+          Above the hero so the search box is the first thing a phone shows. */}
+      {categories.length > 0 && (
+        <div
+          ref={stickyNavRef}
           className="sticky top-[var(--topbar-h)] z-20 border-b border-border bg-background/95 backdrop-blur-xl lg:hidden"
         >
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div ref={catbarRef} className="scrollbar-hide flex items-center gap-2 overflow-x-auto py-2.5">
-              {navCategories.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  data-cat={`category-${category.id}`}
-                  onClick={() => handleClick(category)}
-                  className={cn(
-                    "inline-flex min-h-[38px] flex-none items-center whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors",
-                    activeId === `category-${category.id}`
-                      ? "bg-primary text-primary-foreground hover:bg-[var(--accent-hover)]"
-                      : "bg-surface-2 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
-                  )}
-                >
-                  {category.name}
-                </button>
-              ))}
-            </div>
+          <div className="mx-auto max-w-7xl px-4 pb-2 pt-2.5 sm:px-6">
+            <MenuSearchInput value={query} onChange={setQuery} size="compact" />
           </div>
-        </nav>
+          {navCategories.length > 0 && (
+            <div className="mx-auto max-w-7xl px-4 pb-2 sm:px-6">
+              <nav
+                ref={catbarRef}
+                aria-label="Menu categories"
+                className="scrollbar-hide flex items-center gap-2 overflow-x-auto py-1"
+              >
+                {navCategories.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    data-cat={`category-${category.id}`}
+                    aria-current={activeId === `category-${category.id}` ? "true" : undefined}
+                    onClick={() => handleClick(category)}
+                    className={cn(
+                      "inline-flex min-h-[38px] flex-none items-center whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition-colors",
+                      activeId === `category-${category.id}`
+                        ? "bg-primary text-primary-foreground hover:bg-[var(--accent-hover)]"
+                        : "bg-surface-2 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
+                    )}
+                  >
+                    {category.name}
+                  </button>
+                ))}
+              </nav>
+            </div>
+          )}
+        </div>
       )}
+
+      {!isSearching && <SignatureHero items={signatureItems} onSelectItem={handleSelectItem} />}
 
       {categories.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -294,6 +369,12 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
             </aside>
 
             <div className="min-w-0">
+              {isSearching && navCategories.length > 0 && (
+                <p className="pt-4 text-[13px] text-muted-foreground" aria-hidden="true">
+                  {resultCount} {resultCount === 1 ? "item matches" : "items match"} &ldquo;
+                  {query.trim()}&rdquo;
+                </p>
+              )}
               {navCategories.length > 0 ? (
                 <RichMenuGrid categories={navCategories} onSelectItem={handleSelectItem} />
               ) : isSearching ? (

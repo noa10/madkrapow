@@ -96,4 +96,36 @@ test.describe('Menu Browsing', () => {
       await page.waitForTimeout(500);
     }
   });
+
+  test('should filter from search and keep the search box reachable when nothing matches', async ({ page }) => {
+    // The search box lives in the mobile sticky bar (`lg:hidden`), so this has
+    // to run at a phone width.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await navigateToMenu(page);
+
+    const search = page.locator('input[aria-label="Search the menu"]:visible').first();
+    await search.fill('zzzz-no-such-dish');
+
+    await expect(page.getByText('No items match', { exact: false })).toBeVisible();
+    // The only way back from a typo is the search box — it must still be on screen.
+    await expect(search).toBeInViewport();
+
+    await page.locator('button[aria-label="Clear search"]:visible').first().click();
+    await expect(page.locator('[data-testid="menu-item-primary-link"]').first()).toBeVisible({
+      timeout: 10000,
+    });
+  });
+
+  test('should keep the search box pinned while scrolling the menu on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await navigateToMenu(page);
+
+    const search = page.locator('input[aria-label="Search the menu"]:visible').first();
+    await expect(search).toBeInViewport();
+
+    await page.mouse.wheel(0, 1600);
+    await page.waitForTimeout(500);
+
+    await expect(search).toBeInViewport();
+  });
 });

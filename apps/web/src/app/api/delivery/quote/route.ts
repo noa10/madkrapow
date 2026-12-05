@@ -8,6 +8,7 @@ import {
   resolvePickup,
 } from '@/lib/lalamove/quote'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getFulfilmentSettings } from '@/lib/storefront/fulfilment'
 import { env } from '@/lib/validators/env'
 
 const DeliveryQuoteRequestSchema = z.object({
@@ -61,7 +62,7 @@ type DeliveryQuoteResult = DeliveryQuoteResponse | DeliveryQuoteError
 export async function POST(req: NextRequest): Promise<NextResponse<DeliveryQuoteResult>> {
   let resolvedPickup: { latitude: number; longitude: number; address: string } | undefined
   try {
-    const { user } = await getAuthenticatedUser(req)
+    const { user, supabase } = await getAuthenticatedUser(req)
 
     if (!user) {
       return NextResponse.json(
@@ -81,6 +82,22 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryQuote
     }
 
     const { pickup: requestPickup, dropoff, service_type } = parsed.data
+
+    // Storefront kill switch. Missing client, row or column (older deploys)
+    // keeps delivery enabled, matching the column default.
+    const fulfilment = await getFulfilmentSettings(supabase)
+
+    if (!fulfilment.delivery_enabled) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Delivery is not currently available',
+          code: 'DELIVERY_DISABLED',
+        },
+        { status: 400 }
+      )
+    }
+
     const lalamove = createLalamoveClient()
 
     const serviceType = service_type || env.LALAMOVE_DEFAULT_STANDARD_SERVICE_TYPE || 'MOTORCYCLE'

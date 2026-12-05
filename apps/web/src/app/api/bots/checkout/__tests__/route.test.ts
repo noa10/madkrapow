@@ -81,7 +81,20 @@ function buildMockSupabaseClient(responses: Record<string, { data: unknown; erro
       then: (resolve: (v: typeof response) => unknown) => resolve(response),
     }
 
-    const order = vi.fn().mockReturnValue(makeThenable(terminal))
+    const limitReturn = makeThenable({
+      single: terminal.single,
+      maybeSingle: terminal.maybeSingle,
+    })
+    const limit = vi.fn().mockReturnValue(limitReturn)
+    // `.select().order().limit().single()` — the order pin must keep the rest
+    // of the chain reachable.
+    const order = vi.fn().mockReturnValue(
+      makeThenable({
+        limit,
+        single: terminal.single,
+        maybeSingle: terminal.maybeSingle,
+      })
+    )
     const inFn = vi.fn().mockReturnValue(makeThenable({ order }))
 
     const eqReturn = makeThenable({
@@ -90,12 +103,6 @@ function buildMockSupabaseClient(responses: Record<string, { data: unknown; erro
       maybeSingle: terminal.maybeSingle,
     })
     const eq = vi.fn().mockReturnValue(eqReturn)
-
-    const limitReturn = makeThenable({
-      single: terminal.single,
-      maybeSingle: terminal.maybeSingle,
-    })
-    const limit = vi.fn().mockReturnValue(limitReturn)
 
     const selectReturn = makeThenable({
       eq,

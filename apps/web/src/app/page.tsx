@@ -6,6 +6,7 @@ import {
   type ModifierGroupsByMenuItem,
 } from '@/lib/queries/menu'
 import { ClientPageShell } from '@/components/layout/ClientPageShell'
+import { getStoreSettings, type StoreSettings } from '@/lib/queries/settings'
 import { HeroView } from '@/components/home/HeroView'
 import { MenuCatalogView } from '@/components/menu/MenuCatalogView'
 import { MenuListView } from '@/components/menu/MenuListView'
@@ -36,20 +37,34 @@ async function getModifiersData(): Promise<ModifierGroupsByMenuItem | null> {
   }
 }
 
+async function getStorefrontSettings(): Promise<StoreSettings | null> {
+  try {
+    return await getStoreSettings()
+  } catch (error) {
+    console.error('Failed to fetch store settings:', error)
+    return null
+  }
+}
+
 /**
  * The storefront is the single ordering surface (original one-page design):
  * hero → menu (search / categories / dishes) → how to order → how it works.
  * The `/menu` route redirects here for old links and QR codes.
  */
 export default async function Home() {
-  const [categories, modifierGroupsByItem] = await Promise.all([
+  const [categories, modifierGroupsByItem, storeSettings] = await Promise.all([
     getMenuData(),
     getModifiersData(),
+    getStorefrontSettings(),
   ])
+
+  // Absent column (older deploy) reads as enabled, matching the DB default.
+  const deliveryEnabled = storeSettings?.delivery_enabled !== false
+  const pickupEnabled = storeSettings?.pickup_enabled !== false
 
   return (
     <ClientPageShell>
-      <HeroView />
+      <HeroView deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       {/* A Suspense boundary keeps any search-param-driven client state in
           the menu from deopting the whole storefront to client rendering. */}
       <Suspense fallback={<div className="min-h-screen" aria-hidden />}>
@@ -61,7 +76,7 @@ export default async function Home() {
           </div>
         )}
       </Suspense>
-      <HowToOrderSection />
+      <HowToOrderSection deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       <HowItWorksSection />
     </ClientPageShell>
   )

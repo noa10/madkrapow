@@ -393,7 +393,10 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     // ── Fetch store settings for scheduling validation ─────────────
     const { data: storeSettings } = await supabase
       .from('store_settings')
-      .select('kitchen_lead_minutes, pickup_enabled, operating_hours, cutlery_enabled, cutlery_default')
+      .select('kitchen_lead_minutes, pickup_enabled, delivery_enabled, operating_hours, cutlery_enabled, cutlery_default')
+      // Oldest row = the real profile; production also carries a demo row and
+      // an unordered LIMIT 1 is not stable after an UPDATE.
+      .order('created_at', { ascending: true })
       .limit(1)
       .single()
 
@@ -403,8 +406,18 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       ? (parsed.data.includeCutlery ?? storeSettings?.cutlery_default ?? true)
       : (storeSettings?.cutlery_default ?? true)
 
-    // Validate self-pickup availability
-    if (deliveryType === 'self_pickup' && !storeSettings?.pickup_enabled) {
+    // Validate delivery availability (storefront kill switch). A missing
+    // column on an older deploy reads as enabled, matching the DB default.
+    if (deliveryType === 'delivery' && storeSettings?.delivery_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Delivery is not currently available', code: 'DELIVERY_DISABLED' },
+        { status: 400 }
+      )
+    }
+
+    // Validate self-pickup availability. A missing column on an older deploy
+    // reads as enabled, matching the DB default (fail open, like delivery).
+    if (deliveryType === 'self_pickup' && storeSettings?.pickup_enabled === false) {
       return NextResponse.json(
         { success: false, error: 'Self-pickup is not currently available', code: 'PICKUP_DISABLED' },
         { status: 400 }

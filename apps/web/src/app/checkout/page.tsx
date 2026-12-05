@@ -67,6 +67,7 @@ interface CheckoutItem {
 interface StoreSettings {
   operating_hours: Record<string, { open: string; close: string }> | null
   pickup_enabled: boolean
+  delivery_enabled: boolean
   kitchen_lead_minutes: number
   cutlery_enabled: boolean
   cutlery_default: boolean
@@ -562,13 +563,17 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
         const supabase = getBrowserClient()
         const { data } = await supabase
           .from('store_settings')
-          .select('operating_hours, pickup_enabled, kitchen_lead_minutes, cutlery_enabled, cutlery_default')
+          .select('operating_hours, pickup_enabled, delivery_enabled, kitchen_lead_minutes, cutlery_enabled, cutlery_default')
+          // Oldest row = the real profile; production also carries a demo row
+          // and an unordered LIMIT 1 is not stable after an UPDATE.
+          .order('created_at', { ascending: true })
           .limit(1)
           .single()
         if (data) {
           setStoreSettings({
             operating_hours: data.operating_hours,
             pickup_enabled: data.pickup_enabled ?? true,
+            delivery_enabled: data.delivery_enabled ?? true,
             kitchen_lead_minutes: data.kitchen_lead_minutes ?? 20,
             cutlery_enabled: data.cutlery_enabled ?? true,
             cutlery_default: data.cutlery_default ?? true,
@@ -917,7 +922,16 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
   const hasDeliveryAddress = !!deliveryAddress
   const quoteFailed = deliveryType === 'delivery' && quoteStatus === 'error'
 
-  const needsDeliveryAddress = deliveryType === 'delivery'
+  // Absent column (older deploy) reads as enabled, matching the DB default.
+  const deliveryEnabled = storeSettings?.delivery_enabled ?? true
+  const pickupEnabled = storeSettings?.pickup_enabled ?? true
+  // A persisted localStorage selection can still say "delivery" until the
+  // selector pins pickup; never let that reach the payment button. The same
+  // applies to a persisted "self_pickup" once pickup is switched off.
+  const deliveryUnavailable = deliveryType === 'delivery' && !deliveryEnabled
+  const pickupUnavailable = deliveryType === 'self_pickup' && !pickupEnabled
+
+  const needsDeliveryAddress = deliveryType === 'delivery' && deliveryEnabled
   const needsScheduledTime = fulfillmentType === 'scheduled'
   const hasScheduledTime = !!scheduledWindow
   const needsScheduleSelection = needsScheduledTime && !hasScheduledTime
@@ -929,6 +943,8 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
     paymentMethods.length > 0 &&
     paymentMethods.some((method) => method.id === paymentMethod) &&
     (!needsDeliveryAddress || hasDeliveryAddress) &&
+    !deliveryUnavailable &&
+    !pickupUnavailable &&
     !needsScheduleSelection &&
     !quoteExpired &&
     !quoteFailed &&
@@ -1456,7 +1472,10 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                   )}
 
                   <section className="rounded-xl border bg-card p-5 shadow-sm">
-                    <DeliveryTypeSelector pickupEnabled={storeSettings?.pickup_enabled ?? true} />
+                    <DeliveryTypeSelector
+                      pickupEnabled={pickupEnabled}
+                      deliveryEnabled={deliveryEnabled}
+                    />
                   </section>
 
                   <section className="rounded-xl border bg-card p-5 shadow-sm">

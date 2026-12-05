@@ -185,6 +185,7 @@ function setup(options: SetupOptions = {}) {
           return query
         },
         limit: () => query,
+        order: () => query,
         gte: (column: string, value: unknown) => {
           filters[`gte:${column}`] = value
           return query

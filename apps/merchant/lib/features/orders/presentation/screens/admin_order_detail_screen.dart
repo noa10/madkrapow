@@ -330,12 +330,12 @@ class _OrderDetailContent extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (showingCached)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
-                const Icon(Icons.history, size: 16, color: AppColors.muted),
-                const SizedBox(width: 8),
+                Icon(Icons.history, size: 16, color: AppColors.muted),
+                SizedBox(width: 8),
                 Text(
                   'Showing the last saved copy while refreshing…',
                   style: TextStyle(color: AppColors.muted, fontSize: 12),

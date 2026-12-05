@@ -564,6 +564,9 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
         const { data } = await supabase
           .from('store_settings')
           .select('operating_hours, pickup_enabled, delivery_enabled, kitchen_lead_minutes, cutlery_enabled, cutlery_default')
+          // Oldest row = the real profile; production also carries a demo row
+          // and an unordered LIMIT 1 is not stable after an UPDATE.
+          .order('created_at', { ascending: true })
           .limit(1)
           .single()
         if (data) {
@@ -921,9 +924,12 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
 
   // Absent column (older deploy) reads as enabled, matching the DB default.
   const deliveryEnabled = storeSettings?.delivery_enabled ?? true
+  const pickupEnabled = storeSettings?.pickup_enabled ?? true
   // A persisted localStorage selection can still say "delivery" until the
-  // selector pins pickup; never let that reach the payment button.
+  // selector pins pickup; never let that reach the payment button. The same
+  // applies to a persisted "self_pickup" once pickup is switched off.
   const deliveryUnavailable = deliveryType === 'delivery' && !deliveryEnabled
+  const pickupUnavailable = deliveryType === 'self_pickup' && !pickupEnabled
 
   const needsDeliveryAddress = deliveryType === 'delivery' && deliveryEnabled
   const needsScheduledTime = fulfillmentType === 'scheduled'
@@ -938,6 +944,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
     paymentMethods.some((method) => method.id === paymentMethod) &&
     (!needsDeliveryAddress || hasDeliveryAddress) &&
     !deliveryUnavailable &&
+    !pickupUnavailable &&
     !needsScheduleSelection &&
     !quoteExpired &&
     !quoteFailed &&
@@ -1466,7 +1473,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
 
                   <section className="rounded-xl border bg-card p-5 shadow-sm">
                     <DeliveryTypeSelector
-                      pickupEnabled={storeSettings?.pickup_enabled ?? true}
+                      pickupEnabled={pickupEnabled}
                       deliveryEnabled={deliveryEnabled}
                     />
                   </section>

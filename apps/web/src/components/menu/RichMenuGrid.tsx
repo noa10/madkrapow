@@ -18,7 +18,7 @@ export const RichMenuGrid = memo(function RichMenuGrid({ categories, onSelectIte
           <section
             key={category.id}
             id={`category-${category.id}`}
-            className="scroll-mt-[var(--menu-sticky-offset,96px)] py-10 lg:py-12"
+            className="scroll-mt-[var(--menu-sticky-offset,calc(var(--topbar-h)_+_64px))] py-10 lg:py-12"
           >
             <div className="mb-[18px] flex flex-wrap items-end justify-between gap-3">
               <div>

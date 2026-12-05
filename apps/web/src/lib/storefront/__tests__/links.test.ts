@@ -26,6 +26,10 @@ describe('resolveGrabFoodUrl', () => {
     expect(resolveGrabFoodUrl('javascript:alert(1)')).toBe(DEFAULT_GRABFOOD_URL)
   })
 
+  it('rejects an http URL without a host', () => {
+    expect(resolveGrabFoodUrl('https://')).toBe(DEFAULT_GRABFOOD_URL)
+  })
+
   it('points at the Mad Krapow TTDI Jaya store', () => {
     expect(DEFAULT_GRABFOOD_URL).toContain('mad-krapow-ttdi-jaya')
   })

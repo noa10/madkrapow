@@ -17,6 +17,16 @@ export const DEFAULT_GRABFOOD_URL =
 export function resolveGrabFoodUrl(value?: string | null): string {
   const trimmed = value?.trim() ?? ''
   if (!trimmed || trimmed === '#') return DEFAULT_GRABFOOD_URL
-  if (!/^https?:\/\//i.test(trimmed)) return DEFAULT_GRABFOOD_URL
-  return trimmed
+
+  try {
+    const url = new URL(trimmed)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      return DEFAULT_GRABFOOD_URL
+    }
+    // `https://` parses without a host; a host-less link is still dead.
+    if (!url.hostname) return DEFAULT_GRABFOOD_URL
+    return trimmed
+  } catch {
+    return DEFAULT_GRABFOOD_URL
+  }
 }

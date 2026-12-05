@@ -17,12 +17,15 @@ export function DeliveryTypeSelector({
   const deliveryType = useCheckoutStore((state) => state.delivery_type)
   const setDeliveryType = useCheckoutStore((state) => state.setDeliveryType)
 
-  // The store persists delivery_type in localStorage. When delivery is turned
-  // off server-side, a returning customer could still have it selected, so pin
-  // the choice to the only available method before they reach payment.
+  // The store persists delivery_type in localStorage. When the server turns a
+  // method off, a returning customer could still have it selected, so pin the
+  // choice to the only available method before they reach payment.
   useEffect(() => {
     if (!deliveryEnabled && pickupEnabled && deliveryType !== 'self_pickup') {
       setDeliveryType('self_pickup')
+    }
+    if (!pickupEnabled && deliveryEnabled && deliveryType !== 'delivery') {
+      setDeliveryType('delivery')
     }
   }, [deliveryEnabled, pickupEnabled, deliveryType, setDeliveryType])
 

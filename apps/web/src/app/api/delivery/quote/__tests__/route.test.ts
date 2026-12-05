@@ -40,7 +40,7 @@ function makeRequest(): Request {
   })
 }
 
-function setup(storeSettings: Record<string, unknown> | null) {
+function setup(storeSettings: Record<string, unknown> | Record<string, unknown>[] | null) {
   const getQuotation = vi.fn().mockResolvedValue(QUOTATION)
   mocks.createLalamoveClient.mockReturnValue({ getQuotation })
   mocks.getAuthenticatedUser.mockResolvedValue({
@@ -48,8 +48,15 @@ function setup(storeSettings: Record<string, unknown> | null) {
     supabase: {
       from: () => ({
         select: () => ({
-          limit: () => ({
-            single: async () => ({ data: storeSettings, error: null }),
+          order: () => ({
+            limit: () => ({
+              maybeSingle: async () => ({
+                // A list stands in for several store_settings rows: the route
+                // pins the oldest one, so the first entry must win.
+                data: Array.isArray(storeSettings) ? storeSettings[0] : storeSettings,
+                error: null,
+              }),
+            }),
           }),
         }),
       }),
@@ -99,5 +106,31 @@ describe('delivery quote availability gate', () => {
 
     expect(response.status).toBe(401)
     expect(mocks.createLalamoveClient).not.toHaveBeenCalled()
+  })
+
+  it('reads the oldest store_settings row, not the demo row', async () => {
+    // Production carries a seed/demo row; the real profile was created first.
+    const { getQuotation } = setup([
+      { created_at: '2026-03-16T07:32:42Z', delivery_enabled: true },
+      { created_at: '2026-03-16T07:36:03Z', delivery_enabled: false },
+    ])
+
+    const response = await POST(makeRequest() as never)
+
+    expect(response.status).toBe(200)
+    expect(getQuotation).toHaveBeenCalledTimes(1)
+  })
+
+  it('honours a disabled switch on the oldest row even when the demo row is on', async () => {
+    const { getQuotation } = setup([
+      { created_at: '2026-03-16T07:32:42Z', delivery_enabled: false },
+      { created_at: '2026-03-16T07:36:03Z', delivery_enabled: true },
+    ])
+
+    const response = await POST(makeRequest() as never)
+
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({ code: 'DELIVERY_DISABLED' })
+    expect(getQuotation).not.toHaveBeenCalled()
   })
 })

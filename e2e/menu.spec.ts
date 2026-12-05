@@ -98,6 +98,9 @@ test.describe('Menu Browsing', () => {
   });
 
   test('should filter from search and keep the search box reachable when nothing matches', async ({ page }) => {
+    // The search box lives in the mobile sticky bar (`lg:hidden`), so this has
+    // to run at a phone width.
+    await page.setViewportSize({ width: 390, height: 844 });
     await navigateToMenu(page);
 
     const search = page.locator('input[aria-label="Search the menu"]:visible').first();

@@ -3,11 +3,12 @@ import { revalidateTag } from 'next/cache'
 import { z } from 'zod'
 import { requireRole } from '@/lib/admin/require-role'
 import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
+import {
+  FULFILMENT_COLUMNS,
+  normalizeFulfilment,
+} from '@/lib/storefront/fulfilment'
 
 export const runtime = 'nodejs'
-
-/** Fulfilment switches read by the storefront and enforced by checkout. */
-const FULFILMENT_COLUMNS = 'pickup_enabled, delivery_enabled'
 
 const FulfilmentSettingsPatchSchema = z
   .object({
@@ -19,14 +20,6 @@ const FulfilmentSettingsPatchSchema = z
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
 type StoreSettingsRow = Record<string, unknown>
-
-function serializeFulfilment(row: StoreSettingsRow) {
-  return {
-    // Missing/undefined means the column was never set: both default to on.
-    pickup_enabled: row.pickup_enabled !== false,
-    delivery_enabled: row.delivery_enabled !== false,
-  }
-}
 
 /**
  * Read the storefront fulfilment switches. Never cached: the admin card must
@@ -54,7 +47,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       )
     }
 
-    return NextResponse.json(serializeFulfilment(data as StoreSettingsRow), {
+    return NextResponse.json(normalizeFulfilment(data as StoreSettingsRow), {
       headers: NO_STORE,
     })
   } catch (err) {
@@ -119,7 +112,7 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
 
     // Turning both off would leave the storefront with no way to order, so the
     // API refuses the state the UI also prevents.
-    const merged = serializeFulfilment({ ...(current as StoreSettingsRow), ...updates })
+    const merged = normalizeFulfilment({ ...(current as StoreSettingsRow), ...updates })
     if (!merged.pickup_enabled && !merged.delivery_enabled) {
       return NextResponse.json(
         {
@@ -131,18 +124,43 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
       )
     }
 
-    const { data, error } = await auth.supabase
+    // Two admins can toggle at once, and the read above is not part of the
+    // update. An update that turns one method off therefore only lands while
+    // the other is still on in the database; a NULL pickup_enabled counts as
+    // on (`IS NOT FALSE`), matching normalizeFulfilment.
+    let query = auth.supabase
       .from('store_settings')
       .update(updates)
       .eq('id', (current as { id: string }).id)
-      .select(FULFILMENT_COLUMNS)
-      .single()
 
-    if (error || !data) {
+    if (updates.delivery_enabled === false) {
+      query = query.not('pickup_enabled', 'is', false)
+    }
+    if (updates.pickup_enabled === false) {
+      query = query.not('delivery_enabled', 'is', false)
+    }
+
+    const { data, error } = await query
+      .select(FULFILMENT_COLUMNS)
+      .maybeSingle()
+
+    if (error) {
       console.error('[API/AdminFulfilmentSettings] Update failed:', error)
       return NextResponse.json(
         { success: false, error: 'Failed to update fulfilment settings' },
         { status: 500, headers: NO_STORE }
+      )
+    }
+
+    if (!data) {
+      // The other method was switched off between our read and this update.
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Keep at least one fulfilment method available',
+          code: 'FULFILMENT_DISABLED',
+        },
+        { status: 409, headers: NO_STORE }
       )
     }
 
@@ -151,7 +169,7 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
     revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
 
     return NextResponse.json(
-      { success: true, settings: serializeFulfilment(data as StoreSettingsRow) },
+      { success: true, settings: normalizeFulfilment(data as StoreSettingsRow) },
       { headers: NO_STORE }
     )
   } catch (err) {

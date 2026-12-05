@@ -60,10 +60,11 @@ export default async function Home() {
 
   // Absent column (older deploy) reads as enabled, matching the DB default.
   const deliveryEnabled = storeSettings?.delivery_enabled !== false
+  const pickupEnabled = storeSettings?.pickup_enabled !== false
 
   return (
     <ClientPageShell>
-      <HeroView deliveryEnabled={deliveryEnabled} />
+      <HeroView deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       {/* A Suspense boundary keeps any search-param-driven client state in
           the menu from deopting the whole storefront to client rendering. */}
       <Suspense fallback={<div className="min-h-screen" aria-hidden />}>
@@ -75,7 +76,7 @@ export default async function Home() {
           </div>
         )}
       </Suspense>
-      <HowToOrderSection deliveryEnabled={deliveryEnabled} />
+      <HowToOrderSection deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
       <HowItWorksSection />
     </ClientPageShell>
   )

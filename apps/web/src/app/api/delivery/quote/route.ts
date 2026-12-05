@@ -8,6 +8,7 @@ import {
   resolvePickup,
 } from '@/lib/lalamove/quote'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getFulfilmentSettings } from '@/lib/storefront/fulfilment'
 import { env } from '@/lib/validators/env'
 
 const DeliveryQuoteRequestSchema = z.object({
@@ -82,19 +83,11 @@ export async function POST(req: NextRequest): Promise<NextResponse<DeliveryQuote
 
     const { pickup: requestPickup, dropoff, service_type } = parsed.data
 
-    // Storefront kill switch. A missing row or column (older deploys) keeps
-    // delivery enabled, matching the column default.
-    const storeSettings = supabase
-      ? (
-          await supabase
-            .from('store_settings')
-            .select('delivery_enabled')
-            .limit(1)
-            .single()
-        ).data
-      : null
+    // Storefront kill switch. Missing client, row or column (older deploys)
+    // keeps delivery enabled, matching the column default.
+    const fulfilment = await getFulfilmentSettings(supabase)
 
-    if (storeSettings?.delivery_enabled === false) {
+    if (!fulfilment.delivery_enabled) {
       return NextResponse.json(
         {
           success: false,

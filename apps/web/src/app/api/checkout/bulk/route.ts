@@ -90,13 +90,32 @@ export async function POST(req: NextRequest): Promise<NextResponse<BulkCheckoutR
 
     const { data: storeSettings } = await supabase
       .from('store_settings')
-      .select('bulk_enabled, bulk_threshold_cents, bulk_min_notice_hours, bulk_max_items_per_slot, kitchen_lead_minutes')
+      .select('bulk_enabled, bulk_threshold_cents, bulk_min_notice_hours, bulk_max_items_per_slot, kitchen_lead_minutes, pickup_enabled, delivery_enabled')
+      // Oldest row = the real profile; production also carries a demo row and
+      // an unordered LIMIT 1 is not stable after an UPDATE.
+      .order('created_at', { ascending: true })
       .limit(1)
       .single()
 
     if (!storeSettings?.bulk_enabled) {
       return NextResponse.json(
         { success: false, error: 'Bulk ordering is not currently available', code: 'BULK_DISABLED' },
+        { status: 400 }
+      )
+    }
+
+    // Bulk orders go through their own checkout, so they must honour the same
+    // fulfilment kill switch as the storefront. Missing columns read as on.
+    if (deliveryType === 'delivery' && storeSettings.delivery_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Delivery is not currently available', code: 'DELIVERY_DISABLED' },
+        { status: 400 }
+      )
+    }
+
+    if (deliveryType === 'self_pickup' && storeSettings.pickup_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Self-pickup is not currently available', code: 'PICKUP_DISABLED' },
         { status: 400 }
       )
     }

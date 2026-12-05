@@ -91,6 +91,23 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
   );
   const resultCount = useMemo(() => countMenuItems(navCategories), [navCategories]);
 
+  // Debounced announcement for screen readers. Living outside the `lg:hidden`
+  // bar means desktop users hear it too, and the delay stops every keystroke
+  // from re-announcing the count.
+  const [announced, setAnnounced] = useState("");
+  useEffect(() => {
+    if (!isSearching) {
+      setAnnounced("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setAnnounced(
+        `${resultCount} ${resultCount === 1 ? "item matches" : "items match"} “${query.trim()}”`
+      );
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [isSearching, resultCount, query]);
+
   // The sticky mobile bar (search + category pills) sits under the topbar and
   // its height changes with the breakpoint, the pill text and the font scale.
   // Measure it so section scroll offsets and the scroll-spy line up with
@@ -116,7 +133,9 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
       resizeObserver.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, []);
+    // Re-runs when the bar mounts (menu data arrives) so the observer always
+    // watches a real element.
+  }, [categories.length]);
 
   // ?category=<slug> → the section element that deep link should land on.
   const deepLinkTargets = useMemo(
@@ -259,11 +278,14 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
         <MenuDeepLinkScroller targets={deepLinkTargets} />
       </Suspense>
 
-      {!isSearching && <SignatureHero items={signatureItems} onSelectItem={handleSelectItem} />}
+      <p className="sr-only" role="status" aria-live="polite">
+        {announced}
+      </p>
 
-      {/* Search lives inside the sticky bar so it stays reachable while
-          browsing, and it stays mounted when a search returns nothing —
-          otherwise the only way to clear a typo would be to scroll away. */}
+      {/* Search + categories are pinned under the topbar on mobile so search
+          stays reachable while browsing, and they stay mounted when a search
+          returns nothing — otherwise clearing a typo means scrolling away.
+          Above the hero so the search box is the first thing a phone shows. */}
       {categories.length > 0 && (
         <div
           ref={stickyNavRef}
@@ -274,8 +296,9 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
           </div>
           {navCategories.length > 0 && (
             <div className="mx-auto max-w-7xl px-4 pb-2 sm:px-6">
-              <div
+              <nav
                 ref={catbarRef}
+                aria-label="Menu categories"
                 className="scrollbar-hide flex items-center gap-2 overflow-x-auto py-1"
               >
                 {navCategories.map((category) => (
@@ -295,16 +318,13 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
                     {category.name}
                   </button>
                 ))}
-              </div>
+              </nav>
             </div>
           )}
-          <p className="sr-only" role="status" aria-live="polite">
-            {isSearching
-              ? `${resultCount} ${resultCount === 1 ? "item" : "items"} match “${query.trim()}”`
-              : ""}
-          </p>
         </div>
       )}
+
+      {!isSearching && <SignatureHero items={signatureItems} onSelectItem={handleSelectItem} />}
 
       {categories.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -351,7 +371,7 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
             <div className="min-w-0">
               {isSearching && navCategories.length > 0 && (
                 <p className="pt-4 text-[13px] text-muted-foreground" aria-hidden="true">
-                  {resultCount} {resultCount === 1 ? "item" : "items"} match &ldquo;
+                  {resultCount} {resultCount === 1 ? "item matches" : "items match"} &ldquo;
                   {query.trim()}&rdquo;
                 </p>
               )}

@@ -205,9 +205,28 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
     // ── Fetch store settings for delivery fee ──────────────────────
     const { data: storeSettings } = await supabase
       .from('store_settings')
-      .select('delivery_fee, kitchen_lead_minutes, cutlery_enabled, cutlery_default')
+      .select('delivery_fee, kitchen_lead_minutes, cutlery_enabled, cutlery_default, pickup_enabled, delivery_enabled')
+      // Oldest row = the real profile; production also carries a demo row and
+      // an unordered LIMIT 1 is not stable after an UPDATE.
+      .order('created_at', { ascending: true })
       .limit(1)
       .single()
+
+    // Bot orders honour the same fulfilment kill switch as the storefront.
+    // Missing columns read as on, matching the column default.
+    if (deliveryType === 'delivery' && storeSettings?.delivery_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Delivery is not currently available.', code: 'DELIVERY_DISABLED' },
+        { status: 400 }
+      )
+    }
+
+    if (deliveryType === 'self_pickup' && storeSettings?.pickup_enabled === false) {
+      return NextResponse.json(
+        { success: false, error: 'Self-pickup is not currently available.', code: 'PICKUP_DISABLED' },
+        { status: 400 }
+      )
+    }
 
     const deliveryFeeCents = deliveryType === 'self_pickup'
       ? 0

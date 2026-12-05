@@ -21,6 +21,9 @@ interface FulfilmentSettings {
 
 export function FulfilmentSettingsCard() {
   const [settings, setSettings] = useState<FulfilmentSettings | null>(null);
+  // What the server last confirmed. PATCHes send only the fields that differ,
+  // so a stale card can never silently revert the other switch.
+  const [saved, setSaved] = useState<FulfilmentSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,10 +44,12 @@ export function FulfilmentSettingsCard() {
           throw new Error(data?.error ?? "Failed to load fulfilment settings");
         }
         if (!active) return;
-        setSettings({
+        const loaded = {
           pickup_enabled: data.pickup_enabled !== false,
           delivery_enabled: data.delivery_enabled !== false,
-        });
+        };
+        setSettings(loaded);
+        setSaved(loaded);
         setError(null);
       } catch {
         if (active) setError("Failed to load fulfilment settings");
@@ -68,8 +73,23 @@ export function FulfilmentSettingsCard() {
   const bothOff =
     settings !== null && !settings.pickup_enabled && !settings.delivery_enabled;
 
+  const dirty =
+    settings !== null &&
+    saved !== null &&
+    (settings.pickup_enabled !== saved.pickup_enabled ||
+      settings.delivery_enabled !== saved.delivery_enabled);
+
   const handleSave = async () => {
-    if (!settings || saving || bothOff) return;
+    if (!settings || !saved || saving || bothOff) return;
+
+    const patch: Partial<FulfilmentSettings> = {};
+    if (settings.pickup_enabled !== saved.pickup_enabled) {
+      patch.pickup_enabled = settings.pickup_enabled;
+    }
+    if (settings.delivery_enabled !== saved.delivery_enabled) {
+      patch.delivery_enabled = settings.delivery_enabled;
+    }
+    if (Object.keys(patch).length === 0) return;
 
     setSaving(true);
     setError(null);
@@ -79,7 +99,7 @@ export function FulfilmentSettingsCard() {
       const res = await fetch("/api/admin/fulfilment-settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
+        body: JSON.stringify(patch),
       });
       const data = (await res.json().catch(() => null)) as
         | {
@@ -92,10 +112,12 @@ export function FulfilmentSettingsCard() {
         throw new Error(data?.error ?? "Failed to save fulfilment settings");
       }
       if (data?.settings) {
-        setSettings({
+        const confirmed = {
           pickup_enabled: data.settings.pickup_enabled !== false,
           delivery_enabled: data.settings.delivery_enabled !== false,
-        });
+        };
+        setSettings(confirmed);
+        setSaved(confirmed);
       }
       setSuccess(true);
     } catch (e) {
@@ -202,7 +224,7 @@ export function FulfilmentSettingsCard() {
           <p className="text-sm text-emerald-500">Fulfilment settings saved</p>
         )}
 
-        <Button onClick={handleSave} disabled={saving || bothOff}>
+        <Button onClick={handleSave} disabled={saving || bothOff || !dirty}>
           {saving ? "Saving..." : "Save fulfilment settings"}
         </Button>
       </CardContent>

@@ -394,6 +394,9 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     const { data: storeSettings } = await supabase
       .from('store_settings')
       .select('kitchen_lead_minutes, pickup_enabled, delivery_enabled, operating_hours, cutlery_enabled, cutlery_default')
+      // Oldest row = the real profile; production also carries a demo row and
+      // an unordered LIMIT 1 is not stable after an UPDATE.
+      .order('created_at', { ascending: true })
       .limit(1)
       .single()
 
@@ -412,8 +415,9 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       )
     }
 
-    // Validate self-pickup availability
-    if (deliveryType === 'self_pickup' && !storeSettings?.pickup_enabled) {
+    // Validate self-pickup availability. A missing column on an older deploy
+    // reads as enabled, matching the DB default (fail open, like delivery).
+    if (deliveryType === 'self_pickup' && storeSettings?.pickup_enabled === false) {
       return NextResponse.json(
         { success: false, error: 'Self-pickup is not currently available', code: 'PICKUP_DISABLED' },
         { status: 400 }

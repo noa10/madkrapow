@@ -38,6 +38,8 @@ interface StoreOptions {
   readError?: unknown
   updateError?: unknown
   missingRow?: boolean
+  /** Simulates the concurrent-guard filter matching no row. */
+  guardMisses?: boolean
 }
 
 function makeAuth(initial: Record<string, unknown> = STORE_ROW, options: StoreOptions = {}) {
@@ -71,7 +73,18 @@ function makeAuth(initial: Record<string, unknown> = STORE_ROW, options: StoreOp
           updates.push(payload)
           const query = {
             eq: () => query,
+            not: () => query,
             select: () => query,
+            maybeSingle: async () => {
+              if (options.guardMisses) {
+                return { data: null, error: null }
+              }
+              if (options.updateError) {
+                return { data: null, error: options.updateError }
+              }
+              Object.assign(row, payload)
+              return { data: { ...row }, error: null }
+            },
             single: async () => {
               if (options.updateError) {
                 return { data: null, error: options.updateError }
@@ -253,6 +266,22 @@ describe('PATCH /api/admin/fulfilment-settings', () => {
       success: false,
       error: 'Failed to update fulfilment settings',
     })
+    expect(revalidateTagMock).not.toHaveBeenCalled()
+  })
+
+  it('returns 409 when a concurrent toggle turns the other method off first', async () => {
+    // The read saw pickup on, but by the time the guarded UPDATE runs the other
+    // admin has already switched pickup off, so the filter matches no row.
+    requireRoleMock.mockResolvedValue(
+      makeAuth(STORE_ROW, { guardMisses: true })
+    )
+
+    const response = await PATCH(
+      makeRequest({ delivery_enabled: false }, { method: 'PATCH' }) as never
+    )
+
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({ code: 'FULFILMENT_DISABLED' })
     expect(revalidateTagMock).not.toHaveBeenCalled()
   })
 })

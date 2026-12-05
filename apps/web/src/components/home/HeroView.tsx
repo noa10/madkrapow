@@ -14,9 +14,26 @@ const trustChips = [
 interface HeroViewProps {
   /** False while the storefront's delivery switch is off. */
   deliveryEnabled?: boolean;
+  /** False while the storefront's self-pickup switch is off. */
+  pickupEnabled?: boolean;
 }
 
-export function HeroView({ deliveryEnabled = true }: HeroViewProps) {
+function heroCopy(deliveryEnabled: boolean, pickupEnabled: boolean): string {
+  const intro =
+    "Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish — wok-fired fresh to order";
+  if (deliveryEnabled && pickupEnabled) {
+    return `${intro}, delivered fast or ready for pickup in Kampung Baru Subang, Shah Alam.`;
+  }
+  if (deliveryEnabled) {
+    return `${intro} and delivered fast from Kampung Baru Subang, Shah Alam.`;
+  }
+  if (pickupEnabled) {
+    return `${intro} and ready for pickup in Kampung Baru Subang, Shah Alam.`;
+  }
+  return "Craving bold Thai flavours? We're taking a short break from online orders right now — check back shortly, or order through GrabFood.";
+}
+
+export function HeroView({ deliveryEnabled = true, pickupEnabled = true }: HeroViewProps) {
   const { heroImageUrl, storeName } = useRealtimeBranding();
 
   return (
@@ -61,9 +78,7 @@ export function HeroView({ deliveryEnabled = true }: HeroViewProps) {
         </h1>
 
         <p className="max-w-[62ch] text-sm leading-6 text-muted-foreground md:text-[15px]">
-          {deliveryEnabled
-            ? "Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish — wok-fired fresh to order and delivered fast from Kampung Baru Subang, Shah Alam."
-            : "Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of this iconic dish — wok-fired fresh to order and ready for pickup in Kampung Baru Subang, Shah Alam."}
+          {heroCopy(deliveryEnabled, pickupEnabled)}
         </p>
 
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] font-semibold text-foreground">

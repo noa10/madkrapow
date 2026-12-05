@@ -43,7 +43,7 @@ const promo = (scope: Promo['scope'], type: Promo['discount_type'], value: numbe
   max_discount_cents: cap, min_order_amount_cents: null, max_uses: null, current_uses: 0,
 })
 
-function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; error: unknown } | Error = { data: { id: 'order' }, error: null }, emailConfirmedAt: string | null = '2026-01-01', storeSettings: Record<string, unknown> = { pickup_enabled: true }) {
+function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; error: unknown } | Error = { data: { id: 'order' }, error: null }, emailConfirmedAt: string | null = '2026-01-01', storeSettings: Record<string, unknown> | Record<string, unknown>[] = { pickup_enabled: true }) {
   const client = {
     auth: { admin: { getUserById: mocks.getUserById } },
     from(table: string) {
@@ -52,6 +52,7 @@ function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; erro
       const query = {
         select: () => query,
         in: () => query,
+        order: () => query,
         limit: () => query,
         gte: () => query,
         lte: () => query,
@@ -70,7 +71,15 @@ function setup(promos: Promo[], price = 1001, writeResult: { data: unknown; erro
         let data: unknown = null
         if (table === 'menu_items') data = [{ id: 'item', name: 'Dish', price_cents: price, image_url: null, is_available: true }]
         if (table === 'menu_item_modifier_groups') data = []
-        if (table === 'store_settings') data = storeSettings
+        if (table === 'store_settings') {
+          // Mirror `ORDER BY created_at ASC LIMIT 1`: the oldest row is the
+          // real profile, the later seed/demo row must never win.
+          data = Array.isArray(storeSettings)
+            ? [...storeSettings].sort((a, b) =>
+                String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))
+              )[0] ?? null
+            : storeSettings
+        }
         if (table === 'customers') data = { id: 'customer' }
         if (table === 'promo_codes') data = promos.find(p => p.scope === scope) ?? null
         if (table === 'orders' && action === 'insert') data = { id: 'order' }
@@ -205,6 +214,28 @@ describe('Fulfilment availability', () => {
 
   it('keeps delivery enabled when the column is absent', async () => {
     setup([], 1001, { data: { id: 'order' }, error: null }, '2026-01-01', { pickup_enabled: true })
+
+    const response = await POST(request([]))
+
+    expect(response.status).toBe(200)
+    expect(mocks.insertOrder).toHaveBeenCalledWith(expect.objectContaining({ delivery_type: 'delivery' }))
+  })
+
+  it('reads the oldest store_settings row, not the demo row', async () => {
+    // The real profile was created first and still has delivery on; the later
+    // seed row says off. A LIMIT 1 without ORDER BY could pick either.
+    setup([], 1001, { data: { id: 'order' }, error: null }, '2026-01-01', [
+      {
+        created_at: '2026-03-16T07:36:03Z',
+        pickup_enabled: true,
+        delivery_enabled: false,
+      },
+      {
+        created_at: '2026-03-16T07:32:42Z',
+        pickup_enabled: true,
+        delivery_enabled: true,
+      },
+    ])
 
     const response = await POST(request([]))
 

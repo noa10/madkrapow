@@ -78,12 +78,12 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     return _kitchenTransitions[order.kitchenStatus];
   }
 
-  /// A ready counter take-away has no provider to close it, so the pass
-  /// completes it; every other ticket follows the two kitchen steps.
+  /// A ready self-pickup has no provider to close it, so the pass completes
+  /// it; every other ticket follows the two kitchen steps.
   String? _nextStatusFor(OrdersRow order) {
     final mapped = _kitchenTransitions[order.status];
     if (mapped != null) return mapped;
-    if (order.status == 'ready' && order.isCounterPickup) return 'delivered';
+    if (order.status == 'ready' && order.isStaffPickup) return 'delivered';
     return null;
   }
 
@@ -91,7 +91,7 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     if (_nextKitchenStatusFor(order) != null) {
       return _kitchenActionLabels[order.kitchenStatus] ?? 'Mark Ready';
     }
-    if (order.status == 'ready' && order.isCounterPickup) {
+    if (order.status == 'ready' && order.isStaffPickup) {
       return 'Complete Order';
     }
     return _kitchenActionLabels[order.status] ?? 'Mark Ready';

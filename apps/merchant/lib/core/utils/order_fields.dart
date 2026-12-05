@@ -24,6 +24,11 @@ extension OrderPosFields on OrdersRow {
   bool get isCounterPickup =>
       isCounterPickupOrder(source: source, deliveryType: deliveryType);
 
+  /// A store-fulfilled self-pickup (counter, web, phone…) with no provider to
+  /// close it. Mirrors web `isStaffCompletedPickup`.
+  bool get isStaffPickup =>
+      isStaffPickupOrder(source: source, deliveryType: deliveryType);
+
   /// A counter take-away the POS completed on payment: the money is settled,
   /// but the kitchen still has to cook it. Requires a kitchen status so a
   /// legacy delivered pickup (which was never kitchen-tracked) is not
@@ -37,6 +42,16 @@ extension OrderPosFields on OrdersRow {
 /// Mirrors web `isCounterPickup` in `apps/web/src/lib/orders/status.ts`.
 bool isCounterPickupOrder({String? source, String? deliveryType}) =>
     source == 'counter' && deliveryType == 'self_pickup';
+
+/// Aggregator sources whose fulfilment lifecycle is driven by provider
+/// callbacks. A staff tap must never close one of their orders.
+const _aggregatorSources = {'grabfood', 'foodpanda', 'shopeefood'};
+
+/// Whether the order is a self-pickup the store fulfils and closes itself.
+///
+/// Mirrors web `isStaffCompletedPickup` in `apps/web/src/lib/orders/status.ts`.
+bool isStaffPickupOrder({String? source, String? deliveryType}) =>
+    deliveryType == 'self_pickup' && !_aggregatorSources.contains(source);
 
 /// Human label for `orders.delivery_type`.
 String orderTypeLabel(String deliveryType) => switch (deliveryType) {

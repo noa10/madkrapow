@@ -109,6 +109,44 @@ void main() {
     });
   });
 
+  group('isStaffPickup', () {
+    test('is true for a store-fulfilled self-pickup', () {
+      for (final source in ['counter', 'web', 'mobile', 'telegram', 'whatsapp']) {
+        expect(
+          isStaffPickupOrder(source: source, deliveryType: 'self_pickup'),
+          isTrue,
+          reason: source,
+        );
+      }
+    });
+
+    test('is false for an aggregator pickup', () {
+      for (final source in ['grabfood', 'foodpanda', 'shopeefood']) {
+        expect(
+          isStaffPickupOrder(source: source, deliveryType: 'self_pickup'),
+          isFalse,
+          reason: source,
+        );
+      }
+    });
+
+    test('is false for delivery and dine-in', () {
+      expect(isStaffPickupOrder(source: 'web', deliveryType: 'delivery'), isFalse);
+      expect(isStaffPickupOrder(source: 'counter', deliveryType: 'dine_in'), isFalse);
+    });
+
+    test('reads the row', () {
+      final row = _row({
+        'status': 'ready',
+        'source': 'web',
+        'delivery_type': 'self_pickup',
+      });
+
+      expect(row.isStaffPickup, isTrue);
+      expect(row.isCounterPickup, isFalse);
+    });
+  });
+
   test('labels every fulfilment type', () {
     expect(orderTypeLabel('dine_in'), 'Dine-in');
     expect(orderTypeLabel('self_pickup'), 'Pickup');

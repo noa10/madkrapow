@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/admin/require-role';
-import { ADMIN_VALID_TRANSITIONS, isAutoCompletedCounterPickup, isCounterPickup } from '@/lib/orders/status';
+import {
+  ADMIN_VALID_TRANSITIONS,
+  isAutoCompletedCounterPickup,
+  isCounterPickup,
+  isStaffCompletedPickup,
+} from '@/lib/orders/status';
 import { beginGrabOrderReady, sendGrabOrderReadyAck } from '@/lib/grabfood/order-actions';
 import { scheduleAfterResponse } from '@/lib/grabfood/schedule';
 import { getServiceClient } from '@/lib/supabase/server';
@@ -205,15 +210,14 @@ export async function POST(
       );
     }
 
-    // A counter take-away has no delivery provider to complete it later, so
-    // staff finish it explicitly. This also clears tickets that were already
-    // stranded in `ready` before the ready request started completing them.
-    // Deliberately scoped to counter self-pickup: web pickups, deliveries and
-    // Grab orders still complete through their own flows.
-    const completesCounterPickup =
+    // A self-pickup order the store fulfils has no delivery provider to
+    // complete it later, so staff finish it explicitly once the customer
+    // collects. This also clears tickets already stranded in `ready`.
+    // Aggregator pickups and deliveries keep their own callback flows.
+    const completesStaffPickup =
       newStatus === 'delivered' &&
       order.status === 'ready' &&
-      isCounterPickup(order.source, order.delivery_type);
+      isStaffCompletedPickup(order.source, order.delivery_type);
 
     // These orders are `delivered` the moment they are paid, so the normal
     // cancellable statuses never apply. A mis-keyed take-away still has to be
@@ -230,7 +234,7 @@ export async function POST(
 
     const expectedNext = ADMIN_VALID_TRANSITIONS[order.status];
     if (
-      !completesCounterPickup &&
+      !completesStaffPickup &&
       !cancelsAutoCompletedPickup &&
       (!expectedNext || !expectedNext.includes(newStatus))
     ) {

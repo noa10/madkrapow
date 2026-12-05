@@ -91,14 +91,14 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
     final nextStatus = _roleAwareNextStatus(staffRole, _effectiveStatus);
     final isTerminal = nextStatus == null;
     // The shared status map has no ready → delivered step; staff close a ready
-    // counter take-away explicitly because no provider will do it.
-    final canCompleteCounterPickup = _effectiveStatus == 'ready' &&
-        isCounterPickupOrder(
+    // self-pickup explicitly because no provider will do it.
+    final canCompletePickup = _effectiveStatus == 'ready' &&
+        isStaffPickupOrder(
           source: widget.source,
           deliveryType: widget.deliveryType,
         );
 
-    if (nextStatus == null && canCompleteCounterPickup) {
+    if (nextStatus == null && canCompletePickup) {
       return SizedBox(
         width: double.infinity,
         child: ElevatedButton.icon(

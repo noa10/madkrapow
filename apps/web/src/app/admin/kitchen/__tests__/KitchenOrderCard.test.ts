@@ -73,6 +73,23 @@ describe('KitchenOrderCard', () => {
     expect(html).not.toContain('>Delivered<')
   })
 
+  it('offers completion on a ready store-fulfilled pickup', () => {
+    const html = render(
+      makeOrder({ source: 'web', delivery_type: 'self_pickup', status: 'ready' })
+    )
+    expect(html).toContain('Complete Order')
+  })
+
+  it.each([
+    ['Grab pickup', 'grabfood', 'self_pickup'],
+    ['delivery', 'web', 'delivery'],
+  ] as const)('never offers completion on a ready %s', (_label, source, deliveryType) => {
+    const html = render(
+      makeOrder({ source, delivery_type: deliveryType, status: 'ready' })
+    )
+    expect(html).not.toContain('Complete Order')
+  })
+
   it('keeps a Grab notification recovery action on ready tickets', () => {
     expect(render(makeOrder({ source: 'grabfood', status: 'ready' }))).toContain('Check / retry Grab notification')
     expect(render(makeOrder({ source: 'web', status: 'ready' }))).not.toContain('Check / retry Grab notification')

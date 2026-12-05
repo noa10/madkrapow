@@ -38,7 +38,7 @@ OrdersRow _counterPickup({String status = 'ready', String? kitchenStatus}) =>
       'kitchen_status': ?kitchenStatus,
     });
 
-/// A ready web pickup: it completes through the customer's own flow.
+/// A ready web pickup: no provider closes it, so staff complete it.
 OrdersRow _webPickup({String status = 'ready'}) => OrdersRow.fromJson({
   'id': 'order-1',
   'order_number': 'MK-1',
@@ -48,6 +48,19 @@ OrdersRow _webPickup({String status = 'ready'}) => OrdersRow.fromJson({
   'created_at': DateTime(2026, 11, 27, 18, 0).toIso8601String(),
   'fulfillment_type': 'asap',
   'source': 'web',
+  'delivery_type': 'self_pickup',
+});
+
+/// A ready GrabFood pickup: Grab's callbacks own its lifecycle.
+OrdersRow _grabPickup({String status = 'ready'}) => OrdersRow.fromJson({
+  'id': 'order-1',
+  'order_number': 'MK-1',
+  'status': status,
+  'subtotal_cents': 1000,
+  'total_cents': 1000,
+  'created_at': DateTime(2026, 11, 27, 18, 0).toIso8601String(),
+  'fulfillment_type': 'asap',
+  'source': 'grabfood',
   'delivery_type': 'self_pickup',
 });
 
@@ -100,12 +113,33 @@ void main() {
     verify(() => repo.updateOrderStatus('order-1', 'delivered')).called(1);
   });
 
-  testWidgets('order list leaves a ready web pickup alone', (tester) async {
+  testWidgets('order list completes a ready web pickup', (tester) async {
     final repo = MockRepository();
+    when(
+      () => repo.updateOrderStatus('order-1', 'delivered'),
+    ).thenAnswer((_) async {});
 
     await _pump(
       tester,
       SingleChildScrollView(child: OrderListTile(order: _webPickup())),
+      repo: repo,
+    );
+
+    expect(find.text('Complete Order'), findsOneWidget);
+    expect(find.text('Mark as Ready'), findsNothing);
+
+    await tester.tap(find.text('Complete Order'));
+    await tester.pumpAndSettle();
+
+    verify(() => repo.updateOrderStatus('order-1', 'delivered')).called(1);
+  });
+
+  testWidgets('order list leaves a ready Grab pickup alone', (tester) async {
+    final repo = MockRepository();
+
+    await _pump(
+      tester,
+      SingleChildScrollView(child: OrderListTile(order: _grabPickup())),
       repo: repo,
     );
 
@@ -137,8 +171,11 @@ void main() {
     verify(() => repo.updateOrderStatus('order-1', 'delivered')).called(1);
   });
 
-  testWidgets('detail leaves a ready web pickup alone', (tester) async {
+  testWidgets('detail completes a ready web pickup', (tester) async {
     final repo = MockRepository();
+    when(
+      () => repo.updateOrderStatus('order-1', 'delivered'),
+    ).thenAnswer((_) async {});
 
     await _pump(
       tester,
@@ -146,6 +183,27 @@ void main() {
         orderId: 'order-1',
         currentStatus: 'ready',
         source: 'web',
+        deliveryType: 'self_pickup',
+      ),
+      repo: repo,
+    );
+
+    expect(find.text('Complete Order'), findsOneWidget);
+    await tester.tap(find.text('Complete Order'));
+    await tester.pumpAndSettle();
+
+    verify(() => repo.updateOrderStatus('order-1', 'delivered')).called(1);
+  });
+
+  testWidgets('detail leaves a ready Grab pickup alone', (tester) async {
+    final repo = MockRepository();
+
+    await _pump(
+      tester,
+      const AdvanceStatusButton(
+        orderId: 'order-1',
+        currentStatus: 'ready',
+        source: 'grabfood',
         deliveryType: 'self_pickup',
       ),
       repo: repo,
@@ -279,7 +337,7 @@ void main() {
     verifyNever(() => repo.updateKitchenStatus(any(), any()));
   });
 
-  testWidgets('kitchen completes a ready counter take-away', (tester) async {
+  testWidgets('kitchen completes a ready web pickup', (tester) async {
     final repo = MockRepository();
     final channel = MockChannel();
     final printer = MockAutoPrint();
@@ -300,7 +358,7 @@ void main() {
         autoPrintServiceProvider.overrideWithValue(printer),
         kitchenOrderCardsProvider.overrideWith(
           (ref) async => [
-            KitchenOrderCardData(order: _counterPickup(), items: const []),
+            KitchenOrderCardData(order: _webPickup(), items: const []),
           ],
         ),
       ],
@@ -311,5 +369,32 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(() => repo.updateOrderStatus('order-1', 'delivered')).called(1);
+  });
+
+  testWidgets('kitchen leaves a ready Grab pickup alone', (tester) async {
+    final repo = MockRepository();
+    final channel = MockChannel();
+    final printer = MockAutoPrint();
+    when(
+      () => repo.subscribeToNewOrders(onNewOrder: any(named: 'onNewOrder')),
+    ).thenReturn(channel);
+    when(() => channel.unsubscribe()).thenAnswer((_) async => 'ok');
+    when(() => printer.printPendingJobs()).thenAnswer((_) async => 0);
+
+    await _pump(
+      tester,
+      const KitchenDisplayScreen(),
+      repo: repo,
+      extraOverrides: [
+        autoPrintServiceProvider.overrideWithValue(printer),
+        kitchenOrderCardsProvider.overrideWith(
+          (ref) async => [
+            KitchenOrderCardData(order: _grabPickup(), items: const []),
+          ],
+        ),
+      ],
+    );
+
+    expect(find.text('Complete Order'), findsNothing);
   });
 }

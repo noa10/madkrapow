@@ -13,7 +13,7 @@ import {
   CANCELLABLE_STATUSES,
   TERMINAL_STATUSES,
   isAutoCompletedCounterPickup,
-  isCounterPickup,
+  isStaffCompletedPickup,
   parseOrderStatus,
 } from './status';
 
@@ -37,10 +37,11 @@ const PRIMARY_ACTIONS: Readonly<Record<string, PrimaryAction>> = {
 };
 
 /**
- * Staff finish a counter take-away themselves. New tickets complete when
- * marked ready; tickets already stranded in `ready` need this explicit action.
+ * Staff finish a store-fulfilled self-pickup themselves. Counter take-aways
+ * complete when marked ready; every pickup already stranded in `ready` needs
+ * this explicit action once the customer has collected.
  */
-const COMPLETE_COUNTER_PICKUP: PrimaryAction = {
+const COMPLETE_PICKUP: PrimaryAction = {
   label: 'Complete Order',
   shortLabel: 'Complete',
   nextStatus: 'delivered',
@@ -49,7 +50,7 @@ const COMPLETE_COUNTER_PICKUP: PrimaryAction = {
 /**
  * Resolve the primary forward action for a status, or `null` when the
  * status has no admin forward action (terminal and non-flow statuses).
- * Pass the order context so a ready counter take-away can be completed.
+ * Pass the order context so a ready self-pickup can be completed.
  */
 export function getPrimaryAction(
   status: string,
@@ -58,9 +59,9 @@ export function getPrimaryAction(
   if (
     status === 'ready' &&
     context &&
-    isCounterPickup(context.source, context.deliveryType)
+    isStaffCompletedPickup(context.source, context.deliveryType)
   ) {
-    return COMPLETE_COUNTER_PICKUP;
+    return COMPLETE_PICKUP;
   }
   return PRIMARY_ACTIONS[status] ?? null;
 }

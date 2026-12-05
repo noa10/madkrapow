@@ -21,6 +21,8 @@ import {
   isTerminal,
   isCancellable,
   isCompleted,
+  isCounterPickup,
+  isStaffCompletedPickup,
   SPEC_CANONICAL_STATUSES,
   type OrderStatus,
 } from '../status';
@@ -205,5 +207,38 @@ describe('isTerminal / isCancellable / isCompleted', () => {
     expect(isCompleted('delivered')).toBe(true);
     expect(isCompleted('cancelled')).toBe(false);
     expect(isCompleted('preparing')).toBe(false);
+  });
+});
+
+describe('isStaffCompletedPickup', () => {
+  it.each([
+    ['counter take-away', 'counter'],
+    ['web', 'web'],
+    ['mobile', 'mobile'],
+    ['telegram', 'telegram'],
+    ['whatsapp', 'whatsapp'],
+    ['unknown source', null],
+  ] as const)('treats a self-pickup from %s as staff-completed', (_label, source) => {
+    expect(isStaffCompletedPickup(source, 'self_pickup')).toBe(true);
+  });
+
+  it.each(['grabfood', 'foodpanda', 'shopeefood'])(
+    'excludes the %s aggregator lifecycle',
+    (source) => {
+      expect(isStaffCompletedPickup(source, 'self_pickup')).toBe(false);
+    }
+  );
+
+  it.each(['delivery', 'dine_in'])(
+    'excludes non-pickup delivery type %s',
+    (deliveryType) => {
+      expect(isStaffCompletedPickup('web', deliveryType)).toBe(false);
+      expect(isStaffCompletedPickup('counter', deliveryType)).toBe(false);
+    }
+  );
+
+  it('still recognises the narrower counter take-away predicate', () => {
+    expect(isCounterPickup('counter', 'self_pickup')).toBe(true);
+    expect(isCounterPickup('web', 'self_pickup')).toBe(false);
   });
 });

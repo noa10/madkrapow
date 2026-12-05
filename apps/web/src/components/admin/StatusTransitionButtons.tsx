@@ -6,7 +6,7 @@ import { Loader2, Package, X, Ban, BadgeDollarSign, ChefHat, CheckCircle2 } from
 import { getAdminAuth, getCachedAdminAuth, subscribeAdminAuth } from "@/lib/admin/role-cache";
 import {
   TERMINAL_STATUSES,
-  isCounterPickup,
+  isStaffCompletedPickup,
   parseOrderStatus,
 } from "@/lib/orders/status";
 import {
@@ -84,9 +84,10 @@ export function StatusTransitionButtons({
     deliveryType,
     kitchenStatus,
   });
-  // Existing counter take-aways can be stranded in `ready`; staff finish them.
-  const canCompleteCounterPickup =
-    currentStatus === "ready" && isCounterPickup(source, deliveryType);
+  // A store-fulfilled self-pickup can be stranded in `ready`; staff finish it
+  // once the customer has collected. Aggregator pickups keep their callbacks.
+  const canCompletePickup =
+    currentStatus === "ready" && isStaffCompletedPickup(source, deliveryType);
 
   const handleTransition = useCallback(
     async (targetStatus: string, localReadyOnly = false) => {
@@ -143,7 +144,7 @@ export function StatusTransitionButtons({
 
   if (
     isTerminal ||
-    (!canForward && !canCancel && !canConfirmGrabReady && !canCompleteCounterPickup)
+    (!canForward && !canCancel && !canConfirmGrabReady && !canCompletePickup)
   ) {
     return null;
   }
@@ -168,7 +169,7 @@ export function StatusTransitionButtons({
         </Button>
       )}
 
-      {canCompleteCounterPickup && (
+      {canCompletePickup && (
         <Button
           onClick={() => handleTransition("delivered")}
           disabled={loading}

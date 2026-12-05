@@ -41,9 +41,9 @@ class OrderListTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final advance = showAdvanceAction ? _advanceActions[order.status] : null;
-    // Counter take-aways have no provider to close them, so staff complete
-    // them from the Ready tab — where the inline advance action is off.
-    final canComplete = order.status == 'ready' && order.isCounterPickup;
+    // Self-pickups have no provider to close them, so staff complete them from
+    // the Ready tab — where the inline advance action is off.
+    final canComplete = order.status == 'ready' && order.isStaffPickup;
     final updating = ref.watch(orderStatusUpdatesProvider).contains(order.id);
 
     return Padding(

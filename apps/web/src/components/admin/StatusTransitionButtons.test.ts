@@ -181,18 +181,27 @@ describe('GrabFood local readiness confirmation', () => {
   })
 })
 
-describe('counter take-away completion', () => {
+describe('self-pickup completion', () => {
   const counterPickup = { source: 'counter', deliveryType: 'self_pickup' }
 
-  it('offers Complete Order for an existing ready counter take-away', () => {
-    expect(findButton(render('ready', false, vi.fn(), counterPickup), 'Complete Order')).toBeDefined()
+  it.each([
+    ['counter take-away', 'counter'],
+    ['web pickup', 'web'],
+    ['telegram pickup', 'telegram'],
+  ])('offers Complete Order for an existing ready %s', (_label, source) => {
+    expect(
+      findButton(
+        render('ready', false, vi.fn(), { source, deliveryType: 'self_pickup' }),
+        'Complete Order'
+      )
+    ).toBeDefined()
   })
 
   it.each([
-    ['web pickup', 'web', 'self_pickup'],
     ['counter delivery', 'counter', 'delivery'],
     ['counter dine-in', 'counter', 'dine_in'],
     ['Grab pickup', 'grabfood', 'self_pickup'],
+    ['foodpanda pickup', 'foodpanda', 'self_pickup'],
   ])('does not offer completion for a ready %s order', (_label, source, deliveryType) => {
     expect(
       findButton(render('ready', false, vi.fn(), { source, deliveryType }), 'Complete Order')

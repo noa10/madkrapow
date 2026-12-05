@@ -30,7 +30,7 @@ import { useToastStore } from '@/stores/toast';
 import { isPrintBridgeConfigured, printViaBridge } from '@/lib/printing/client';
 import { getOrderDisplayCode } from '@/lib/utils/order-code';
 import { formatMoney, orderTotalCents } from '@/lib/orders/money';
-import { isCounterPickup } from '@/lib/orders/status';
+import { isCounterPickup, isStaffCompletedPickup } from '@/lib/orders/status';
 import { KITCHEN_COUNTER_PICKUP_STATUSES } from '@/lib/orders/kitchen';
 import { statusConfigFor } from './utils/order-status';
 import { formatElapsed, ticketAge, type TicketAge } from './utils/ticket-age';
@@ -398,7 +398,7 @@ function KitchenStatusTransitionButtons({
 
   const currentStep = KITCHEN_STATUS_FLOW.find(
     (s) => s.status === currentStatus
-  ) ?? kitchenStep ?? (currentStatus === 'ready' && isCounterPickup(source, deliveryType)
+  ) ?? kitchenStep ?? (currentStatus === 'ready' && isStaffCompletedPickup(source, deliveryType)
     ? { status: 'ready', label: 'Complete Order', icon: CheckCircle2, next: 'delivered' }
     : source === 'grabfood' && currentStatus === 'ready'
     ? { status: 'ready', label: 'Check / retry Grab notification', icon: Package, next: 'ready' }

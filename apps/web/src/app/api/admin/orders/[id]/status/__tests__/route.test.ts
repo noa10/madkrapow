@@ -219,11 +219,30 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
     expect(sendOrderStatusNotificationMock).not.toHaveBeenCalled()
   })
 
+  it('completes an existing ready web pickup order', async () => {
+    const session = auth('kitchen', 'ready', 'self_pickup', 'web')
+    requireRoleMock.mockResolvedValue(session)
+
+    const response = await POST(makeRequest('delivered') as never, context() as never)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ success: true, status: 'delivered' })
+    expect(session.client.updates).toEqual([
+      expect.objectContaining({ status: 'delivered' }),
+    ])
+    expect(session.client.events).toEqual([
+      expect.objectContaining({
+        old_value: { status: 'ready' },
+        new_value: { status: 'delivered' },
+      }),
+    ])
+    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered')
+  })
+
   it.each([
-    ['web pickup', 'self_pickup', 'web'],
     ['delivery', 'delivery', 'counter'],
     ['dine-in', 'dine_in', 'counter'],
     ['Grab pickup', 'self_pickup', 'grabfood'],
+    ['foodpanda pickup', 'self_pickup', 'foodpanda'],
   ])('does not let a ready %s order jump to delivered', async (_label, deliveryType, source) => {
     const session = auth('kitchen', 'ready', deliveryType, source)
     requireRoleMock.mockResolvedValue(session)

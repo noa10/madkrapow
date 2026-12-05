@@ -49,21 +49,28 @@ describe('getPrimaryAction', () => {
     expect([...withAction]).toEqual(['pending', 'paid', 'preparing']);
   });
 
-  it('offers Complete Order for an existing ready counter take-away', () => {
-    expect(
-      getPrimaryAction('ready', { source: 'counter', deliveryType: 'self_pickup' })
-    ).toEqual({
-      label: 'Complete Order',
-      shortLabel: 'Complete',
-      nextStatus: 'delivered',
-    });
-  });
+  it.each([
+    ['counter take-away', 'counter'],
+    ['web pickup', 'web'],
+    ['phone pickup', 'whatsapp'],
+  ])(
+    'offers Complete Order for an existing ready %s',
+    (_label, source) => {
+      expect(
+        getPrimaryAction('ready', { source, deliveryType: 'self_pickup' })
+      ).toEqual({
+        label: 'Complete Order',
+        shortLabel: 'Complete',
+        nextStatus: 'delivered',
+      });
+    }
+  );
 
   it.each([
-    ['web pickup', 'self_pickup', 'web'],
     ['counter delivery', 'delivery', 'counter'],
     ['counter dine-in', 'dine_in', 'counter'],
     ['Grab pickup', 'self_pickup', 'grabfood'],
+    ['foodpanda pickup', 'self_pickup', 'foodpanda'],
   ])('keeps no action for a ready %s order', (_label, deliveryType, source) => {
     expect(getPrimaryAction('ready', { source, deliveryType })).toBeNull();
   });

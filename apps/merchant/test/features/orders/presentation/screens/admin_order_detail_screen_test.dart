@@ -42,6 +42,7 @@ class FakeMerchantOrderRepository extends MerchantOrderRepository {
   @override
   RealtimeChannel subscribeToOrder(
     String orderId, {
+    void Function(Map<String, dynamic>)? onOrderRecord,
     required void Function() onUpdate,
   }) => channel;
 }

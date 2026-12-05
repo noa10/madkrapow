@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../config/routes.dart';
 import '../../../../core/constants/roles.dart';
+import '../../../../core/widgets/realtime_status_pill.dart';
 import '../../../auth/providers/admin_auth_providers.dart';
 import '../../../printing/providers/printer_providers.dart';
 import '../../providers/admin_order_providers.dart';
@@ -124,6 +125,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
       appBar: AppBar(
         title: const Text('Orders'),
         actions: [
+          const RealtimeStatusPill(),
           if (canAccessKitchen)
             IconButton(
               icon: const Icon(Icons.kitchen),

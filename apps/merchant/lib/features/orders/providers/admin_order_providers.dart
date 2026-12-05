@@ -4,6 +4,7 @@ import '../../../generated/tables/orders.dart';
 import '../../../core/providers/supabase_provider.dart';
 import '../data/merchant_api_client.dart';
 import '../data/merchant_order_repository.dart';
+import '../data/order_detail_cache.dart';
 import '../models/date_filter.dart';
 
 /// Tab categories for the orders screen.
@@ -119,11 +120,25 @@ final historySummaryProvider = Provider<HistorySummary>((ref) {
   );
 });
 
-/// Order detail provider — fetches single order with items and events.
+/// Process-local snapshot cache for order details.
+final orderDetailCacheProvider = Provider<OrderDetailCache>((ref) {
+  return OrderDetailCache();
+});
+
+/// Order detail provider — fetches a single order with items and events.
+///
+/// Success is cached so reopening the order paints the last snapshot while the
+/// RPC refreshes, and a failed RPC can fall back to that snapshot instead of
+/// blanking the screen.
 final adminOrderDetailProvider =
     FutureProvider.family<OrderDetail, String>((ref, orderId) async {
   final repo = ref.watch(merchantOrderRepositoryProvider);
-  return repo.fetchOrderDetail(orderId);
+  final cache = ref.watch(orderDetailCacheProvider);
+  return loadOrderDetail(
+    orderId: orderId,
+    fetch: () => repo.fetchOrderDetail(orderId),
+    cache: cache,
+  );
 });
 
 /// Immutable summary of history order totals and counts.

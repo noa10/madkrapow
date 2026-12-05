@@ -2,10 +2,18 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 const requireRoleMock = vi.fn()
 const sendOrderStatusNotificationMock = vi.fn()
-const markGrabOrderReadyMock = vi.fn()
+const beginGrabOrderReadyMock = vi.fn()
+const sendGrabOrderReadyAckMock = vi.fn()
+const scheduledTasks: Array<() => Promise<void>> = []
 const serviceClient = {}
 vi.mock('@/lib/grabfood/order-actions', () => ({
-  markGrabOrderReady: (...args: unknown[]) => markGrabOrderReadyMock(...args),
+  beginGrabOrderReady: (...args: unknown[]) => beginGrabOrderReadyMock(...args),
+  sendGrabOrderReadyAck: (...args: unknown[]) => sendGrabOrderReadyAckMock(...args),
+}))
+vi.mock('@/lib/grabfood/schedule', () => ({
+  scheduleAfterResponse: (task: () => Promise<void>) => {
+    scheduledTasks.push(task)
+  },
 }))
 vi.mock('@/lib/supabase/server', () => ({
   getServiceClient: () => serviceClient,
@@ -118,7 +126,9 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
   beforeEach(() => {
     requireRoleMock.mockReset()
     sendOrderStatusNotificationMock.mockReset()
-    markGrabOrderReadyMock.mockReset()
+    beginGrabOrderReadyMock.mockReset()
+    sendGrabOrderReadyAckMock.mockReset()
+    scheduledTasks.length = 0
   })
 
   it('lets a cashier advance a paid ticket to preparing', async () => {
@@ -233,28 +243,93 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
     expect(session.client.updates).toEqual([])
   })
 
-  it('uses the Grab ready service for Grab pickup orders', async () => {
+  it('commits the Grab pickup locally and schedules the provider ack', async () => {
     const session = auth('kitchen', 'preparing', 'self_pickup', 'grabfood')
     requireRoleMock.mockResolvedValue(session)
-    markGrabOrderReadyMock.mockResolvedValue({ ok: true })
+    beginGrabOrderReadyMock.mockResolvedValue({
+      ok: true,
+      claimToken: 'claim-token',
+      claimState: 'pending',
+    })
+    sendGrabOrderReadyAckMock.mockResolvedValue({ ok: true })
+
+    const response = await POST(makeRequest('ready') as never, context() as never)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      success: true,
+      status: 'ready',
+      grabAck: 'pending',
+    })
+    expect(beginGrabOrderReadyMock).toHaveBeenCalledWith(serviceClient, ORDER_ID)
+    expect(scheduledTasks).toHaveLength(1)
+
+    await scheduledTasks[0]()
+    expect(sendGrabOrderReadyAckMock).toHaveBeenCalledWith(serviceClient, ORDER_ID, {
+      claimToken: 'claim-token',
+    })
+    expect(session.client.updates).toEqual([])
+  })
+
+  it('does not fail the local ready transition when the Grab ack fails later', async () => {
+    const session = auth('kitchen', 'preparing', 'self_pickup', 'grabfood')
+    requireRoleMock.mockResolvedValue(session)
+    beginGrabOrderReadyMock.mockResolvedValue({
+      ok: true,
+      claimToken: 'claim-token',
+      claimState: 'pending',
+    })
+    sendGrabOrderReadyAckMock.mockResolvedValue({
+      ok: false,
+      status: 502,
+      error: 'Grab unavailable',
+    })
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const response = await POST(makeRequest('ready') as never, context() as never)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ success: true, status: 'ready' })
-    expect(markGrabOrderReadyMock).toHaveBeenCalledWith(serviceClient, ORDER_ID)
-    expect(session.client.updates).toEqual([])
+
+    await scheduledTasks[0]()
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
   })
 
-  it('does not complete a Grab pickup when notifying Grab fails', async () => {
+  it('surfaces a Grab claim that needs review without failing the staff action', async () => {
     const session = auth('kitchen', 'preparing', 'self_pickup', 'grabfood')
     requireRoleMock.mockResolvedValue(session)
-    markGrabOrderReadyMock.mockResolvedValue({ ok: false, error: 'Grab unavailable', status: 503 })
+    beginGrabOrderReadyMock.mockResolvedValue({
+      ok: true,
+      claimState: 'uncertain',
+      needsReview: true,
+      warning: 'Check the Grab merchant app before retrying.',
+    })
+
+    const response = await POST(makeRequest('ready') as never, context() as never)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      success: true,
+      status: 'ready',
+      grabAck: 'uncertain',
+      warning: 'Check the Grab merchant app before retrying.',
+    })
+    expect(scheduledTasks).toHaveLength(0)
+  })
+
+  it('reports a Grab claim that could not be created', async () => {
+    const session = auth('kitchen', 'preparing', 'self_pickup', 'grabfood')
+    requireRoleMock.mockResolvedValue(session)
+    beginGrabOrderReadyMock.mockResolvedValue({
+      ok: false,
+      status: 503,
+      error: 'Could not claim the Grab notification. Please retry.',
+    })
 
     const response = await POST(makeRequest('ready') as never, context() as never)
     expect(response.status).toBe(503)
-    expect(await response.json()).toMatchObject({ error: 'Grab unavailable' })
-    expect(markGrabOrderReadyMock).toHaveBeenCalledWith(serviceClient, ORDER_ID)
-    expect(session.client.updates).toEqual([])
+    expect(await response.json()).toMatchObject({
+      error: 'Could not claim the Grab notification. Please retry.',
+    })
+    expect(scheduledTasks).toHaveLength(0)
   })
 
   it.each([
@@ -441,7 +516,9 @@ describe('POST /api/admin/orders/[id]/status idempotency', () => {
   beforeEach(() => {
     requireRoleMock.mockReset()
     sendOrderStatusNotificationMock.mockReset()
-    markGrabOrderReadyMock.mockReset()
+    beginGrabOrderReadyMock.mockReset()
+    sendGrabOrderReadyAckMock.mockReset()
+    scheduledTasks.length = 0
   })
 
   it('returns an idempotent success when the order is already at the target status', async () => {
@@ -473,7 +550,7 @@ describe('POST /api/admin/orders/[id]/status idempotency', () => {
       status: 'ready',
       already: true,
     })
-    expect(markGrabOrderReadyMock).not.toHaveBeenCalled()
+    expect(beginGrabOrderReadyMock).not.toHaveBeenCalled()
     expect(session.client.updates).toEqual([])
   })
 

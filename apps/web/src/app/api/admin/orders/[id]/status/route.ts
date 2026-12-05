@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/admin/require-role';
 import { ADMIN_VALID_TRANSITIONS, isAutoCompletedCounterPickup, isCounterPickup } from '@/lib/orders/status';
-import { markGrabOrderReady } from '@/lib/grabfood/order-actions';
+import { beginGrabOrderReady, sendGrabOrderReadyAck } from '@/lib/grabfood/order-actions';
+import { scheduleAfterResponse } from '@/lib/grabfood/schedule';
 import { getServiceClient } from '@/lib/supabase/server';
 import { z } from 'zod';
 
@@ -239,20 +240,34 @@ export async function POST(
       );
     }
 
-    // GrabFood orders must notify Grab before the local status is considered
-    // complete; the shared service owns the once-only rule and retry safety.
+    // GrabFood orders commit the local ready state first, then notify Grab
+    // after the response. The shared service owns the once-only rule and retry
+    // safety, so a provider outage cannot leave the kitchen unable to advance
+    // the ticket. The order detail page surfaces the claim state as a badge.
     if (newStatus === 'ready' && order.source === 'grabfood') {
-      const result = await markGrabOrderReady(getServiceClient(), id);
-      if (!result.ok) {
+      const begin = await beginGrabOrderReady(getServiceClient(), id);
+      if (!begin.ok) {
         return NextResponse.json(
-          { error: result.error, uncertain: result.uncertain, detail: result.detail },
-          { status: result.status }
+          { error: begin.error, uncertain: begin.uncertain, detail: begin.detail },
+          { status: begin.status }
         );
       }
+
+      if (begin.claimToken) {
+        const claimToken = begin.claimToken;
+        scheduleAfterResponse(async () => {
+          const sent = await sendGrabOrderReadyAck(getServiceClient(), id, { claimToken });
+          if (!sent.ok) {
+            console.error('[Status API] Background Grab ready ack failed:', sent.error);
+          }
+        });
+      }
+
       return NextResponse.json({
         success: true,
         status: 'ready',
-        ...(result.warning ? { warning: result.warning } : {}),
+        grabAck: begin.claimState ?? 'pending',
+        ...(begin.warning ? { warning: begin.warning } : {}),
       });
     }
 

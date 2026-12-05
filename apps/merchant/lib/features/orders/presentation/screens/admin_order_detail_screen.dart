@@ -12,6 +12,7 @@ import '../../../../core/utils/auth_exceptions.dart';
 import '../../../../core/utils/order_code.dart';
 import '../../../../core/utils/order_fields.dart';
 import '../../../../core/widgets/async_value_widget.dart';
+import '../../../../generated/tables/orders.dart';
 import '../../../notifications/providers/notification_providers.dart';
 import '../../../printing/data/escpos_printer.dart';
 import '../../../printing/data/receipt_print_service.dart';
@@ -165,8 +166,17 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
 
   void _subscribeToOrder() {
     final repo = ref.read(merchantOrderRepositoryProvider);
+    final cache = ref.read(orderDetailCacheProvider);
     _channel = repo.subscribeToOrder(
       widget.orderId,
+      onOrderRecord: (record) {
+        try {
+          cache.patchOrder(widget.orderId, OrdersRow.fromJson(record));
+        } catch (_) {
+          // A partial payload cannot patch the snapshot; the refetch below is
+          // authoritative either way.
+        }
+      },
       onUpdate: () {
         if (!mounted) return;
         ref.invalidate(adminOrderDetailProvider(widget.orderId));
@@ -255,13 +265,16 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(adminOrderDetailProvider(widget.orderId));
+    final cached = ref.watch(orderDetailCacheProvider).read(widget.orderId);
+    final detail = detailAsync.valueOrNull ?? cached?.detail;
+    final showingCached = detailAsync.valueOrNull == null && cached != null;
 
     return Scaffold(
       appBar: AppBar(
         actions: [
           if (!kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android &&
-              detailAsync.valueOrNull != null) ...[
+              detail != null) ...[
             IconButton(
               tooltip: 'Print kitchen docket',
               onPressed: _printing ? null : _printKitchenDocket,
@@ -281,24 +294,32 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
           ],
         ],
         title: Text(
-          detailAsync.maybeWhen(
-            data: (d) => getOrderDisplayCode(d.order),
-            orElse: () => generateOrderDisplayCode(widget.orderId),
-          ),
+          detail != null
+              ? getOrderDisplayCode(detail.order)
+              : generateOrderDisplayCode(widget.orderId),
         ),
       ),
-      body: AsyncValueWidget<OrderDetail>(
-        value: detailAsync,
-        data: (detail) => _OrderDetailContent(detail: detail),
-      ),
+      body: detail != null
+          ? _OrderDetailContent(
+              detail: detail,
+              showingCached: showingCached,
+            )
+          : AsyncValueWidget<OrderDetail>(
+              value: detailAsync,
+              data: (d) => _OrderDetailContent(detail: d),
+            ),
     );
   }
 }
 
 class _OrderDetailContent extends StatelessWidget {
-  const _OrderDetailContent({required this.detail});
+  const _OrderDetailContent({
+    required this.detail,
+    this.showingCached = false,
+  });
 
   final OrderDetail detail;
+  final bool showingCached;
 
   @override
   Widget build(BuildContext context) {
@@ -308,6 +329,20 @@ class _OrderDetailContent extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (showingCached)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                const Icon(Icons.history, size: 16, color: AppColors.muted),
+                const SizedBox(width: 8),
+                Text(
+                  'Showing the last saved copy while refreshing…',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
         // Order header
         Card(
           child: Padding(

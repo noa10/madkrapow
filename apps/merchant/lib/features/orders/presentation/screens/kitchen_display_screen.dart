@@ -10,6 +10,7 @@ import '../../providers/admin_order_providers.dart';
 import '../../providers/kitchen_providers.dart';
 import '../../../../generated/tables/orders.dart';
 import '../../../../core/utils/order_fields.dart';
+import '../../../../core/widgets/realtime_status_pill.dart';
 import '../widgets/kitchen_order_card.dart';
 
 /// The statuses the kitchen itself drives: start cooking a paid ticket, then
@@ -135,7 +136,10 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     final ordersAsync = ref.watch(kitchenOrderCardsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Kitchen Display')),
+      appBar: AppBar(
+        title: const Text('Kitchen Display'),
+        actions: const [RealtimeStatusPill()],
+      ),
       body: ordersAsync.when(
         data: (orders) {
           final visible = visibleKitchenCards(orders);

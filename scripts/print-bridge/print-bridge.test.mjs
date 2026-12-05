@@ -427,3 +427,52 @@ describe('log injection hardening', () => {
     for (const line of [...logged, ...errors]) expect(line).not.toContain('\n')
   })
 })
+
+describe('durable job recovery', () => {
+  it('prints a reclaimed durable job once after a printer failure', async () => {
+    const printed = []
+    const acks = []
+    const SECOND_TOKEN = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f'
+    let claims = 0
+    const deps = {
+      log: () => {},
+      logError: () => {},
+      printer: async (bytes) => {
+        printed.push(Array.from(bytes))
+        if (printed.length === 1) throw new Error('printer offline')
+      },
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/print/jobs/claim')) {
+          claims += 1
+          const job = claims === 2 ? { ...JOB, claim_token: SECOND_TOKEN } : JOB
+          return new Response(
+            JSON.stringify({ ok: true, jobs: claims <= 2 ? [job] : [] }),
+            { status: 200 }
+          )
+        }
+        if (url.endsWith(`/api/print/jobs/${JOB_ID}/ack`)) {
+          acks.push(JSON.parse(init.body))
+          return new Response(JSON.stringify({ ok: true }), { status: 200 })
+        }
+        return new Response('not found', { status: 404 })
+      },
+    }
+    const bridge = startBridge({ ...CONFIG }, deps)
+    cleanups.push(bridge.stopBridge)
+
+    await bridge.pollOnce()
+    expect(printed).toHaveLength(1)
+    expect(acks).toEqual([
+      { success: false, error: 'printer offline', claim_token: CLAIM_TOKEN },
+    ])
+
+    // The server backs the job off and hands it back under a fresh lease.
+    await bridge.pollOnce()
+    expect(printed).toHaveLength(2)
+    expect(bridge.stats().printedCount).toBe(1)
+    expect(acks).toEqual([
+      { success: false, error: 'printer offline', claim_token: CLAIM_TOKEN },
+      { success: true, claim_token: SECOND_TOKEN },
+    ])
+  })
+})

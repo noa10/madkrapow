@@ -110,8 +110,9 @@ export async function loadPrintOrder(
       : undefined,
     tableLabel: (order.table_label as string | null) ?? null,
     pax: (order.pax as number | null) ?? null,
-    // Unknown (POS captures no cutlery choice) stays null so the docket
-    // prints no cutlery line rather than guessing.
+    // NOT NULL DEFAULT true in the schema; POS RPCs derive takeaway true /
+    // dine-in false. The null fallback is defensive only — it prints no
+    // cutlery row rather than guessing if the column ever comes back empty.
     cutleryRequested: (order.include_cutlery as boolean | null) ?? null,
   }
 }

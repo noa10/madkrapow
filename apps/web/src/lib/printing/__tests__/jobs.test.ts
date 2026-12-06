@@ -149,8 +149,8 @@ describe('cutlery on the kitchen docket', () => {
   })
 
   it('prints no cutlery line when the preference is unknown', () => {
-    // POS orders capture no cutlery preference at all: null must not print a
-    // misleading CUTLERY row on the docket.
+    // The schema is NOT NULL DEFAULT true, so real orders always carry a
+    // value; this guards the defensive null path only.
     for (const cutleryRequested of [undefined, null] as const) {
       const job = buildKitchenDocket({ ...ORDER, cutleryRequested })
       expect(JSON.stringify(job.lines)).not.toContain('CUTLERY')

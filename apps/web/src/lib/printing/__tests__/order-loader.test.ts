@@ -76,9 +76,16 @@ describe('loadPrintOrder snapshots', () => {
     expect(order?.cutleryRequested).toBe(true)
   })
 
-  it('defaults the cutlery preference to unknown when the column is absent', async () => {
-    const order = await loadPrintOrder(client({ ...baseRows, payments: [] }) as never, 'order')
-    expect(order?.cutleryRequested).toBeNull()
+  it('carries the POS-derived false value (dine-in and table-QR)', async () => {
+    // The POS create-order RPCs write v_order_type <> 'dine_in' and the
+    // table-QR RPC writes false, so false is a real value the docket must
+    // print as CUTLERY: NO — not swallow as unknown.
+    const order = await loadPrintOrder(client({
+      ...baseRows,
+      orders: { ...baseRows.orders, source: 'counter', include_cutlery: false },
+      payments: [],
+    }) as never, 'order')
+    expect(order?.cutleryRequested).toBe(false)
   })
 
   it('fails closed when the payment query fails', async () => {

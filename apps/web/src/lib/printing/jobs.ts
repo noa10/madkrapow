@@ -59,9 +59,13 @@ export interface PrintOrder {
   /** Dine-in party size. */
   pax?: number | null
   /**
-   * Whether the diner asked for cutlery (orders.include_cutlery). Grab and
-   * web checkout persist the choice; POS captures none, so null means
-   * unknown and prints nothing.
+   * Whether cutlery should go in the bag (orders.include_cutlery).
+   *
+   * The column is NOT NULL DEFAULT true: Grab carries the diner's choice,
+   * web checkout captures it, and the POS create-order RPCs derive it
+   * (takeaway true, dine-in false; table-QR false). So every real order has
+   * a value — null only means the loader could not read one, and prints
+   * nothing rather than guessing.
    */
   cutleryRequested?: boolean | null
 }
@@ -175,9 +179,10 @@ export function buildKitchenDocket(order: PrintOrder, options: { reprint?: boole
   lines.push({ kind: 'divider' })
   const totalItems = order.items.reduce((sum, item) => sum + item.quantity, 0)
   lines.push({ kind: 'columns', label: 'Total items', value: String(totalItems) })
-  // The kitchen packs the bag from this docket, so the cutlery choice has to
-  // be here. Unknown (null/undefined, e.g. POS) prints nothing rather than a
-  // misleading default.
+  // The kitchen packs the bag from this docket, so the stored cutlery choice
+  // has to be here. Every source persists a value (POS takeaway derives true,
+  // dine-in false); null only when the loader could not read one, and then
+  // the docket prints nothing rather than a misleading default.
   if (order.cutleryRequested != null) {
     lines.push({ kind: 'text', text: `CUTLERY: ${order.cutleryRequested ? 'YES' : 'NO'}`, style: { bold: true } })
   }

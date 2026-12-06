@@ -282,7 +282,7 @@ export async function POST(
       // Optimistic concurrency: a concurrent settle/void may have moved the
       // order since the read above. Never overwrite that state.
       .eq('status', order.status)
-      .select('id, updated_at');
+      .select('id');
 
     if (updateError) {
       console.error('[Status API] Order update failed:', updateError);
@@ -334,8 +334,8 @@ export async function POST(
       try {
         const { sendOrderStatusNotification } = await import('@/lib/bots/order-notifications')
         await sendOrderStatusNotification(id, savedStatus, {
-          order_number: order.order_number ?? null,
-          source: order.source ?? null,
+          order_number: order.order_number,
+          source: order.source,
         })
       } catch {
         // Notification failure must not break the order update
@@ -345,7 +345,6 @@ export async function POST(
     return NextResponse.json({
       success: true,
       status: savedStatus,
-      updated_at: updated[0]?.updated_at ?? null,
     });
   } catch (error) {
     // Never echo an internal message to the client: it can carry SQL,

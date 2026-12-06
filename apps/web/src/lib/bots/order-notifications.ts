@@ -53,10 +53,14 @@ export function getStatusMessage(
   return builder ? builder(orderNumber) : null
 }
 
-/** The two order columns this notifier reads. */
+/**
+ * The two order columns this notifier reads. Both are NOT NULL in the schema
+ * (`orders.order_number`, `orders.source`), so callers pass them straight
+ * through — no null handling, no casts downstream.
+ */
 export interface NotifiableOrder {
-  order_number: string | null
-  source: string | null
+  order_number: string
+  source: string
 }
 
 /**
@@ -112,7 +116,7 @@ export async function sendOrderStatusNotification(
       return
     }
 
-    const message = getStatusMessage(order.order_number as string, newStatus)
+    const message = getStatusMessage(order.order_number, newStatus)
     if (!message) return
 
     if (order.source === 'telegram') {

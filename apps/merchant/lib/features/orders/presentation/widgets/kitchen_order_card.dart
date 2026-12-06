@@ -358,11 +358,7 @@ class KitchenOrderCard extends StatelessWidget {
     // the sync flattens specifications and selections into a '|'-separated
     // notes string. Split it so every selection renders as its own vertical
     // row, matching how structured modifiers display.
-    final noteSegments = (item.notes ?? '')
-        .split('|')
-        .map((segment) => segment.trim())
-        .where((segment) => segment.isNotEmpty)
-        .toList();
+    final noteSegments = splitOrderNotes(item.notes);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

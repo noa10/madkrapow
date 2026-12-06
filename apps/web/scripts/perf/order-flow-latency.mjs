@@ -8,7 +8,10 @@
  *
  * Usage:  node scripts/perf/order-flow-latency.mjs [runs]
  *
- * It only reads. Safe to run against production.
+ * It only reads. Safe to run against production. To run with least privilege,
+ * put a read-only key in `ORDER_PROBE_SUPABASE_KEY`; otherwise it falls back to
+ * `SUPABASE_SERVICE_ROLE_KEY`, which bypasses RLS. Keep every probe below a
+ * SELECT/RPC — this script must never write.
  */
 import { readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
@@ -33,17 +36,23 @@ function loadEnv() {
 
 const env = loadEnv()
 const url = env.NEXT_PUBLIC_SUPABASE_URL
-const key = env.SUPABASE_SERVICE_ROLE_KEY
+const key = env.ORDER_PROBE_SUPABASE_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY
 if (!url || !key) {
   console.error("Missing NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY")
   process.exit(1)
 }
 
-const supabase = createClient(url, key, { auth: { persistSession: false } })
-const RUNS = Number(process.argv[2] ?? 7)
+const runsArg = process.argv[2]
+const RUNS = runsArg === undefined ? 7 : Number(runsArg)
+if (!Number.isInteger(RUNS) || RUNS < 1) {
+  console.error(`runs must be a positive integer, got "${runsArg}"`)
+  process.exit(1)
+}
 
-// Mirrors ADMIN_ORDER_LIST_SELECT in src/lib/admin/order-select.ts.
-const LIST_SELECT = [
+const supabase = createClient(url, key, { auth: { persistSession: false } })
+
+// Mirrors ADMIN_ORDER_LIST_COLUMNS in src/lib/admin/order-select.ts.
+const LIST_COLUMNS = [
   "id",
   "display_code",
   "status",
@@ -63,7 +72,10 @@ const LIST_SELECT = [
   "stripe_payment_intent_id",
   "stripe_session_id",
   "billplz_bill_id",
-].join(", ") + ", order_items(quantity), channel_orders(channel, external_order_number)"
+]
+const LIST_EMBEDS = ", order_items(quantity), channel_orders(channel, external_order_number)"
+const LIST_SELECT = LIST_COLUMNS.join(", ") + LIST_EMBEDS
+const LIST_SELECT_NO_EMBED = LIST_COLUMNS.join(", ")
 
 const PREPARING = ["pending", "paid", "accepted", "preparing"]
 const READY = ["ready"]
@@ -84,9 +96,14 @@ async function time(label, fn) {
   let meta = {}
   for (let i = 0; i < RUNS; i++) {
     const started = performance.now()
-    const result = await fn()
-    samples.push(performance.now() - started)
-    if (result) meta = result
+    try {
+      const result = await fn()
+      samples.push(performance.now() - started)
+      if (result) meta = result
+    } catch (error) {
+      // One broken flow must not discard the flows already measured.
+      return { label, p50: null, p95: null, error: error?.message ?? String(error) }
+    }
   }
   return {
     label,
@@ -98,14 +115,18 @@ async function time(label, fn) {
 
 function report(rows) {
   const header = ["flow", "p50 ms", "p95 ms", "rows", "payload", "queries"]
-  const body = rows.map((r) => [
-    r.label,
-    r.p50.toFixed(1),
-    r.p95.toFixed(1),
-    r.rows ?? "-",
-    r.payload ?? "-",
-    r.queries ?? "-",
-  ])
+  const body = rows.map((r) =>
+    r.error
+      ? [r.label, `ERROR: ${r.error}`, "-", "-", "-", "-"]
+      : [
+          r.label,
+          r.p50.toFixed(1),
+          r.p95.toFixed(1),
+          r.rows ?? "-",
+          r.payload ?? "-",
+          r.queries ?? "-",
+        ]
+  )
   const widths = header.map((h, i) => Math.max(h.length, ...body.map((b) => String(b[i]).length)))
   const line = (cells) => cells.map((c, i) => String(c).padEnd(widths[i])).join("  ")
   console.log(line(header))
@@ -184,7 +205,7 @@ async function main() {
     await time("order list (200 rows, no embed)", async () => {
       const { data, error } = await supabase
         .from("orders")
-        .select(LIST_SELECT.replace(", order_items(quantity), channel_orders(channel, external_order_number)", ""))
+        .select(LIST_SELECT_NO_EMBED)
         .order("created_at", { ascending: false })
         .limit(200)
       if (error) throw error
@@ -197,7 +218,13 @@ async function main() {
       const results = await Promise.all([
         supabase.from("orders").select("id", { count: "exact", head: true }).in("status", PREPARING).eq("fulfillment_type", "asap"),
         supabase.from("orders").select("id", { count: "exact", head: true }).in("status", READY).eq("fulfillment_type", "asap"),
-        supabase.from("orders").select("id", { count: "exact", head: true }).eq("order_kind", "bulk"),
+        // Mirrors useOrderTabCounts: one OR'd filter plus the terminal-status
+        // exclusion — the parts that make this the most expensive of the four.
+        supabase
+          .from("orders")
+          .select("id", { count: "exact", head: true })
+          .or("order_kind.in.(bulk),fulfillment_type.eq.scheduled")
+          .not("status", "in", "(picked_up,delivered,cancelled)"),
         supabase.from("orders").select("id", { count: "exact", head: true }).eq("status", "pending").eq("fulfillment_type", "asap"),
       ])
       const error = results.find((r) => r.error)?.error
@@ -227,7 +254,8 @@ async function main() {
       await time("status route: order lookup", async () => {
         const { data, error } = await supabase
           .from("orders")
-          .select("order_number, source")
+          // Mirrors the status route's projection.
+          .select("status, delivery_type, source, kitchen_status, order_number")
           .eq("id", sample.id)
           .single()
         if (error) throw error

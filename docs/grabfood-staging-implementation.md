@@ -229,6 +229,17 @@ non-critical `stale_ready` tickets produce `::warning::` lines instead; the
 replay workflow fails when any individual event ends in `status: "error"`,
 since the route itself always reports `ok: true` for the run.
 
+### Backfilling an order that never landed
+
+`POST /api/cron/grabfood/backfill?orderID=<grab order ID>` (Bearer
+`CRON_SECRET`) imports one order from Grab's record through the same
+`apply_channel_order` path a Submit Order delivery uses, then walks its status
+forward to Grab's `orderState`. It refuses to act when the order already exists
+locally, when Grab does not return it, or when Grab returns it without items —
+an order with no lines is worse than a visible gap. The import claims an
+`integration_events` row (`external_event_id = backfill:<orderID>`) so the
+audit trail matches a real delivery.
+
 ## Configuration
 
 Add to the staging environment (see `.env.example`):

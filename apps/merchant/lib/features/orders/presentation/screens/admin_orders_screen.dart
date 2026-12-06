@@ -29,6 +29,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   late TabController _tabController;
   RealtimeChannel? _realtimeChannel;
   Timer? _refreshTimer;
+  Timer? _realtimeDebounce;
   AppLifecycleState? _lifecycleState;
 
   static const _tabs = [
@@ -53,7 +54,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
     _realtimeChannel = repo.subscribeToNewOrders(
       onNewOrder: () {
         if (!mounted) return;
-        _invalidateCurrentTab();
+        _scheduleRealtimeRefresh();
         unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
       },
     );
@@ -71,6 +72,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
+    _realtimeDebounce?.cancel();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     if (_realtimeChannel != null) {
@@ -114,6 +116,17 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   void _invalidateCurrentTab() {
     final tab = _tabs[_tabController.index].tab;
     ref.invalidate(adminOrdersProvider(tab));
+  }
+
+  /// The feed fires for every order row that changes anywhere, and a round of
+  /// kitchen taps or a POS settle produces several in a row. Coalesce them
+  /// into one list refresh instead of one fetch per event.
+  void _scheduleRealtimeRefresh() {
+    _realtimeDebounce?.cancel();
+    _realtimeDebounce = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      _invalidateCurrentTab();
+    });
   }
 
   @override

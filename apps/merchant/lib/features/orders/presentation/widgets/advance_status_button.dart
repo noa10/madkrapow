@@ -205,6 +205,9 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
       updates.finish(widget.orderId);
     }
 
+    // The optimistic status above shows the new state immediately; these
+    // invalidations are what move the order between tabs, and they matter when
+    // realtime is unavailable (the 30s timer is the only other fallback).
     container.invalidate(adminOrderDetailProvider(widget.orderId));
     container.invalidate(adminOrdersProvider);
     container.invalidate(kitchenOrderCardsProvider);

@@ -222,10 +222,12 @@ then stops.
 
 The two workflows fail the run only on conditions a human must act on:
 `missing_locally` (a Grab order that never landed — the outage class),
-`status_conflicts`, and failed writes. Money mismatches and non-critical
-`stale_ready` tickets produce `::warning::` lines instead; the replay workflow
-fails when any individual event ends in `status: "error"`, since the route
-itself always reports `ok: true` for the run.
+`status_conflicts`, and failed writes. Each `missing_locally` entry carries the
+Grab short order number, state, order time and total, so the alert identifies
+the order without opening the Grab merchant app. Money mismatches and
+non-critical `stale_ready` tickets produce `::warning::` lines instead; the
+replay workflow fails when any individual event ends in `status: "error"`,
+since the route itself always reports `ok: true` for the run.
 
 ## Configuration
 

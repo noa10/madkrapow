@@ -37,7 +37,7 @@ jobs:
           # outage. It cannot be repaired from Grab's side and needs a human.
           missing=$(printf '%s' "${response}" | jq -r '[.reports[]?.missing_locally[]?] | length')
           if [ "${missing}" != "0" ]; then
-            printf '%s' "${response}" | jq -r '.reports[] | .date as $d | .missing_locally[] | "\($d) \(.)"'
+            printf '%s' "${response}" | jq -r '.reports[] | .date as $d | .missing_locally[] | "\($d) \(.order) short=\(.short_order_number // "-") state=\(.state // "-") ordered=\(.order_time // "-") total=\(.total)"'
             echo "::error::${missing} Grab order(s) have no local record"
             exit 1
           fi

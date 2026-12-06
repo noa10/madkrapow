@@ -34,6 +34,12 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
   bool _expanded = true;
   late List<MenuItemsRow> _items;
 
+  /// While a drag is in flight, incoming item snapshots are deferred instead
+  /// of swapped in: the drop is computed against the rows the user actually
+  /// sees, so a realtime refresh cannot silently reorder mid-drag.
+  bool _dragging = false;
+  List<MenuItemsRow>? _deferredItems;
+
   @override
   void initState() {
     super.initState();
@@ -44,7 +50,11 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
   void didUpdateWidget(CategorySection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.items != oldWidget.items) {
-      _items = List.of(widget.items);
+      if (_dragging) {
+        _deferredItems = List.of(widget.items);
+      } else {
+        _items = List.of(widget.items);
+      }
     }
   }
 
@@ -58,9 +68,12 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
 
   void _onReorder(int oldIndex, int newIndex) {
     if (newIndex > oldIndex) newIndex--;
+    if (oldIndex == newIndex) return;
     setState(() {
       final item = _items.removeAt(oldIndex);
       _items.insert(newIndex, item);
+      // The user's own reorder supersedes whatever snapshot was deferred.
+      _deferredItems = null;
     });
 
     final repo = ref.read(menuRepositoryProvider);
@@ -184,6 +197,15 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _items.length,
                     onReorder: _onReorder,
+                    onReorderStart: (index) => setState(() => _dragging = true),
+                    onReorderEnd: (index) {
+                      final deferred = _deferredItems;
+                      setState(() {
+                        _dragging = false;
+                        if (deferred != null) _items = deferred;
+                        _deferredItems = null;
+                      });
+                    },
                     proxyDecorator: _proxyDecorator,
                     itemBuilder: (context, index) {
                       final item = _items[index];

@@ -23,7 +23,7 @@ export async function loadPrintOrder(
   const { data: order, error } = await supabase
     .from('orders')
     .select(
-      'id, order_number, display_code, source, status, created_at, customer_name, subtotal_cents, delivery_fee_cents, discount_cents, total_cents, payment_method, notes, delivery_type, table_label, pax'
+      'id, order_number, display_code, source, status, created_at, customer_name, subtotal_cents, delivery_fee_cents, discount_cents, total_cents, payment_method, notes, delivery_type, table_label, pax, include_cutlery'
     )
     .eq('id', orderId)
     .maybeSingle()
@@ -110,5 +110,9 @@ export async function loadPrintOrder(
       : undefined,
     tableLabel: (order.table_label as string | null) ?? null,
     pax: (order.pax as number | null) ?? null,
+    // NOT NULL DEFAULT true in the schema; POS RPCs derive takeaway true /
+    // dine-in false. The null fallback is defensive only — it prints no
+    // cutlery row rather than guessing if the column ever comes back empty.
+    cutleryRequested: (order.include_cutlery as boolean | null) ?? null,
   }
 }

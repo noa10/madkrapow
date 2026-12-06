@@ -8,6 +8,7 @@ import { BrandingSettings } from "@/components/admin/BrandingSettings";
 import { BotSettingsSection } from "@/components/admin/BotSettingsSection";
 import { ReceiptSettingsCard } from "@/components/admin/settings/ReceiptSettingsCard";
 import { FulfilmentSettingsCard } from "@/components/admin/settings/FulfilmentSettingsCard";
+import { NoticeBarSettingsCard } from "@/components/admin/settings/NoticeBarSettingsCard";
 import { pickCanonicalBrandingRow } from "@/lib/branding";
 
 async function getHubboPosStatus() {
@@ -93,6 +94,8 @@ export default async function AdminSettingsPage() {
       <BotSettingsSection />
 
       <FulfilmentSettingsCard />
+
+      <NoticeBarSettingsCard />
 
       <ReceiptSettingsCard />
 

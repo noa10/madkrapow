@@ -354,7 +354,11 @@ class KitchenOrderCard extends StatelessWidget {
   Widget _item(BuildContext context, OrderItemWithModifiers entry) {
     final theme = Theme.of(context);
     final item = entry.item;
-    final note = item.notes?.trim();
+    // Channel orders (e.g. GrabFood) arrive without structured modifier rows —
+    // the sync flattens specifications and selections into a '|'-separated
+    // notes string. Split it so every selection renders as its own vertical
+    // row, matching how structured modifiers display.
+    final noteSegments = splitOrderNotes(item.notes);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -407,7 +411,33 @@ class KitchenOrderCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              if (note != null && note.isNotEmpty)
+              // Channel order selections, one row per '|'-separated segment
+              if (noteSegments.length > 1)
+                for (final segment in noteSegments)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.add_circle_outline,
+                          size: 14,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            segment,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+              // Free-form notes
+              else if (noteSegments.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Row(
@@ -421,7 +451,7 @@ class KitchenOrderCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Note: $note',
+                          'Note: ${noteSegments.single}',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontStyle: FontStyle.italic,
                             color: theme.colorScheme.onSurfaceVariant,

@@ -107,6 +107,53 @@ void main() {
       expect(find.text('Note: Less oil please'), findsOneWidget);
     });
 
+    testWidgets('splits pipe-separated channel notes into per-selection rows',
+        (tester) async {
+      await _pump(
+        tester,
+        items: [_item(name: 'Nasi Goreng', notes: 'Pedas | Plastik | 135g')],
+      );
+
+      expect(find.text('Pedas'), findsOneWidget);
+      expect(find.text('Plastik'), findsOneWidget);
+      expect(find.text('135g'), findsOneWidget);
+      expect(find.textContaining('Note:'), findsNothing);
+      expect(find.byIcon(Icons.add_circle_outline), findsNWidgets(3));
+    });
+
+    testWidgets('filters empty segments out of channel notes', (tester) async {
+      await _pump(
+        tester,
+        items: [_item(name: 'Nasi Goreng', notes: 'Pedas || Plastik')],
+      );
+
+      expect(find.text('Pedas'), findsOneWidget);
+      expect(find.text('Plastik'), findsOneWidget);
+      expect(find.text(''), findsNothing); // no blank row
+      expect(find.byIcon(Icons.add_circle_outline), findsNWidgets(2));
+    });
+
+    testWidgets('renders a trailing-pipe note as a single free-form note',
+        (tester) async {
+      await _pump(
+        tester,
+        items: [_item(name: 'Nasi Goreng', notes: 'Pedas |')],
+      );
+
+      expect(find.text('Note: Pedas'), findsOneWidget);
+    });
+
+    testWidgets('renders whitespace-only notes as no notes section',
+        (tester) async {
+      await _pump(
+        tester,
+        items: [_item(name: 'Nasi Goreng', notes: '   |   ')],
+      );
+
+      expect(find.byIcon(Icons.notes_outlined), findsNothing);
+      expect(find.textContaining('Note:'), findsNothing);
+    });
+
     testWidgets('renders the order-level note', (tester) async {
       await _pump(
         tester,

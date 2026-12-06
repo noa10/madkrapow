@@ -3,6 +3,7 @@ import { createClient } from '../supabase/client'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
 import { MENU_CACHE_TAG } from '@/lib/menu/cache-tag'
+import { createPublicClient } from '@/lib/supabase/public'
 
 export { MENU_CACHE_TAG }
 
@@ -11,10 +12,6 @@ export async function getClient(supabase?: SupabaseClient<any, any, any>): Promi
   if (typeof window === 'undefined') {
     return getServerClient()
   }
-  return createClient()
-}
-
-function createPublicClient() {
   return createClient()
 }
 export type Category = {

@@ -9,8 +9,11 @@ vi.mock('next/cache', () => ({
   unstable_cache: (fn: unknown) => fn,
 }))
 
-vi.mock('@/lib/supabase/client', () => ({
-  createClient: () => ({
+// The menu reads run inside `unstable_cache`, so they must use the cookie-less
+// public client: a cookie-bound client would let one visitor's request context
+// end up in a cache entry handed to everyone.
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: () => ({
     from: () => ({
       select: () => ({
         is: archiveFilter,
@@ -22,6 +25,12 @@ vi.mock('@/lib/supabase/client', () => ({
 vi.mock('@/lib/supabase/server', () => ({
   getServerClient: async () => {
     throw new Error('getItemBySlug must not use the cookie-bound client')
+  },
+}))
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => {
+    throw new Error('getItemBySlug must not use the browser client')
   },
 }))
 

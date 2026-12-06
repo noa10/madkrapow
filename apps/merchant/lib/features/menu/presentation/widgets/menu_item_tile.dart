@@ -7,18 +7,46 @@ import '../../../../../generated/database.dart';
 import '../../data/menu_visibility.dart';
 import 'availability_toggle.dart';
 
-class MenuItemTile extends StatelessWidget {
+class MenuItemTile extends StatefulWidget {
   const MenuItemTile({super.key, required this.item});
 
   final MenuItemsRow item;
 
+  @override
+  State<MenuItemTile> createState() => _MenuItemTileState();
+}
+
+class _MenuItemTileState extends State<MenuItemTile> {
   static const _imageRadius = BorderRadius.all(Radius.circular(8));
   static const _imageSize = 40.0;
 
+  /// Availability shown by the switch while a save is in flight (optimistic
+  /// or reverted). Null once the refetched [MenuItemTile.item] catches up, so
+  /// external changes flow through from the data again.
+  bool? _reportedAvailability;
+
+  @override
+  void didUpdateWidget(covariant MenuItemTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_reportedAvailability != null &&
+        widget.item.isAvailable == _reportedAvailability) {
+      _reportedAvailability = null;
+    }
+  }
+
+  void _onAvailabilityChanged(bool value) {
+    setState(() {
+      _reportedAvailability =
+          value == widget.item.isAvailable ? null : value;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final isAvailable = _reportedAvailability ?? item.isAvailable;
     final hasImage = item.imageUrl != null && item.imageUrl!.isNotEmpty;
-    final grabPrice = _grabPriceCents();
+    final grabPrice = _grabPriceCents(item);
     final grabPickupPrice = grabItemPickupPriceCents(item.toJson());
 
     Widget leadingWidget;
@@ -35,14 +63,14 @@ class MenuItemTile extends StatelessWidget {
             height: _imageSize,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
-          errorWidget: (context, url, error) => _fallbackTile(),
+          errorWidget: (context, url, error) => _fallbackTile(isAvailable),
         ),
       );
     } else {
-      leadingWidget = _fallbackTile();
+      leadingWidget = _fallbackTile(isAvailable);
     }
 
-    if (!item.isAvailable) {
+    if (!isAvailable) {
       leadingWidget = Opacity(opacity: 0.5, child: leadingWidget);
     }
 
@@ -53,7 +81,7 @@ class MenuItemTile extends StatelessWidget {
         item.name,
         style: TextStyle(
           fontWeight: FontWeight.w600,
-          decoration: item.isAvailable ? null : TextDecoration.lineThrough,
+          decoration: isAvailable ? null : TextDecoration.lineThrough,
         ),
       ),
       subtitle: Text.rich(
@@ -84,26 +112,30 @@ class MenuItemTile extends StatelessWidget {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AvailabilityToggle(item: item),
+          AvailabilityToggle(
+            item: item,
+            onAvailabilityChanged: _onAvailabilityChanged,
+          ),
           const Icon(Icons.chevron_right),
         ],
       ),
     );
   }
 
-  int? _grabPriceCents() => grabItemPriceCents(item.toJson());
+  int? _grabPriceCents(MenuItemsRow item) =>
+      grabItemPriceCents(item.toJson());
 
-  Widget _fallbackTile() {
+  Widget _fallbackTile(bool isAvailable) {
     return Container(
       width: _imageSize,
       height: _imageSize,
       decoration: BoxDecoration(
-        color: item.isAvailable ? AppColors.herb : AppColors.surface3,
+        color: isAvailable ? AppColors.herb : AppColors.surface3,
         borderRadius: _imageRadius,
       ),
       child: Icon(
-        item.isAvailable ? Icons.restaurant : Icons.block,
-        color: item.isAvailable ? AppColors.onAccent : AppColors.muted,
+        isAvailable ? Icons.restaurant : Icons.block,
+        color: isAvailable ? AppColors.onAccent : AppColors.muted,
         size: 20,
       ),
     );

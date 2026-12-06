@@ -134,6 +134,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNotNull);
     expect(
       find.textContaining('Failed to update availability'),
       findsOneWidget,
@@ -161,6 +162,48 @@ void main() {
 
     repo.pending!.complete();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('keeps the optimistic value through external flips mid-save', (
+    tester,
+  ) async {
+    final repo = ToggleFake()..pending = Completer<void>();
+    await pumpToggle(tester, repo: repo, menuItem: item(available: true));
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+
+    // Another device disables, then re-enables the item while our PATCH is
+    // still in flight. Neither snapshot may clobber the optimistic value.
+    await pumpToggle(tester, repo: repo, menuItem: item(available: false));
+    await pumpToggle(tester, repo: repo, menuItem: item(available: true));
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull);
+
+    repo.pending!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('re-syncs when a post-save snapshot disagrees with the switch', (
+    tester,
+  ) async {
+    final repo = ToggleFake()..pending = Completer<void>();
+    await pumpToggle(tester, repo: repo, menuItem: item(available: false));
+
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+
+    // The write lands, but the snapshots we process afterwards still carry
+    // the pre-save value (coalesced realtime / stale read). The switch must
+    // follow the data instead of trusting its own optimistic value forever.
+    await pumpToggle(tester, repo: repo, menuItem: item(available: false));
+    repo.pending!.complete();
+    await tester.pumpAndSettle();
+    await pumpToggle(tester, repo: repo, menuItem: item(available: false));
+
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 
   testWidgets('survives disposal before the save resolves', (tester) async {

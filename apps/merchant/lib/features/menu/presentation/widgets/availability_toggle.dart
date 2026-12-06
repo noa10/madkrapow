@@ -6,9 +6,20 @@ import '../../../../generated/database.dart';
 import '../../providers/menu_providers.dart';
 
 class AvailabilityToggle extends ConsumerStatefulWidget {
-  const AvailabilityToggle({super.key, required this.item});
+  const AvailabilityToggle({
+    super.key,
+    required this.item,
+    this.onAvailabilityChanged,
+  });
 
   final MenuItemsRow item;
+
+  /// Notified with the value the UI is currently showing — the optimistic
+  /// flip at the start of a save, and the reverted value when a save fails.
+  /// Hosts use it to keep row chrome (strikethrough, dimming) in sync with
+  /// the switch until the refetch lands. Not called for external data
+  /// changes; hosts pick those up from the item itself on rebuild.
+  final ValueChanged<bool>? onAvailabilityChanged;
 
   @override
   ConsumerState<AvailabilityToggle> createState() => _AvailabilityToggleState();
@@ -27,7 +38,11 @@ class _AvailabilityToggleState extends ConsumerState<AvailabilityToggle> {
   @override
   void didUpdateWidget(covariant AvailabilityToggle oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_saving && oldWidget.item.isAvailable != widget.item.isAvailable) {
+    // Compare against the displayed value, not the previous snapshot: with
+    // coalesced realtime, consecutive snapshots can be equal while the data
+    // has already moved away from what the switch shows. Any idle snapshot
+    // that disagrees with the display wins.
+    if (!_saving && widget.item.isAvailable != _value) {
       _value = widget.item.isAvailable;
     }
   }
@@ -38,6 +53,7 @@ class _AvailabilityToggleState extends ConsumerState<AvailabilityToggle> {
       _saving = true;
       _value = value;
     });
+    widget.onAvailabilityChanged?.call(value);
     try {
       await ref
           .read(menuRepositoryProvider)
@@ -51,6 +67,7 @@ class _AvailabilityToggleState extends ConsumerState<AvailabilityToggle> {
         _saving = false;
         _value = widget.item.isAvailable;
       });
+      widget.onAvailabilityChanged?.call(widget.item.isAvailable);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to update availability: $e'),

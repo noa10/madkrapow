@@ -69,4 +69,26 @@ void main() {
     expect(captured!.url.path, '/api/admin/menu/items/i');
     expect(jsonDecode(captured!.body), {'is_available': false});
   });
+
+  test('updateMenuItem surfaces the server error on a 5xx', () async {
+    final client = MenuApiClient(
+      SupabaseClient('https://example.supabase.co', 'test-key'),
+      httpClient: MockClient(
+        (request) async =>
+            http.Response(jsonEncode({'error': 'menu write failed'}), 500),
+      ),
+    ).withTestHeaders({'Content-Type': 'application/json'});
+
+    // The optimistic toggle's revert path depends on this throw contract.
+    await expectLater(
+      client.updateMenuItem('i', isAvailable: false),
+      throwsA(
+        isA<Exception>().having(
+          (e) => e.toString(),
+          'message',
+          contains('menu write failed'),
+        ),
+      ),
+    );
+  });
 }

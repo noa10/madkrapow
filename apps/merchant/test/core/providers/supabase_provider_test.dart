@@ -7,15 +7,14 @@ import 'package:madkrapow_merchant/core/providers/supabase_provider.dart';
 
 /// Regression test for the "app looks auto-logged-out on cold start" bug.
 ///
-/// With a still-valid persisted session, supabase_flutter's recoverSession
-/// emits no auth event after runApp (only expired tokens trigger a
-/// TOKEN_REFRESHED event). currentUserProvider must therefore also read the
-/// synchronously-restored `auth.currentUser`, not just the auth stream.
+/// The stream's initialSession replay takes at least one event-loop turn to
+/// land, so the first read of currentUserProvider can happen while the stream
+/// is still loading. It must fall back to the synchronously-restored
+/// `auth.currentUser`, not just the auth stream.
 void main() {
   test(
     'currentUserProvider sees restored session even though stream emits no event',
     () async {
-      SharedPreferences.setMockInitialValues({});
       final localStorage = SharedPreferencesLocalStorage(
         persistSessionKey: 'test-auth-token',
       );
@@ -53,6 +52,12 @@ void main() {
 
       final container = ProviderContainer();
       addTearDown(container.dispose);
+
+      // Precondition: the stream really is still loading on first read.
+      expect(
+        container.read(authStateProvider),
+        isA<AsyncLoading<AuthState>>(),
+      );
 
       expect(container.read(currentUserProvider)?.id, 'test-user-id');
       expect(container.read(isAuthenticatedProvider), isTrue);

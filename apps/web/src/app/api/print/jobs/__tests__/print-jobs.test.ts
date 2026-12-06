@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const envMock = vi.hoisted(() => ({
   PRINT_BRIDGE_SECRET: 'bridge-secret' as string | undefined,
+  PRINT_JOBS_V2: true as boolean,
   STORE_ADDRESS: '123 Thai Food Street, Shah Alam',
   STORE_PHONE: '+60123456789',
 }))
@@ -46,165 +47,81 @@ const ITEM_ROW = {
   notes: null,
 }
 
+const JOB_ROWS = [
+  { id: 'job-1', order_id: ORDER_ID, job_type: 'kitchen_docket', claim_token: 'token-1' },
+  { id: 'job-2', order_id: ORDER_ID, job_type: 'receipt', claim_token: 'token-2' },
+]
+
 interface Opts {
-  orders?: unknown[]
-  printedMarkerExists?: boolean
-  /** Returned by loadPrintOrder's `orders` lookup (the render path). */
+  /** Returned by loadPrintOrder's `orders` lookup (claim rendering + reprints). */
   orderRow?: unknown
-  /** Returned by the claim route's pre-flight existence check. */
-  liveOrderRow?: unknown
-  /** Simulate a failing marker insert (e.g. a Postgres error code). */
-  markerInsertError?: { code?: string; message: string } | null
-  /** Apply the emitted PostgREST filters and persist markers between polls. */
-  realisticClaims?: boolean
+  /** Rows the claim RPC returns, already leased to the caller. */
+  rpcJobs?: Array<Record<string, unknown>>
+  /** Fail the claim RPC (e.g. a Postgres connection error). */
+  rpcError?: { message: string } | null
 }
 
-function matchesFilter(row: Record<string, unknown>, filter: string): boolean {
-  const group = /^(and|or)\((.*)\)$/.exec(filter)
-  if (group) {
-    let depth = 0
-    let start = 0
-    const parts: string[] = []
-    for (let i = 0; i < group[2].length; i++) {
-      if (group[2][i] === '(') depth++
-      if (group[2][i] === ')') depth--
-      if (group[2][i] === ',' && depth === 0) {
-        parts.push(group[2].slice(start, i))
-        start = i + 1
-      }
-    }
-    parts.push(group[2].slice(start))
-    return group[1] === 'and'
-      ? parts.every((part) => matchesFilter(row, part))
-      : parts.some((part) => matchesFilter(row, part))
-  }
-  const predicate = /^([\w]+)\.(eq|in|not\.is)\.(.*)$/.exec(filter)
-  if (!predicate) throw new Error(`Unsupported filter: ${filter}`)
-  const [, column, operator, value] = predicate
-  if (operator === 'eq') return row[column] === value
-  if (operator === 'not.is' && value === 'null') return row[column] != null
-  if (operator === 'in') return value.slice(1, -1).split(',').includes(String(row[column]))
-  throw new Error(`Unsupported filter: ${filter}`)
+interface MockBuilder {
+  select: (cols?: string) => MockBuilder
+  eq: (col: string, val: unknown) => MockBuilder
+  in: (col: string, vals: unknown[]) => MockBuilder
+  order: (col: string, opts?: unknown) => MockBuilder
+  limit: (n: number) => MockBuilder
+  range: () => Promise<{ data: unknown; error: null }>
+  maybeSingle: () => Promise<{ data: unknown; error: null }>
+  then: (resolve: (v: { data: unknown; error: null }) => void) => void
 }
 
-/** `orders` returning a row is not enough — `.maybeSingle()` gives the live row. */
+/**
+ * The claim path leases through the claim_print_jobs RPC; loadPrintOrder and
+ * the reprint renderer read through PostgREST. The queue's own semantics
+ * (windows, leases, marker independence) are probed in SQL
+ * (supabase/tests/print_jobs.test.sql), so this mock only serves reads.
+ */
 function buildMockClient(opts: Opts = {}) {
-  const attemptedInserts: Array<{ table: string; payload: unknown }> = []
-  const markers = new Set<string>()
+  const rpcCalls: Array<{ fn: string; args: unknown }> = []
   return {
-    attemptedInserts,
+    rpcCalls,
+    rpc(fn: string, args: unknown) {
+      rpcCalls.push({ fn, args })
+      if (fn === 'claim_print_jobs') {
+        return Promise.resolve({
+          data: opts.rpcError ? null : (opts.rpcJobs ?? []),
+          error: opts.rpcError ?? null,
+        })
+      }
+      // ack_print_job and anything else succeed silently.
+      return Promise.resolve({ data: null, error: null })
+    },
     from(table: string) {
-      const filters: Array<(row: Record<string, unknown>) => boolean> = []
-      const equals: Record<string, unknown> = {}
-      const inValues: Record<string, unknown[]> = {}
-      let likeFilter: { column: string; pattern: string } | null = null
-      const builder: {
-        cols?: string
-        select: (cols?: string) => unknown
-        eq: (col: string, val: unknown) => unknown
-        in: (col: string, vals: unknown[]) => unknown
-        gte: (col: string, val: unknown) => unknown
-        like: (col: string, pattern: string) => unknown
-        or: (filter: string) => unknown
-        order: (col: string, opts?: unknown) => unknown
-        range: () => Promise<{ data: unknown; error: null }>
-        limit: (n: number) => unknown
-        insert: (payload: unknown) => unknown
-        maybeSingle: () => Promise<{ data: unknown; error: null }>
-        then: (resolve: (v: { data: unknown; error: null }) => void) => void
-      } = {
-        select(cols?: string) {
-          builder.cols = cols
+      const builder: MockBuilder = {
+        select(_cols?: string) {
           return builder
         },
-        eq(col: string, val: unknown) {
-          equals[col] = val
+        eq(_col: string, _val: unknown) {
           return builder
         },
-        in(col: string, vals: unknown[]) {
-          inValues[col] = vals
-          filters.push((row) => vals.includes(row[col]))
-          return builder
-        },
-        gte(col: string, val: unknown) {
-          filters.push((row) => String(row[col]) >= String(val))
-          return builder
-        },
-        like(col: string, pattern: string) {
-          likeFilter = { column: col, pattern }
-          return builder
-        },
-        or(filter: string) {
-          filters.push((row) => matchesFilter(row, `or(${filter})`))
+        in(_col: string, _vals: unknown[]) {
           return builder
         },
         order(_col: string, _opts?: unknown) {
           return builder
         },
-        range: async () => ({ data: table === 'payments' ? [{ method: 'cash', raw: null }] : null, error: null }),
         limit(_n: number) {
           return builder
         },
-        insert(payload: unknown) {
-          attemptedInserts.push({ table, payload })
-          if (opts.realisticClaims && table === 'order_events' && !opts.markerInsertError) {
-            const marker = payload as { order_id: string; event_type: string }
-            markers.add(`${marker.order_id}:${marker.event_type}`)
-          }
-          return {
-            // Awaiting the insert yields `{ error }`; chaining `.select().single()`
-            // is only used by callers that want the inserted row back.
-            error: opts.markerInsertError ?? null,
-            select: () => ({ single: async () => ({ data: { id: 'evt-1' }, error: null }) }),
-          }
-        },
-        maybeSingle: async () => {
-          // Two call sites hit `orders.maybeSingle()`: the claim route's
-          // pre-flight existence check (`select('id')`) and loadPrintOrder
-          // (`select('<many cols>')`). Distinguish them so a test can express
-          // "loadable but already deleted" and exercise the pre-flight alone.
-          const isPreflight = builder.cols === 'id'
-          if (table === 'orders') {
-            if (opts.realisticClaims) {
-              const rows = (opts.orders ?? []) as Array<Record<string, unknown>>
-              return { data: rows.find((row) => row.id === equals.id) ?? null, error: null }
-            }
-            return { data: (isPreflight ? opts.liveOrderRow : opts.orderRow) ?? null, error: null }
-          }
-          return { data: null, error: null }
-        },
+        range: async () => ({
+          data: table === 'payments' ? [{ method: 'cash', raw: null }] : null,
+          error: null,
+        }),
+        maybeSingle: async () => ({
+          data: table === 'orders' ? (opts.orderRow ?? null) : null,
+          error: null,
+        }),
         then(resolve: (v: { data: unknown; error: null }) => void) {
-          if (table === 'orders') {
-            const orders = opts.orders ?? []
-            resolve({ data: opts.realisticClaims ? orders.filter((row) => filters.every((filter) => filter(row as Record<string, unknown>))) : orders, error: null })
-          }
-          else if (table === 'order_items') resolve({ data: [ITEM_ROW], error: null })
+          if (table === 'order_items') resolve({ data: [ITEM_ROW], error: null })
           else if (table === 'order_item_modifiers') resolve({ data: [], error: null })
           else if (table === 'payments') resolve({ data: [{ method: 'cash', raw: null }], error: null })
-          else if (table === 'order_events') {
-            if (likeFilter) {
-              // Batched marker lookup: every `printed_*` marker for the
-              // candidate order ids.
-              const ids = (inValues.order_id ?? []) as string[]
-              const prefix = likeFilter.pattern.replace(/%$/, '')
-              const rows = opts.realisticClaims
-                ? [...markers]
-                    .map((entry) => entry.split(':'))
-                    .filter(([orderId, eventType]) => ids.includes(orderId) && eventType.startsWith(prefix))
-                    .map(([order_id, event_type]) => ({ order_id, event_type }))
-                : opts.printedMarkerExists
-                  ? ids.flatMap((id) =>
-                      ['printed_kitchen_docket', 'printed_receipt'].map((event_type) => ({ order_id: id, event_type }))
-                    )
-                  : []
-              resolve({ data: rows, error: null })
-              return
-            }
-            const exists = opts.realisticClaims
-              ? markers.has(`${equals.order_id}:${equals.event_type}`)
-              : opts.printedMarkerExists
-            resolve({ data: exists ? [{ id: 'evt-0' }] : [], error: null })
-          }
           else resolve({ data: null, error: null })
         },
       }
@@ -213,223 +130,113 @@ function buildMockClient(opts: Opts = {}) {
   }
 }
 
-const markersOf = (client: { attemptedInserts: Array<{ table: string; payload: unknown }> }) =>
-  client.attemptedInserts
-    .filter((i) => i.table === 'order_events')
-    .map((i) => (i.payload as { event_type: string }).event_type)
-
 function bridgeRequest(url: string): Request {
   return new Request(url, {
     headers: { authorization: `Bearer ${envMock.PRINT_BRIDGE_SECRET}` },
   }) as unknown as Request
 }
 
-/**
- * A POS counter take-away order that the database completes at payment time.
- * `kitchen_status` is the marker that separates these new orders from
- * historical `delivered` rows, which must never print.
- */
-function completedPickup(overrides: Record<string, unknown> = {}) {
-  return {
-    ...ORDER_ROW,
-    id: 'c0ffee00-0000-4000-8000-000000000001',
-    status: 'delivered',
-    source: 'counter',
-    delivery_type: 'self_pickup',
-    kitchen_status: 'paid',
-    ...overrides,
-  }
-}
-
 beforeEach(() => {
   envMock.PRINT_BRIDGE_SECRET = 'bridge-secret'
+  envMock.PRINT_JOBS_V2 = true
 })
 
 describe('GET /api/print/jobs/claim', () => {
-  it('returns jobs with ESC/POS bytes and claims them with printed markers', async () => {
-    const client = buildMockClient({ orders: [ORDER_ROW], liveOrderRow: ORDER_ROW, orderRow: ORDER_ROW })
+  it('leases from the queue RPC and renders ESC/POS bytes with the claim tokens', async () => {
+    const client = buildMockClient({ orderRow: ORDER_ROW, rpcJobs: JOB_ROWS })
     serviceClientMock.mockReturnValue(client)
 
     const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
     const json = await res.json()
 
     expect(res.status).toBe(200)
-    // Counter order: kitchen docket + receipt.
-    expect(json.jobs.map((j: { type: string }) => j.type).sort()).toEqual([
-      'kitchen_docket',
-      'receipt',
-    ])
+    expect(json.jobs.map((job: { type: string }) => job.type)).toEqual(['kitchen_docket', 'receipt'])
     for (const job of json.jobs) {
       expect(job.bytes).toEqual(expect.any(String))
       // Base64 decodes and starts with ESC @.
       expect(Array.from(Buffer.from(job.bytes, 'base64')).slice(0, 2)).toEqual([0x1b, 0x40])
     }
-    expect(markersOf(client)).toHaveLength(2)
-    expect(markersOf(client).sort()).toEqual([
-      'printed_kitchen_docket',
-      'printed_receipt',
+    expect(
+      json.jobs.map((job: { job_id: string; claim_token: string }) => [job.job_id, job.claim_token])
+    ).toEqual([
+      ['job-1', 'token-1'],
+      ['job-2', 'token-2'],
+    ])
+    expect(client.rpcCalls).toEqual([
+      { fn: 'claim_print_jobs', args: { p_channel: 'bridge', p_limit: 3 } },
     ])
   })
 
-  it('claims pending dine-in and counter dockets but skips pending web checkouts', async () => {
-    const dineInPending = {
-      ...ORDER_ROW,
-      id: 'dine-in-1',
-      source: 'web',
-      status: 'pending',
-      delivery_type: 'dine_in',
+  it('leases with the staff channel and batch limit for the merchant app', async () => {
+    requireRoleMock.mockResolvedValue({ role: 'cashier' })
+    const client = buildMockClient({ orderRow: ORDER_ROW, rpcJobs: JOB_ROWS })
+    serviceClientMock.mockReturnValue(client)
+
+    const res = await claimStaffGET(
+      new Request('http://localhost/api/print/jobs/claim-staff', {
+        headers: { authorization: 'Bearer staff-token' },
+      }) as never
+    )
+    const json = await res.json()
+
+    expect(res.status).toBe(200)
+    expect(json.jobs).toHaveLength(2)
+    expect(client.rpcCalls).toEqual([
+      { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 2 } },
+    ])
+  })
+
+  it('acks a leased job as failed when it cannot render, and omits it', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const client = buildMockClient({ orderRow: null, rpcJobs: [JOB_ROWS[0]] })
+      serviceClientMock.mockReturnValue(client)
+
+      const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
+      const json = await res.json()
+
+      expect(res.status).toBe(200)
+      expect(json.jobs).toHaveLength(0)
+      expect(client.rpcCalls).toEqual([
+        { fn: 'claim_print_jobs', args: { p_channel: 'bridge', p_limit: 3 } },
+        {
+          fn: 'ack_print_job',
+          args: {
+            p_job_id: 'job-1',
+            p_success: false,
+            p_error: 'Order not found while rendering print job',
+            p_claim_token: 'token-1',
+          },
+        },
+      ])
+      expect(errorSpy).toHaveBeenCalled()
+    } finally {
+      errorSpy.mockRestore()
     }
-    const webPending = {
-      ...ORDER_ROW,
-      id: 'web-1',
-      source: 'web',
-      status: 'pending',
-      delivery_type: 'delivery',
-    }
-    const counterPending = {
-      ...ORDER_ROW,
-      id: 'counter-1',
-      source: 'counter',
-      status: 'pending',
-      delivery_type: 'self_pickup',
-    }
-    const client = buildMockClient({
-      orders: [dineInPending, webPending, counterPending],
-      liveOrderRow: dineInPending,
-      orderRow: dineInPending,
-    })
+  })
+
+  it('claims nothing while PRINT_JOBS_V2 is off (pause switch)', async () => {
+    envMock.PRINT_JOBS_V2 = false
+    const client = buildMockClient({ orderRow: ORDER_ROW, rpcJobs: JOB_ROWS })
     serviceClientMock.mockReturnValue(client)
 
     const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
     const json = await res.json()
 
     expect(res.status).toBe(200)
-    // Unpaid tickets print the docket immediately; receipts wait for
-    // settlement. Abandoned web checkouts never print.
-    expect(json.jobs.map((job: { type: string }) => job.type)).toEqual([
-      'kitchen_docket',
-      'kitchen_docket',
-    ])
-    const markers = client.attemptedInserts.filter(
-      (insert) => insert.table === 'order_events'
-    )
-    expect(markers.map((marker) => marker.payload)).toEqual([
-      expect.objectContaining({
-        order_id: 'dine-in-1',
-        event_type: 'printed_kitchen_docket',
-      }),
-      expect.objectContaining({
-        order_id: 'counter-1',
-        event_type: 'printed_kitchen_docket',
-      }),
-    ])
+    expect(json.jobs).toHaveLength(0)
+    expect(client.rpcCalls).toHaveLength(0)
   })
 
-  it('does not re-claim orders that already have printed markers', async () => {
-    const client = buildMockClient({ orders: [ORDER_ROW], printedMarkerExists: true })
+  it('returns 500 when the queue RPC fails', async () => {
+    const client = buildMockClient({ rpcError: { message: 'connection failure' } })
     serviceClientMock.mockReturnValue(client)
 
     const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
     const json = await res.json()
 
-    expect(json.jobs).toHaveLength(0)
-    expect(markersOf(client)).toHaveLength(0)
-  })
-
-  it('skips an order that vanished after the query, without attempting a claim', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      // Listed by the initial query, then deleted before the pre-flight check.
-      // loadPrintOrder would still succeed, so if the pre-flight check is ever
-      // removed this test fails: the insert would run and a job would be emitted.
-      const client = buildMockClient({
-        orders: [ORDER_ROW],
-        liveOrderRow: null,
-        orderRow: ORDER_ROW,
-      })
-      serviceClientMock.mockReturnValue(client)
-
-      const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-      const json = await res.json()
-
-      expect(res.status).toBe(200)
-      expect(json.jobs).toHaveLength(0)
-      expect(markersOf(client)).toHaveLength(0)
-      expect(errorSpy).not.toHaveBeenCalled()
-    } finally {
-      errorSpy.mockRestore()
-    }
-  })
-
-  it('treats an FK violation on the marker insert as a vanished order, not an error', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      // Exists for the pre-flight check, then deleted before the marker insert —
-      // this is the race seen in production (23503).
-      const client = buildMockClient({
-        orders: [ORDER_ROW],
-        liveOrderRow: ORDER_ROW,
-        orderRow: ORDER_ROW,
-        markerInsertError: {
-          code: '23503',
-          message:
-            'insert or update on table "order_events" violates foreign key constraint "order_events_order_id_fkey"',
-        },
-      })
-      serviceClientMock.mockReturnValue(client)
-
-      const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-      const json = await res.json()
-
-      expect(res.status).toBe(200)
-      expect(json.jobs).toHaveLength(0)
-      // The insert was attempted (it failed) — proving we hit the FK path.
-      expect(markersOf(client).length).toBeGreaterThan(0)
-      expect(errorSpy).not.toHaveBeenCalled()
-    } finally {
-      errorSpy.mockRestore()
-    }
-  })
-
-  it('treats a unique violation as a lost race, without logging an error', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const client = buildMockClient({
-        orders: [ORDER_ROW],
-        liveOrderRow: ORDER_ROW,
-        orderRow: ORDER_ROW,
-        markerInsertError: { code: '23505', message: 'duplicate key value violates unique constraint' },
-      })
-      serviceClientMock.mockReturnValue(client)
-
-      const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-      const json = await res.json()
-
-      expect(res.status).toBe(200)
-      expect(json.jobs).toHaveLength(0)
-      expect(errorSpy).not.toHaveBeenCalled()
-    } finally {
-      errorSpy.mockRestore()
-    }
-  })
-
-  it('still logs genuinely unexpected claim failures', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const client = buildMockClient({
-        orders: [ORDER_ROW],
-        liveOrderRow: ORDER_ROW,
-        orderRow: ORDER_ROW,
-        markerInsertError: { code: '08006', message: 'connection failure' },
-      })
-      serviceClientMock.mockReturnValue(client)
-
-      const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-      expect(res.status).toBe(200)
-      expect(errorSpy).toHaveBeenCalled()
-    } finally {
-      errorSpy.mockRestore()
-    }
+    expect(res.status).toBe(500)
+    expect(json.error).toContain('connection failure')
   })
 
   it('rejects a wrong bridge secret with 401', async () => {
@@ -450,167 +257,6 @@ describe('GET /api/print/jobs/claim', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-  })
-
-  it('claims a newly completed counter pickup for the LAN bridge', async () => {
-    const pickup = completedPickup()
-    const client = buildMockClient({ orders: [pickup], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-
-    expect(res.status).toBe(200)
-    expect(json.jobs.map((job: { type: string }) => job.type).sort()).toEqual([
-      'kitchen_docket',
-      'receipt',
-    ])
-    expect(json.jobs.every((job: { order_id: string }) => job.order_id === pickup.id)).toBe(true)
-    expect(markersOf(client).sort()).toEqual(['printed_kitchen_docket', 'printed_receipt'])
-  })
-
-  it('claims a newly completed counter pickup for the merchant app', async () => {
-    requireRoleMock.mockResolvedValue({ role: 'cashier' })
-    const pickup = completedPickup()
-    const client = buildMockClient({ orders: [pickup], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimStaffGET(
-      new Request('http://localhost/api/print/jobs/claim-staff', {
-        headers: { authorization: 'Bearer staff-token' },
-      }) as never
-    )
-    const json = await res.json()
-
-    expect(res.status).toBe(200)
-    expect(json.jobs.map((job: { type: string }) => job.type).sort()).toEqual([
-      'kitchen_docket',
-      'receipt',
-    ])
-  })
-
-  it('still claims a completed pickup after the kitchen marks it ready', async () => {
-    const pickup = completedPickup({ kitchen_status: 'ready' })
-    const client = buildMockClient({ orders: [pickup], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-
-    expect(json.jobs.map((job: { type: string }) => job.type).sort()).toEqual([
-      'kitchen_docket',
-      'receipt',
-    ])
-  })
-
-  it('never claims a historical delivered pickup without kitchen state', async () => {
-    const historical = completedPickup({ kitchen_status: null })
-    const client = buildMockClient({ orders: [historical], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-
-    expect(json.jobs).toHaveLength(0)
-    expect(markersOf(client)).toHaveLength(0)
-  })
-
-  it('does not claim a delivered web pickup even when kitchen state is present', async () => {
-    const webPickup = completedPickup({ source: 'web' })
-    const client = buildMockClient({ orders: [webPickup], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-
-    expect(json.jobs).toHaveLength(0)
-  })
-
-  it('does not claim a delivered counter order that is not a pickup', async () => {
-    const delivered = completedPickup({ delivery_type: 'delivery' })
-    const client = buildMockClient({ orders: [delivered], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-
-    expect(json.jobs).toHaveLength(0)
-  })
-
-  it('applies each channel cutoff to completed pickups', async () => {
-    const bridgeStale = completedPickup({
-      id: 'stale-bridge',
-      updated_at: new Date(Date.now() - 25 * 60 * 60_000).toISOString(),
-    })
-    const bridgeClient = buildMockClient({ orders: [bridgeStale], realisticClaims: true })
-    serviceClientMock.mockReturnValue(bridgeClient)
-
-    const bridgeRes = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    expect((await bridgeRes.json()).jobs).toHaveLength(0)
-
-    requireRoleMock.mockResolvedValue({ role: 'cashier' })
-    const staffStale = completedPickup({
-      id: 'stale-staff',
-      updated_at: new Date(Date.now() - 31 * 60_000).toISOString(),
-    })
-    const staffClient = buildMockClient({ orders: [staffStale], realisticClaims: true })
-    serviceClientMock.mockReturnValue(staffClient)
-
-    const staffRes = await claimStaffGET(
-      new Request('http://localhost/api/print/jobs/claim-staff') as never
-    )
-    expect((await staffRes.json()).jobs).toHaveLength(0)
-  })
-
-  it('claims a completed pickup only once across repeated polls', async () => {
-    const pickup = completedPickup()
-    const client = buildMockClient({ orders: [pickup], realisticClaims: true })
-    serviceClientMock.mockReturnValue(client)
-
-    const first = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const second = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-
-    expect((await first.json()).jobs).toHaveLength(2)
-    expect((await second.json()).jobs).toHaveLength(0)
-    expect(markersOf(client)).toHaveLength(2)
-  })
-
-  it('keeps the existing job matrix for paid, pending and completed orders', async () => {
-    const paidWeb = {
-      ...ORDER_ROW,
-      id: 'paid-web',
-      source: 'web',
-      status: 'paid',
-      delivery_type: 'delivery',
-    }
-    const pendingWeb = {
-      ...ORDER_ROW,
-      id: 'pending-web',
-      source: 'web',
-      status: 'pending',
-      delivery_type: 'delivery',
-    }
-    const paidCounter = { ...ORDER_ROW, id: 'paid-counter' }
-    const pendingCounter = {
-      ...ORDER_ROW,
-      id: 'pending-counter',
-      status: 'pending',
-      delivery_type: 'self_pickup',
-    }
-    const completed = completedPickup({ id: 'completed-pickup' })
-    const client = buildMockClient({
-      orders: [paidWeb, pendingWeb, paidCounter, pendingCounter, completed],
-      realisticClaims: true,
-    })
-    serviceClientMock.mockReturnValue(client)
-
-    const res = await claimGET(bridgeRequest('http://localhost/api/print/jobs/claim') as never)
-    const json = await res.json()
-    const types = json.jobs.map((job: { type: string }) => job.type)
-
-    expect(types.filter((type: string) => type === 'kitchen_docket')).toHaveLength(4)
-    expect(types.filter((type: string) => type === 'receipt')).toHaveLength(3)
-    expect(json.jobs.some((job: { order_id: string }) => job.order_id === pendingWeb.id)).toBe(false)
   })
 })
 

@@ -110,9 +110,9 @@ const envSchema = z.object({
   PRINT_BRIDGE_SECRET: z.string().min(1).optional(),
   NEXT_PUBLIC_PRINT_BRIDGE_URL: z.string().url().optional(),
   NEXT_PUBLIC_PRINT_BRIDGE_TOKEN: z.string().min(1).optional(),
-  // Durable print_jobs queue. When false, the legacy claim-time
-  // `printed_<type>` marker path stays in charge so the migration can ship
-  // before printers are upgraded to acknowledge jobs.
+  // Durable print_jobs queue, now the only claim path. Doubles as a pause
+  // switch: when false the claim endpoints return nothing (auto-print
+  // paused, manual printing still works).
   PRINT_JOBS_V2: z.union([z.string(), z.boolean()]).transform(v =>
     typeof v === 'string' ? v === 'true' : v
   ).default(false),

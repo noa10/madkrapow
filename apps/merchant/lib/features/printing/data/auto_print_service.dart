@@ -122,8 +122,7 @@ class AutoPrintService {
   /// The ack carries the claim token minted by the lease, so a stale device
   /// cannot mark a job another client is printing. Returns false when a queue
   /// job could not be acknowledged (or had no token), so the caller stops
-  /// draining before a later round reclaims and reprints it. Legacy claim
-  /// composite `order:type` ids have no queue row and need no ack.
+  /// draining before a later round reclaims and reprints it.
   Future<bool> _ackJob(
     Object? job, {
     required bool success,

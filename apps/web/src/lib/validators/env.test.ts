@@ -58,7 +58,7 @@ describe('Print queue environment normalization', () => {
     expect(env.PRINT_JOBS_V2).toBe(true)
   })
 
-  it('defaults PRINT_JOBS_V2 to the legacy path', async () => {
+  it('defaults PRINT_JOBS_V2 to false (auto-print paused)', async () => {
     vi.stubEnv('SKIP_ENV_VALIDATION', 'true')
     vi.stubEnv('PRINT_JOBS_V2', undefined)
     const { env } = await import('./env')

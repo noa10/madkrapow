@@ -84,7 +84,9 @@ export default function PrintingPage() {
       <div className="space-y-4 p-6">
         <h1 className="text-2xl font-semibold">Printing</h1>
         <p className="text-sm text-muted-foreground">
-          Print queue V2 is disabled. Enable PRINT_JOBS_V2 to collect queue metrics.
+          Print queue V2 is paused. Auto-printing is off — no jobs are claimed
+          — while manual reprints keep working. Set PRINT_JOBS_V2=true to
+          resume, or read the queue metrics once it is enabled.
         </p>
       </div>
     )

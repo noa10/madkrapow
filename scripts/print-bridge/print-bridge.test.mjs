@@ -23,14 +23,6 @@ const JOB = {
   claim_token: CLAIM_TOKEN,
 }
 
-/** The legacy claim path returns `<order_id>:<type>` composites, no token. */
-const LEGACY_JOB = {
-  job_id: 'order-1:kitchen_docket',
-  order_id: 'order-1',
-  type: 'kitchen_docket',
-  bytes: Buffer.from([0x1b, 0x40, 0x01]).toString('base64'),
-}
-
 function fakeDeps() {
   const printed = []
   const appFetches = []
@@ -207,7 +199,6 @@ describe('bridge HTTP surface', () => {
     expect(acks).toEqual([
       { success: false, error: 'printer offline', claim_token: CLAIM_TOKEN },
     ])
-    expect(bridge.stats().retrying).toBe(0)
   })
 
   it('logs an ack failure after a successful print without failing the batch', async () => {
@@ -269,79 +260,41 @@ describe('bridge HTTP surface', () => {
   })
 })
 
-describe('legacy retry buffer (flag off)', () => {
-  function legacyDeps({ failPrints = Infinity } = {}) {
-    let claims = 0
-    let printAttempts = 0
+describe('failed prints', () => {
+  it('acks a failed print for server-side retry instead of retrying locally', async () => {
     const errors = []
     const acks = []
-    const events = []
-    return {
-      get claims() {
-        return claims
+    let printAttempts = 0
+    const deps = {
+      log: () => {},
+      logError: (...args) => errors.push(args.join(' ')),
+      printer: async () => {
+        printAttempts += 1
+        throw new Error('printer offline')
       },
-      get printAttempts() {
-        return printAttempts
-      },
-      errors,
-      acks,
-      events,
-      deps: {
-        log: () => {},
-        logError: (...args) => errors.push(args.join(' ')),
-        printer: async () => {
-          printAttempts += 1
-          events.push('print')
-          if (printAttempts <= failPrints) throw new Error('printer offline')
-        },
-        fetchImpl: async (url, init) => {
-          if (url.endsWith('/api/print/jobs/claim')) {
-            claims += 1
-            events.push('claim')
-            return new Response(
-              JSON.stringify({ ok: true, jobs: claims === 1 ? [LEGACY_JOB] : [] }),
-              { status: 200 }
-            )
-          }
-          if (init?.method === 'POST' && url.includes('/ack')) acks.push(JSON.parse(init.body))
-          return new Response(JSON.stringify({ ok: true }), { status: 200 })
-        },
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/api/print/jobs/claim')) {
+          return new Response(
+            JSON.stringify({ ok: true, jobs: printAttempts === 0 ? [JOB] : [] }),
+            { status: 200 }
+          )
+        }
+        if (init?.method === 'POST' && url.includes('/ack')) acks.push(JSON.parse(init.body))
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
       },
     }
-  }
-
-  it('retries a failed legacy print locally instead of losing it', async () => {
-    const fixture = legacyDeps({ failPrints: 1 })
-    const bridge = startBridge({ ...CONFIG }, fixture.deps)
+    const bridge = startBridge({ ...CONFIG }, deps)
     cleanups.push(bridge.stopBridge)
 
     await bridge.pollOnce()
-    expect(fixture.printAttempts).toBe(1)
-    expect(bridge.stats().retrying).toBe(1)
-    expect(fixture.acks).toEqual([])
-
     await bridge.pollOnce()
-    expect(fixture.printAttempts).toBe(2)
-    // The retry drains before the next claim: recovery needs no re-claim.
-    expect(fixture.events).toEqual(['claim', 'print', 'print', 'claim'])
-    expect(bridge.stats().retrying).toBe(0)
-    expect(bridge.stats().printedCount).toBe(1)
-  })
 
-  it('gives up after three local retries and reports it', async () => {
-    const fixture = legacyDeps({ failPrints: Infinity })
-    const bridge = startBridge({ ...CONFIG }, fixture.deps)
-    cleanups.push(bridge.stopBridge)
-
-    await bridge.pollOnce() // claim + first failed print -> queued
-    await bridge.pollOnce() // retry 1
-    await bridge.pollOnce() // retry 2
-    await bridge.pollOnce() // retry 3 -> give up
-
-    expect(bridge.stats().retrying).toBe(0)
-    expect(fixture.errors.join('\n')).toContain('giving up')
-    expect(fixture.acks).toEqual([])
-    expect(fixture.claims).toBe(4)
+    // The server owns retry/backoff: exactly one attempt, then an ack that
+    // records the printer error and releases the lease.
+    expect(printAttempts).toBe(1)
+    expect(acks).toEqual([{ success: false, error: 'printer offline', claim_token: CLAIM_TOKEN }])
+    expect(bridge.stats().printedCount).toBe(0)
+    expect(errors.join('\n')).toContain('acked for retry')
   })
 })
 

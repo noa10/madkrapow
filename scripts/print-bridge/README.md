@@ -27,8 +27,8 @@ BRIDGE_TOKEN=optional-token                # require it on /print from pages
 ## How it works
 
 - **Auto-print** — the bridge polls `GET {APP_URL}/api/print/jobs/claim` every
-  `POLL_MS`. With `PRINT_JOBS_V2` enabled the app leases rows from the durable
-  `print_jobs` queue (60-second lease, `FOR UPDATE SKIP LOCKED`), renders
+  `POLL_MS`. The app leases rows from the durable `print_jobs` queue
+  (60-second lease, `FOR UPDATE SKIP LOCKED`), renders
   ESC/POS bytes server-side, and returns the claimed jobs. The bridge prints
   each job and then calls `POST {APP_URL}/api/print/jobs/{job_id}/ack` with
   `{success:true}`; only then is the job marked printed. Job matrix: GrabFood
@@ -60,5 +60,10 @@ BRIDGE_TOKEN=optional-token                # require it on /print from pages
   prevents two bridges from claiming the same row simultaneously, but two
   bridges sharing one printer will still produce two copies of different jobs.
 - The bridge binds to `127.0.0.1` only — it is not reachable from the LAN.
-- `PRINT_JOBS_V2=false` keeps the legacy claim-time marker path working for
-  rollback; the bridge simply skips acks for legacy `order:type` job ids.
+- `PRINT_JOBS_V2=false` pauses auto-printing: the claim endpoint returns no
+  jobs. Queued rows keep their claim window — 24 h for the bridge, 30 min for
+  the merchant app — measured from `created_at`, so rows older than the window
+  will **not** be claimed when the flag is turned back on. After a pause
+  longer than the window, retry the stranded rows via the admin retry
+  endpoint (`POST /api/print/jobs/<id>/retry`; `retry_print_job` resets
+  `created_at`, making them claimable again). Manual reprints are unaffected.

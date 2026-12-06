@@ -18,7 +18,12 @@
   --muted: oklch(71.18% 0.0129 286.07);
   --border: oklch(100% 0 0 / 0.09);
   --border-2: oklch(100% 0 0 / 0.16);
-  --topbar-h: 56px;
+  /* Header height, and the extra height the pinned notice bar adds above it.
+     Consumers offset from --topbar-h (the whole pinned stack), so a page that
+     renders the bar cannot end up with sticky navs tucked under it. */
+  --header-h: 56px;
+  --notice-h: 0px;
+  --topbar-h: calc(var(--header-h) + var(--notice-h));
   --catbar-h: 56px;
 
   /* brand accent — chili crimson */
@@ -41,13 +46,13 @@
 
 @media (min-width: 768px) {
   :root {
-    --topbar-h: 68px;
+    --header-h: 68px;
   }
 }
 
 @media (min-width: 1024px) {
   :root {
-    --topbar-h: 72px;
+    --header-h: 72px;
   }
 }
 
@@ -227,5 +232,42 @@
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* Notice bar marquee.
+   The track renders `copies` repeats of the message in each of its two halves
+   and translates exactly one half width (-50%), so the loop restarts on an
+   identical frame with no visible seam. NoticeBar measures the viewport and
+   repeats the copy until one half fills the bar — a single short message would
+   otherwise leave a widening blank band before each snap-back. */
+@keyframes notice-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.notice-marquee {
+  animation-name: notice-marquee-scroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+/* Pause while the visitor reads it — hovering the bar, keyboard-focusing the
+   pause button, or pressing that button (the class below). */
+.notice-marquee-wrap:hover .notice-marquee,
+.notice-marquee-wrap:focus-within .notice-marquee,
+.notice-marquee-paused {
+  animation-play-state: paused;
+}
+
+/* Respect the OS reduced-motion preference: show the first copy, static. */
+@media (prefers-reduced-motion: reduce) {
+  .notice-marquee {
+    animation: none;
   }
 }

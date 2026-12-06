@@ -12,12 +12,14 @@ import type Stripe from 'stripe'
  * upgrade then forces a deliberate migration (see the `stripe` entry in
  * node_modules/stripe/CHANGELOG.md for the breaking changes).
  *
- * The October 2026 Endive monthly release is non-breaking relative to the
- * September Endive release. Webhook endpoint payload versions are configured
- * separately in Stripe and are not changed by this request version.
+ * The November 2026 Endive monthly release is additive-only relative to the
+ * October Endive release — nothing this app touches (checkout sessions,
+ * payment intents, webhook events) is removed or narrowed. Webhook endpoint
+ * payload versions are configured separately in Stripe and are not changed
+ * by this request version.
  * See https://docs.stripe.com/api/versioning and https://docs.stripe.com/changelog
  *
  * Keep this as the single source of truth: do not inline the version string
  * at call sites.
  */
-export const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-10-28.endive'
+export const STRIPE_API_VERSION: Stripe.LatestApiVersion = '2026-11-18.endive'

@@ -53,14 +53,25 @@ export function getStatusMessage(
   return builder ? builder(orderNumber) : null
 }
 
+/** The two order columns this notifier reads. */
+export interface NotifiableOrder {
+  order_number: string | null
+  source: string | null
+}
+
 /**
  * Send a customer status update via Telegram or WhatsApp. Best-effort:
  * errors are logged but never thrown. Returns early without dispatching for
  * suppressed (`pending`/`paid`/`accepted`) or unknown statuses.
+ *
+ * `knownOrder` lets a caller that already loaded the order skip the extra
+ * round trip — the status route does, so a status change does not pay a
+ * second query just to discover the order is not a bot order.
  */
 export async function sendOrderStatusNotification(
   orderId: string,
   newStatus: string,
+  knownOrder?: NotifiableOrder,
 ): Promise<void> {
   try {
     const parsed = parseOrderStatus(newStatus)
@@ -68,21 +79,27 @@ export async function sendOrderStatusNotification(
       return
     }
 
-    const supabase = getServiceClient()
+    let order: NotifiableOrder | null = knownOrder ?? null
 
-    const { data: order, error: orderError } = await supabase
-      .from('orders')
-      .select('order_number, source')
-      .eq('id', orderId)
-      .single()
+    if (!order) {
+      const supabase = getServiceClient()
 
-    if (orderError || !order) {
-      console.error(
-        '[OrderNotifications] Order not found for status notify:',
-        orderId,
-        orderError,
-      )
-      return
+      const { data, error: orderError } = await supabase
+        .from('orders')
+        .select('order_number, source')
+        .eq('id', orderId)
+        .single()
+
+      if (orderError || !data) {
+        console.error(
+          '[OrderNotifications] Order not found for status notify:',
+          orderId,
+          orderError,
+        )
+        return
+      }
+
+      order = data
     }
 
     if (order.source !== 'telegram' && order.source !== 'whatsapp') {

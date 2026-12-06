@@ -134,7 +134,7 @@ export async function POST(
 
     const { data: order, error: fetchError } = await db
       .from('orders')
-      .select('status, delivery_type, source, kitchen_status')
+      .select('status, delivery_type, source, kitchen_status, order_number')
       .eq('id', id)
       .single();
 
@@ -282,7 +282,7 @@ export async function POST(
       // Optimistic concurrency: a concurrent settle/void may have moved the
       // order since the read above. Never overwrite that state.
       .eq('status', order.status)
-      .select('id');
+      .select('id, updated_at');
 
     if (updateError) {
       console.error('[Status API] Order update failed:', updateError);
@@ -325,15 +325,28 @@ export async function POST(
       actor_id: user.id,
     });
 
-    // Notify bot customers of status changes (best-effort, non-blocking)
-    try {
-      const { sendOrderStatusNotification } = await import('@/lib/bots/order-notifications')
-      await sendOrderStatusNotification(id, savedStatus)
-    } catch {
-      // Notification failure must not break the order update
-    }
+    // Notify bot customers of status changes (best-effort). This is a second
+    // DB read for non-bot orders and an outbound Telegram/WhatsApp call for bot
+    // orders — up to a second of upstream latency. Run it after the response so
+    // "Mark ready" returns as soon as the order row is written; the route
+    // already reuses the order read above instead of querying it again.
+    scheduleAfterResponse(async () => {
+      try {
+        const { sendOrderStatusNotification } = await import('@/lib/bots/order-notifications')
+        await sendOrderStatusNotification(id, savedStatus, {
+          order_number: order.order_number ?? null,
+          source: order.source ?? null,
+        })
+      } catch {
+        // Notification failure must not break the order update
+      }
+    })
 
-    return NextResponse.json({ success: true, status: savedStatus });
+    return NextResponse.json({
+      success: true,
+      status: savedStatus,
+      updated_at: updated[0]?.updated_at ?? null,
+    });
   } catch (error) {
     // Never echo an internal message to the client: it can carry SQL,
     // constraint names or connection details. The log keeps the full error.

@@ -309,6 +309,9 @@ class MenuRepository {
     final res = await _supabase
         .from('store_settings')
         .select()
+        // Oldest row = the real profile; production also carries a demo row,
+        // and an unordered LIMIT 1 is not stable after an UPDATE.
+        .order('created_at', ascending: true)
         .limit(1)
         .single();
 

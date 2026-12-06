@@ -3,8 +3,7 @@
 import Link from 'next/link'
 import { Flame } from 'lucide-react'
 import { ClientPageShell } from '@/components/layout/ClientPageShell'
-
-const GRABFOOD_URL = process.env.NEXT_PUBLIC_GRABFOOD_URL || '#'
+import { GrabOrderLink } from '@/components/home/GrabOrderLink'
 
 const promiseList = [
   'Wok-fired to order in 90 seconds',
@@ -67,14 +66,7 @@ export default function AboutPage() {
               Ready to try?
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-4">
-              <a
-                href={GRABFOOD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center rounded-full bg-[image:var(--grad-cta)] px-6 text-sm font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] transition hover:brightness-110 active:translate-y-px"
-              >
-                Order on GrabFood
-              </a>
+              <GrabOrderLink url={process.env.NEXT_PUBLIC_GRABFOOD_URL} />
               <Link
                 href="/#menu"
                 className="inline-flex min-h-12 items-center justify-center rounded-full border border-border-2 px-6 text-sm font-bold text-foreground transition hover:bg-surface-2"

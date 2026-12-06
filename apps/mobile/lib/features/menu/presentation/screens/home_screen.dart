@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../config/env.dart';
+import '../../../../core/utils/grab_food_url.dart';
 import '../../../profile/data/store_settings_repository.dart';
 import '../../providers/menu_providers.dart';
 import '../../providers/promo_preview_provider.dart';
@@ -108,6 +111,19 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
 
   GlobalKey _headerKey(String categoryId) {
     return _sectionKeys.putIfAbsent(categoryId, GlobalKey.new);
+  }
+
+  /// Opens the GrabFood listing in the browser / Grab app.
+  Future<void> _openGrabFood() async {
+    final uri = Uri.parse(resolveGrabFoodUrl(AppEnv.grabFoodUrl));
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Couldn't open GrabFood. Please try again.")),
+      );
+    }
   }
 
   void _handleScroll() {
@@ -352,6 +368,9 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesWithItemsProvider);
+    final storeSettingsAsync = ref.watch(storeSettingsProvider);
+    final deliveryEnabled = storeSettingsAsync.value?.deliveryEnabled ?? true;
+    final pickupEnabled = storeSettingsAsync.value?.pickupEnabled ?? true;
     final storeOpen = ref.watch(storeOpenProvider);
     final menuUpdated = ref.watch(menuUpdatedProvider);
     final promoUpdated = ref.watch(promoUpdatedProvider);
@@ -421,6 +440,9 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
               onBrowseMenu: () {
                 _scrollToMenu();
               },
+              onGrabFoodTap: _openGrabFood,
+              deliveryEnabled: deliveryEnabled,
+              pickupEnabled: pickupEnabled,
             ),
           ),
           const SliverToBoxAdapter(child: HowItWorksSection()),

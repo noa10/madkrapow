@@ -14,12 +14,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     var browsed = false;
+    var grabbed = false;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.darkTheme,
         home: Scaffold(
           body: SingleChildScrollView(
-            child: HowToOrderSection(onBrowseMenu: () => browsed = true),
+            child: HowToOrderSection(
+              onBrowseMenu: () => browsed = true,
+              onGrabFoodTap: () => grabbed = true,
+            ),
           ),
         ),
       ),
@@ -27,13 +31,77 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Two ways to order'), findsOneWidget);
-    expect(find.text('Order on GrabFood'), findsOneWidget);
+    // Card title + the Grab pill label.
+    expect(find.text('Order on GrabFood'), findsNWidgets(2));
+    expect(find.text('grab'), findsOneWidget);
     expect(find.text('Order direct'), findsOneWidget);
-    expect(find.text('Available on the Grab app'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('grab'));
+    await tester.tap(find.text('grab'));
+    expect(grabbed, isTrue);
 
     await tester.ensureVisible(find.text('Browse the menu'));
     await tester.tap(find.text('Browse the menu'));
     expect(browsed, isTrue);
+  });
+
+  testWidgets('HowToOrderSection adapts copy when delivery is off', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: const Scaffold(
+          body: SingleChildScrollView(
+            child: HowToOrderSection(
+              deliveryEnabled: false,
+              pickupEnabled: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order for pickup or Grab'), findsOneWidget);
+    expect(find.text('Order for pickup'), findsOneWidget);
+    expect(find.text('Order direct'), findsNothing);
+    expect(
+      find.textContaining('The Lalamove fee is calculated'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('HowToOrderSection shows a paused message when both are off', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HowToOrderSection(deliveryEnabled: false, pickupEnabled: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order through GrabFood'), findsOneWidget);
+    // Subtitle and the direct card both carry the paused copy.
+    expect(
+      find.textContaining("We're not taking app orders"),
+      findsNWidgets(2),
+    );
   });
 
   testWidgets('HowItWorksSection renders all four steps', (tester) async {

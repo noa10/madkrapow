@@ -5,6 +5,7 @@ import 'package:madkrapow_mobile/features/menu/presentation/screens/home_screen.
 import 'package:madkrapow_mobile/features/menu/providers/menu_providers.dart';
 import 'package:madkrapow_mobile/features/menu/providers/promo_preview_provider.dart';
 import 'package:madkrapow_mobile/features/profile/data/store_settings_repository.dart';
+import 'package:madkrapow_mobile/generated/tables/store_settings.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import 'menu_test_data.dart';
@@ -22,6 +23,12 @@ void main() {
     final overrides = <Override>[
       categoriesWithItemsProvider.overrideWith((ref) async => categories),
       storeOpenProvider.overrideWithValue(true),
+      storeSettingsProvider.overrideWith(
+        (ref) async => StoreSettingsRow.fromJson(const {
+          'delivery_enabled': true,
+          'pickup_enabled': true,
+        }),
+      ),
       menuRealtimeWatcherProvider.overrideWith((ref) {}),
       menuPeriodicRefreshProvider.overrideWith((ref) => null),
       promoRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -84,7 +91,9 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Order on GrabFood'), findsOneWidget);
+    // Card title + the Grab pill label.
+    expect(find.text('Order on GrabFood'), findsNWidgets(2));
+    expect(find.text('grab'), findsOneWidget);
     expect(find.text('Order direct'), findsOneWidget);
 
     await tester.scrollUntilVisible(

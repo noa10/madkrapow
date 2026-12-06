@@ -83,10 +83,8 @@ export function HowToOrderSection({
             </p>
             <GrabOrderLink
               url={process.env.NEXT_PUBLIC_GRABFOOD_URL}
-              className="mt-1 inline-flex w-fit items-center rounded-full bg-surface-2 px-3 py-1.5 text-[11px] font-bold text-foreground transition hover:bg-surface-3"
-            >
-              Available on the Grab app
-            </GrabOrderLink>
+              className="mt-1 w-fit"
+            />
           </div>
 
           {/* Direct card */}

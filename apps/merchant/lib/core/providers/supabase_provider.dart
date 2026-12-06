@@ -13,9 +13,25 @@ final authStateProvider = StreamProvider<AuthState>((ref) {
 });
 
 /// Current authenticated user, or null.
+///
+/// Falls back to `auth.currentUser`, which gotrue populates synchronously from
+/// the persisted session during Supabase.initialize — before runApp. The
+/// stream's initialSession replay takes at least one event-loop turn to land,
+/// so the FIRST read of this provider can happen before the stream has any
+/// value; without the fallback that first read is null and the router bounces
+/// the user to the sign-in screen as if the app had logged them out.
 final currentUserProvider = Provider<User?>((ref) {
   final authState = ref.watch(authStateProvider);
-  return authState.value?.session?.user;
+  final streamUser = authState.value?.session?.user;
+  if (streamUser != null) return streamUser;
+  // Supabase.instance asserts (and throws AssertionError) when initialize()
+  // has not run — only unit tests construct providers without it; production
+  // main() always initializes before runApp. Anything else is a real error.
+  try {
+    return Supabase.instance.client.auth.currentUser;
+  } on AssertionError {
+    return null;
+  }
 });
 
 /// Whether the user is currently authenticated.

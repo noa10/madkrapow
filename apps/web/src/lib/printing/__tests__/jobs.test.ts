@@ -135,6 +135,36 @@ describe('buildGrabfoodTicket', () => {
   })
 })
 
+describe('cutlery on the kitchen docket', () => {
+  // Grab and web checkout persist the diner's cutlery choice; the kitchen
+  // packs the bag from the docket, so the preference has to reach paper.
+  it('prints CUTLERY: YES when the diner asked for cutlery', () => {
+    const job = buildKitchenDocket({ ...ORDER, cutleryRequested: true })
+    expect(job.lines).toContainEqual({ kind: 'text', text: 'CUTLERY: YES', style: { bold: true } })
+  })
+
+  it('prints CUTLERY: NO when the diner declined cutlery', () => {
+    const job = buildKitchenDocket({ ...ORDER, cutleryRequested: false })
+    expect(job.lines).toContainEqual({ kind: 'text', text: 'CUTLERY: NO', style: { bold: true } })
+  })
+
+  it('prints no cutlery line when the preference is unknown', () => {
+    // POS orders capture no cutlery preference at all: null must not print a
+    // misleading CUTLERY row on the docket.
+    for (const cutleryRequested of [undefined, null] as const) {
+      const job = buildKitchenDocket({ ...ORDER, cutleryRequested })
+      expect(JSON.stringify(job.lines)).not.toContain('CUTLERY')
+    }
+  })
+
+  it('keeps cutlery off the customer receipt and the GrabFood ticket', () => {
+    // Cutlery is a packing instruction, not the customer's business; the
+    // ticket is the courier slip. Only the kitchen docket carries it.
+    expect(JSON.stringify(buildReceipt({ ...ORDER, cutleryRequested: true }, STORE).lines)).not.toContain('CUTLERY')
+    expect(JSON.stringify(buildGrabfoodTicket({ ...ORDER, cutleryRequested: true }).lines)).not.toContain('CUTLERY')
+  })
+})
+
 describe('buildReceipt', () => {
   it('contains the store header, item money rows and totals', () => {
     const job = buildReceipt(ORDER, STORE)

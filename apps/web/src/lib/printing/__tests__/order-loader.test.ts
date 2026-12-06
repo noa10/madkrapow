@@ -63,6 +63,24 @@ describe('loadPrintOrder snapshots', () => {
     expect(order?.hasSucceededPayment).toBe(false)
   })
 
+  it('loads the cutlery preference for the kitchen docket', async () => {
+    // The orders select must carry include_cutlery through, or the docket
+    // prints nothing even though Grab and web checkout persisted the choice.
+    const db = client({
+      ...baseRows,
+      orders: { ...baseRows.orders, include_cutlery: true },
+      payments: [],
+    })
+    const order = await loadPrintOrder(db as never, 'order')
+    expect(db.calls.find((call) => call.table === 'orders')?.columns).toContain('include_cutlery')
+    expect(order?.cutleryRequested).toBe(true)
+  })
+
+  it('defaults the cutlery preference to unknown when the column is absent', async () => {
+    const order = await loadPrintOrder(client({ ...baseRows, payments: [] }) as never, 'order')
+    expect(order?.cutleryRequested).toBeNull()
+  })
+
   it('fails closed when the payment query fails', async () => {
     await expect(loadPrintOrder(
       client({ ...baseRows, payments: { method: 'cash', raw: null } }, { payments: { message: 'db down' } }) as never,

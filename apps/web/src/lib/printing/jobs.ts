@@ -58,6 +58,12 @@ export interface PrintOrder {
   tableLabel?: string | null
   /** Dine-in party size. */
   pax?: number | null
+  /**
+   * Whether the diner asked for cutlery (orders.include_cutlery). Grab and
+   * web checkout persist the choice; POS captures none, so null means
+   * unknown and prints nothing.
+   */
+  cutleryRequested?: boolean | null
 }
 
 export type PrintJobType = 'kitchen_docket' | 'receipt' | 'grabfood_ticket'
@@ -169,6 +175,12 @@ export function buildKitchenDocket(order: PrintOrder, options: { reprint?: boole
   lines.push({ kind: 'divider' })
   const totalItems = order.items.reduce((sum, item) => sum + item.quantity, 0)
   lines.push({ kind: 'columns', label: 'Total items', value: String(totalItems) })
+  // The kitchen packs the bag from this docket, so the cutlery choice has to
+  // be here. Unknown (null/undefined, e.g. POS) prints nothing rather than a
+  // misleading default.
+  if (order.cutleryRequested != null) {
+    lines.push({ kind: 'text', text: `CUTLERY: ${order.cutleryRequested ? 'YES' : 'NO'}`, style: { bold: true } })
+  }
   if (order.orderNotes) {
     lines.push({ kind: 'text', text: `NOTE: ${order.orderNotes}`, style: { bold: true } })
   }

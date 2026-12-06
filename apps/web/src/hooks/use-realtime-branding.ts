@@ -3,12 +3,22 @@
 import { useSyncExternalStore } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { pickCanonicalBrandingRow } from "@/lib/branding";
+import { pickCanonicalBrandingRow, type BrandingRow } from "@/lib/branding";
+import {
+  NOTICE_COLUMNS,
+  normalizeNotice,
+  type NoticeSettings,
+} from "@/lib/storefront/notice";
 
 export interface StoreBranding {
   logoUrl: string | null;
   heroImageUrl: string | null;
   storeName: string;
+  /**
+   * Homepage notice bar. `null` until the first successful read, so the shell
+   * can fall back to the values the server already rendered.
+   */
+  notice: NoticeSettings | null;
 }
 
 interface BrandingState extends StoreBranding {
@@ -17,10 +27,12 @@ interface BrandingState extends StoreBranding {
 }
 
 const BRANDING_CACHE_TTL_MS = 5 * 60 * 1000;
+const BASE_BRANDING_COLUMNS = "id, logo_url, hero_image_url, store_name";
 const DEFAULT_STATE: BrandingState = {
   logoUrl: null,
   heroImageUrl: null,
   storeName: "Mad Krapow",
+  notice: null,
   loading: true,
   error: null,
 };
@@ -40,23 +52,46 @@ function emit() {
   listeners.forEach((listener) => listener());
 }
 
-async function fetchBrandingData(): Promise<StoreBranding & { error: string | null }> {
-  const supabase = getBrowserClient();
-  const { data, error } = await supabase
-    .from("store_branding")
-    .select("id, logo_url, hero_image_url, store_name")
-    .order("created_at", { ascending: true })
-    .limit(20);
+type BrandingRowResult = {
+  data: unknown[] | null;
+  error: { message: string } | null;
+};
 
-  if (error) {
-    return { logoUrl: null, heroImageUrl: null, storeName: "Mad Krapow", error: error.message };
+function selectBrandingRows(columns: string) {
+  return getBrowserClient()
+    .from("store_branding")
+    .select(columns)
+    .order("created_at", { ascending: true })
+    .limit(20) as unknown as PromiseLike<BrandingRowResult>;
+}
+
+async function fetchBrandingData(): Promise<{
+  branding: StoreBranding | null;
+  error: string | null;
+}> {
+  let result = await selectBrandingRows(`${BASE_BRANDING_COLUMNS}, ${NOTICE_COLUMNS}`);
+
+  if (result.error) {
+    // A database older than the notice migration rejects the notice columns.
+    // Fall back to the four branding columns so the logo, hero and store name
+    // keep working and only the bar stays disabled — the same degradation the
+    // server query (lib/queries/branding.ts) guarantees for that state.
+    result = await selectBrandingRows(BASE_BRANDING_COLUMNS);
+    if (result.error) {
+      return { branding: null, error: result.error.message };
+    }
   }
 
-  const row = pickCanonicalBrandingRow(data ?? []);
+  const rows = (result.data ?? []) as BrandingRow[];
+  const row = pickCanonicalBrandingRow(rows);
   return {
-    logoUrl: row?.logo_url ?? null,
-    heroImageUrl: row?.hero_image_url ?? null,
-    storeName: row?.store_name || "Mad Krapow",
+    branding: {
+      logoUrl: row?.logo_url ?? null,
+      heroImageUrl: row?.hero_image_url ?? null,
+      storeName: row?.store_name || "Mad Krapow",
+      // Absent notice columns (old schema) read as disabled.
+      notice: normalizeNotice(row),
+    },
     error: null,
   };
 }
@@ -80,10 +115,11 @@ function loadBranding(force = false): Promise<void> {
 
   fetchPromise = fetchBrandingData()
     .then((result) => {
+      // A failed read keeps the branding already on screen (including the
+      // notice) instead of blanking it: resetting would let the shell fall back
+      // to the server copy and, after an admin edit, resurrect a stale bar.
       brandingState = {
-        logoUrl: result.logoUrl,
-        heroImageUrl: result.heroImageUrl,
-        storeName: result.storeName,
+        ...(result.branding ?? brandingState),
         loading: false,
         error: result.error,
       };

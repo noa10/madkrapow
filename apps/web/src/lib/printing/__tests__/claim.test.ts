@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  env: { PRINT_JOBS_V2: false },
-  gteArgs: [] as Array<[string, string]>,
+  env: { PRINT_JOBS_V2: true },
   rpcCalls: [] as Array<{ fn: string; args: unknown }>,
   ackCalls: [] as Array<[string, boolean, string | null, string | null]>,
   rpcData: [] as Array<Record<string, unknown>>,
@@ -17,18 +16,11 @@ vi.mock('@/lib/validators/env', () => ({ env: state.env }))
 
 vi.mock('@/lib/supabase/server', () => ({
   getServiceClient: () => ({
+    // The queue claim path only speaks RPC (store settings and the order are
+    // mocked above). Any table scan through this client is a regression back
+    // towards the deleted legacy order_events path, so make it loud.
     from: (table: string) => {
-      if (table !== 'orders') throw new Error(`unexpected table: ${table}`)
-      const query = {
-        select: () => query,
-        or: () => query,
-        gte: (column: string, value: string) => {
-          state.gteArgs.push([column, value])
-          return query
-        },
-        order: () => Promise.resolve({ data: [], error: null }),
-      }
-      return query
+      throw new Error(`unexpected table scan in the claim path: ${table}`)
     },
     rpc: (fn: string, args: unknown) => {
       state.rpcCalls.push({ fn, args })
@@ -84,8 +76,7 @@ vi.mock('../ack', () => ({
 const { claimPendingJobs } = await import('../claim')
 
 beforeEach(() => {
-  state.env.PRINT_JOBS_V2 = false
-  state.gteArgs = []
+  state.env.PRINT_JOBS_V2 = true
   state.rpcCalls = []
   state.ackCalls = []
   state.rpcData = []
@@ -95,39 +86,7 @@ beforeEach(() => {
   autoPrintEnabled = true
 })
 
-describe('claimPendingJobs (legacy path)', () => {
-  it('looks back 30 minutes for the merchant app so a first launch cannot dump a backlog', async () => {
-    const before = Date.now()
-    await claimPendingJobs('staff')
-    const [, since] = state.gteArgs[0]
-    const ageMinutes = (before - new Date(since).getTime()) / 60_000
-    expect(ageMinutes).toBeGreaterThan(29)
-    expect(ageMinutes).toBeLessThan(31)
-    expect(state.rpcCalls).toEqual([])
-  })
-
-  it('looks back a day for the LAN bridge', async () => {
-    const before = Date.now()
-    await claimPendingJobs('bridge')
-    const [, since] = state.gteArgs[0]
-    const ageHours = (before - new Date(since).getTime()) / 3600_000
-    expect(ageHours).toBeGreaterThan(23)
-    expect(ageHours).toBeLessThan(25)
-  })
-
-  it('claims nothing when auto-printing is switched off', async () => {
-    autoPrintEnabled = false
-    const jobs = await claimPendingJobs('staff')
-    expect(jobs).toEqual([])
-    expect(state.gteArgs).toHaveLength(0)
-  })
-})
-
 describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
-  beforeEach(() => {
-    state.env.PRINT_JOBS_V2 = true
-  })
-
   it('claims from the queue RPC and renders every claimed job', async () => {
     state.rpcData = [
       { id: 'job-1', order_id: 'order-1', job_type: 'kitchen_docket', claim_token: 'token-1' },
@@ -164,8 +123,6 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
       },
     ])
     expect(state.ackCalls).toEqual([])
-    // The queue path must not scan orders at all.
-    expect(state.gteArgs).toHaveLength(0)
   })
 
   it('acks a rendering failure with the claim token and omits the job from the response', async () => {
@@ -212,5 +169,17 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
     const jobs = await claimPendingJobs('staff')
     expect(jobs).toEqual([])
     expect(state.rpcCalls).toEqual([])
+  })
+})
+
+describe('claimPendingJobs (pause switch)', () => {
+  it('claims nothing while PRINT_JOBS_V2 is off', async () => {
+    state.env.PRINT_JOBS_V2 = false
+
+    const jobs = await claimPendingJobs('bridge')
+
+    expect(jobs).toEqual([])
+    expect(state.rpcCalls).toEqual([])
+    expect(state.ackCalls).toEqual([])
   })
 })

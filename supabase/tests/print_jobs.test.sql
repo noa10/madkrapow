@@ -2,11 +2,12 @@
 -- (migration 20261202090000_print_jobs.sql).
 --
 -- Covers the dispatch matrix, trigger coverage, claim leasing and claim-token
--- ownership, ack success / failure / idempotency, legacy marker compatibility,
--- and RLS posture. All fixtures roll back.
+-- ownership, ack success / failure / idempotency, legacy-marker independence
+-- (the queue is the only source of truth after the removal migration), and RLS
+-- posture. All fixtures roll back.
 
 BEGIN;
-SELECT plan(48);
+SELECT plan(50);
 
 -- Fixtures -----------------------------------------------------------------
 -- The trigger enqueues on INSERT, so each row below exercises one matrix cell.
@@ -90,11 +91,11 @@ SELECT is((SELECT (job).status FROM acked), 'printed', 'success ack marks the jo
 SELECT ok((SELECT (job).printed_at IS NOT NULL AND (job).locked_until IS NULL
   AND (job).claim_token IS NULL FROM acked),
   'success ack clears the lease, the claim token and stamps printed_at');                -- 23
-SELECT ok(EXISTS (
+SELECT ok(NOT EXISTS (
     SELECT 1 FROM public.order_events e
     WHERE e.order_id = (SELECT (job).order_id FROM acked)
       AND e.event_type = 'printed_' || (SELECT (job).job_type FROM acked)
-  ), 'success ack writes the legacy printed marker');                                    -- 24
+  ), 'success ack writes no legacy marker (the queue is the source of truth)'); -- 24
 SELECT is((SELECT (public.ack_print_job((SELECT id FROM reclaimed LIMIT 1), true, NULL,
     (SELECT claim_token FROM reclaimed LIMIT 1))).status),
   'printed', 're-acking a printed job returns it unchanged');                            -- 25
@@ -152,7 +153,9 @@ SELECT is((SELECT count(*) FROM public.print_jobs
   WHERE order_id = 'a1000000-0000-4000-8000-00000000000a' AND status = 'failed'),
   1::bigint, 'cancelling an order parks its queued jobs');                               -- 36
 
--- Legacy markers suppress re-enqueue ---------------------------------------
+-- Legacy markers no longer suppress enqueue ----------------------------------
+-- After the removal migration the queue is the only source of truth: a stale
+-- marker from the legacy path must not stop an order's jobs from enqueueing.
 INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
 VALUES ('a1000000-0000-4000-8000-00000000000b', 'PJ-LEGACY-MARKER', 'paid', 'web', 'delivery', 0, 0);
 DELETE FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-00000000000b';
@@ -161,17 +164,17 @@ VALUES ('a1000000-0000-4000-8000-00000000000b', 'printed_kitchen_docket', '{"via
 UPDATE public.orders SET status = 'preparing' WHERE id = 'a1000000-0000-4000-8000-00000000000b';
 SELECT is((SELECT count(*) FROM public.print_jobs
   WHERE order_id = 'a1000000-0000-4000-8000-00000000000b'),
-  1::bigint, 'an existing legacy marker suppresses its job on re-enqueue');              -- 37
+  2::bigint, 'a stale legacy marker no longer suppresses enqueue');                      -- 37
 
--- Legacy markers close pre-existing queue rows ------------------------------
+-- Legacy markers no longer close queue rows -----------------------------------
 INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
 VALUES ('a1000000-0000-4000-8000-00000000000c', 'PJ-LEGACY-CLEANUP', 'paid', 'web', 'delivery', 0, 0);
 INSERT INTO public.order_events (order_id, event_type, new_value)
 VALUES ('a1000000-0000-4000-8000-00000000000c', 'printed_kitchen_docket', '{"via":"legacy"}');
 CREATE TEMP TABLE cleanup_claim AS SELECT * FROM public.claim_print_jobs('bridge', 100);
-SELECT is((SELECT status FROM public.print_jobs
-  WHERE order_id = 'a1000000-0000-4000-8000-00000000000c' AND job_type = 'kitchen_docket'),
-  'printed', 'a legacy marker closes its queued job instead of reprinting');             -- 38
+SELECT is((SELECT count(*) FROM cleanup_claim
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000c'),
+  2::bigint, 'a legacy marker no longer closes its queued jobs');                        -- 38
 
 -- Manual retry -------------------------------------------------------------
 -- The fifth-failure job above is parked as `failed`; retrying it must reset
@@ -217,6 +220,31 @@ SELECT is((SELECT (public.retry_print_job(
     (SELECT id FROM public.print_jobs
      WHERE order_id = 'a1000000-0000-4000-8000-00000000000a' AND status = 'failed'))).status),
   'failed', 'retrying a cancelled order job leaves it failed');                          -- 48
+
+-- History backfill ----------------------------------------------------------
+-- Orders printed before the queue existed have markers but no rows. The
+-- migration imports each marker as a terminal `printed` job so a later status
+-- write cannot reprint the order; the statement is re-run here because these
+-- fixtures are created after the migration.
+INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
+VALUES ('a1000000-0000-4000-8000-00000000000e', 'PJ-BACKFILL', 'paid', 'web', 'delivery', 0, 0);
+DELETE FROM public.print_jobs WHERE order_id = 'a1000000-0000-4000-8000-00000000000e';
+INSERT INTO public.order_events (order_id, event_type, new_value)
+VALUES ('a1000000-0000-4000-8000-00000000000e', 'printed_kitchen_docket', '{"via":"legacy"}'),
+       ('a1000000-0000-4000-8000-00000000000e', 'printed_receipt', '{"via":"legacy"}');
+INSERT INTO public.print_jobs (order_id, job_type, status, attempts, printed_at, created_at)
+SELECT e.order_id, replace(e.event_type, 'printed_', ''), 'printed', 0, e.created_at, e.created_at
+FROM public.order_events e
+WHERE e.order_id = 'a1000000-0000-4000-8000-00000000000e'
+  AND e.event_type IN ('printed_kitchen_docket', 'printed_receipt')
+ON CONFLICT (order_id, job_type) DO NOTHING;
+SELECT is((SELECT count(*) FROM public.print_jobs
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000e' AND status = 'printed'),
+  2::bigint, 'history backfill imports marker-only orders as terminal printed jobs');     -- 49
+UPDATE public.orders SET status = 'preparing' WHERE id = 'a1000000-0000-4000-8000-00000000000e';
+SELECT is((SELECT count(*) FROM public.print_jobs
+  WHERE order_id = 'a1000000-0000-4000-8000-00000000000e' AND status = 'pending'),
+  0::bigint, 'a status write on a backfilled order enqueues no new jobs');                -- 50
 
 SELECT * FROM finish();
 ROLLBACK;

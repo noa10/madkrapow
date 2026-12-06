@@ -256,8 +256,8 @@ customer receipt, GrabFood ticket; 32/42/48-char widths; REPRINT watermark;
 optional cash-drawer kick on counter cash receipts). Because Vercel cannot
 reach a LAN printer, delivery runs through `scripts/print-bridge/` — a
 dependency-free Node agent on the restaurant LAN that polls
-`GET /api/print/jobs/claim` (auto-print; jobs claimed exactly once via
-`order_events printed_<type>` markers) and serves `POST /print` on localhost
+`GET /api/print/jobs/claim` (auto-print; jobs claimed exactly once via the
+`print_jobs` lease) and serves `POST /print` on localhost
 for manual reprints from `/pos` and the kitchen page. Setup:
 [scripts/print-bridge/README.md](../scripts/print-bridge/README.md).
 Env: `PRINT_BRIDGE_SECRET` (app↔bridge), `NEXT_PUBLIC_PRINT_BRIDGE_URL`,

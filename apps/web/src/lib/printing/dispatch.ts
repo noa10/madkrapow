@@ -36,8 +36,6 @@ import {
 } from './store-settings'
 import type { PrintStoreSettings } from './store-settings'
 
-export const PRINTED_EVENT_PREFIX = 'printed_'
-
 /**
  * A POS counter take-away order that the database completes at payment time.
  *
@@ -89,10 +87,6 @@ export function jobTypesForOrder(order: {
       : []
   }
   return ['kitchen_docket', 'receipt']
-}
-
-export function printedMarkerFor(type: PrintJobType): string {
-  return `${PRINTED_EVENT_PREFIX}${type}`
 }
 
 export interface RenderOptions {

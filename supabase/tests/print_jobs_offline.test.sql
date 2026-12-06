@@ -52,8 +52,8 @@ SELECT is((SELECT count(*) FROM public.print_job_events
   'the retry records exactly one printed event');                                         -- 11
 SELECT is((SELECT count(*) FROM public.order_events
   WHERE order_id = 'c3000000-0000-4000-8000-000000000001'
-    AND event_type = 'printed_' || (SELECT job_type FROM offline_reclaim)), 1::bigint,
-  'the retry writes exactly one legacy marker');                                          -- 12
+    AND event_type = 'printed_' || (SELECT job_type FROM offline_reclaim)), 0::bigint,
+  'the retry writes no legacy marker (queue is the source of truth)');                     -- 12
 
 -- A late ack with the previous lease must not duplicate anything -----------
 SELECT public.ack_print_job((SELECT id FROM offline_claim), true, NULL,
@@ -65,8 +65,8 @@ SELECT is((SELECT count(*) FROM public.print_job_events
   'the late ack adds no second printed event');                                           -- 14
 SELECT is((SELECT count(*) FROM public.order_events
   WHERE order_id = 'c3000000-0000-4000-8000-000000000001'
-    AND event_type = 'printed_' || (SELECT job_type FROM offline_claim)), 1::bigint,
-  'the late ack adds no second legacy marker');                                           -- 15
+    AND event_type = 'printed_' || (SELECT job_type FROM offline_claim)), 0::bigint,
+  'the late ack writes no legacy marker');                                                -- 15
 
 -- The printed job is never handed out again; the other job still is --------
 CREATE TEMP TABLE final_claim AS SELECT * FROM public.claim_print_jobs('bridge', 10);

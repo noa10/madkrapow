@@ -33,7 +33,6 @@ class CategorySection extends ConsumerStatefulWidget {
 class _CategorySectionState extends ConsumerState<CategorySection> {
   bool _expanded = true;
   late List<MenuItemsRow> _items;
-  int _dataVersion = 0;
 
   @override
   void initState() {
@@ -46,7 +45,6 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
     super.didUpdateWidget(oldWidget);
     if (widget.items != oldWidget.items) {
       _items = List.of(widget.items);
-      _dataVersion++;
     }
   }
 
@@ -181,9 +179,7 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                     ),
                   )
                 : ReorderableListView.builder(
-                    key: ValueKey(
-                      'reorder_${widget.category.id}_$_dataVersion',
-                    ),
+                    key: ValueKey('reorder_${widget.category.id}'),
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _items.length,

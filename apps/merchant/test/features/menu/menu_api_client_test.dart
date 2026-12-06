@@ -47,4 +47,26 @@ void main() {
       });
     },
   );
+
+  test('availability-only update sends only is_available', () async {
+    http.Request? captured;
+    final client = MenuApiClient(
+      SupabaseClient('https://example.supabase.co', 'test-key'),
+      httpClient: MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode({
+            'data': {'id': 'i', 'is_available': false},
+          }),
+          200,
+        );
+      }),
+    ).withTestHeaders({'Content-Type': 'application/json'});
+
+    await client.updateMenuItem('i', isAvailable: false);
+
+    expect(captured!.method, 'PATCH');
+    expect(captured!.url.path, '/api/admin/menu/items/i');
+    expect(jsonDecode(captured!.body), {'is_available': false});
+  });
 }

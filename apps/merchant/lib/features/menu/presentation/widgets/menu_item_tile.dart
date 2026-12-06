@@ -5,6 +5,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../../../../generated/database.dart';
 import '../../data/menu_visibility.dart';
+import 'availability_toggle.dart';
 
 class MenuItemTile extends StatelessWidget {
   const MenuItemTile({super.key, required this.item});
@@ -80,7 +81,13 @@ class MenuItemTile extends StatelessWidget {
           color: AppColors.emberText,
         ),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AvailabilityToggle(item: item),
+          const Icon(Icons.chevron_right),
+        ],
+      ),
     );
   }
 

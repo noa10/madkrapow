@@ -217,7 +217,13 @@ describe('GrabFood reconcile cron', () => {
   it('reports a Grab order that never landed locally', async () => {
     state.channelOrders = []
     const body = await (await POST(request())).json()
-    expect(body.reports[0].missing_locally).toEqual(['GF-1'])
+    expect(body.reports[0].missing_locally).toEqual([
+      expect.objectContaining({ order: 'GF-1' }),
+    ])
+    // The alert has to name the order, not just its ID.
+    expect(body.reports[0].missing_locally[0]).toEqual(
+      expect.objectContaining({ state: 'DELIVERED', total: 1800 })
+    )
   })
 
   it('does not move external_status backwards on a cached Grab answer', async () => {

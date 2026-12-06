@@ -88,7 +88,17 @@ interface DateReport {
   date: string
   grab_orders: number
   local_orders: number
-  missing_locally: string[]
+  /**
+   * A Grab order with no local record. Reported with the little Grab tells us
+   * so the alert names the order rather than a bare ID nobody can place.
+   */
+  missing_locally: Array<{
+    order: string
+    short_order_number: string | null
+    state: string | null
+    order_time: string | null
+    total: number
+  }>
   missing_on_grab: string[]
   mismatches: Array<{
     order: string
@@ -103,7 +113,16 @@ interface DateReport {
 }
 
 async function reconcileDate(
-  grabOrders: Map<string, { orderState?: string; price?: { subtotal?: number; merchantFundPromo?: number } }>,
+  grabOrders: Map<
+    string,
+    {
+      orderState?: string
+      shortOrderNumber?: string
+      orderTime?: string
+      submitTime?: string
+      price?: { subtotal?: number; merchantFundPromo?: number }
+    }
+  >,
   date: string,
   supabase: ReturnType<typeof getServiceClient>
 ): Promise<DateReport | { error: string }> {
@@ -139,7 +158,16 @@ async function reconcileDate(
   for (const [orderId, grabOrder] of grabOrders) {
     const local = localById.get(orderId)
     if (!local) {
-      report.missing_locally.push(orderId)
+      report.missing_locally.push({
+        order: orderId,
+        short_order_number: grabOrder.shortOrderNumber ?? null,
+        state: grabOrder.orderState ?? null,
+        order_time: grabOrder.orderTime ?? grabOrder.submitTime ?? null,
+        total: Math.max(
+          (grabOrder.price?.subtotal ?? 0) - (grabOrder.price?.merchantFundPromo ?? 0),
+          0
+        ),
+      })
       continue
     }
     const order = localOrder(local)

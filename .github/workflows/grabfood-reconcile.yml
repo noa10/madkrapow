@@ -1,0 +1,50 @@
+name: GrabFood Status Reconcile
+
+# Push Order State callbacks can be lost (2026-12-06: a 30-minute Supabase
+# outage swallowed every push for two orders and left them in `ready` forever).
+# This cron re-reads Grab's authoritative order list for today and yesterday and
+# catches any local order up to Grab's state through the normal transition chain.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reconcile GrabFood orders
+        run: |
+          # No -L on purpose: a redirect would forward the bearer token.
+          response=$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST \
+            "${NEXT_PUBLIC_URL}/api/cron/grabfood/reconcile" \
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          printf '%s' "${response}" | jq .
+
+          if [ "$(printf '%s' "${response}" | jq -r '.skipped // false')" = "true" ]; then
+            echo "GrabFood is not active; nothing to reconcile."
+            exit 0
+          fi
+
+          conflicts=$(printf '%s' "${response}" | jq -r '[.reports[]?.status_conflicts[]?] | length')
+          if [ "${conflicts}" != "0" ]; then
+            echo "::error::${conflicts} GrabFood order(s) could not be reconciled automatically"
+            exit 1
+          fi
+
+          # A ticket still in `ready` an hour past Grab's own ready deadline will
+          # never close on its own: Grab does not re-push a state we dropped.
+          stale=$(printf '%s' "${response}" | jq -r '.stale_ready | length')
+          if [ "${stale}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.stale_ready[] | "\(.order): \(.minutes_late) min past Grab ready time"'
+            echo "::error::${stale} GrabFood order(s) stranded in ready"
+            exit 1
+          fi
+        env:
+          NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

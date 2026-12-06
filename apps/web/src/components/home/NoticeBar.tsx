@@ -64,7 +64,7 @@ export function NoticeBar({
             the message once, from here. */}
         <p className="sr-only">{text}</p>
         <div
-          className={`notice-marquee flex w-max items-center ${paused ? 'notice-marquee-paused' : ''}`}
+          className={`notice-marquee flex h-full w-max items-center ${paused ? 'notice-marquee-paused' : ''}`}
           style={{ animationDuration: `${speedSeconds}s` }}
           aria-hidden
           data-testid="notice-bar-track"

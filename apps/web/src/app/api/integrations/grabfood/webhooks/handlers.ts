@@ -399,6 +399,70 @@ async function readOrderStatus(
   return (data as { status?: string } | null)?.status ?? null
 }
 
+export type GrabStateApplyResult =
+  | { ok: true; applied: string[]; status: string; contended: boolean }
+  | { ok: false; reason: 'missing' | 'contended'; applied: string[]; status: string }
+
+/**
+ * Apply a Grab order state to a local order with compare-and-set, following the
+ * canonical chain (preparing → ready → picked_up → delivered).
+ *
+ * Shared by the Push Order State webhook and the List Orders reconciliation
+ * cron, so a state recovered from Grab's authoritative record takes exactly the
+ * same path as a pushed one.
+ */
+export async function applyGrabStateTransitions(
+  supabase: SupabaseClient,
+  orderId: string,
+  currentStatus: string,
+  state: string
+): Promise<GrabStateApplyResult> {
+  const payload = { orderID: orderId, state } as GrabOrderStatePayload
+  const applied: string[] = []
+  let status = currentStatus
+  let contended = false
+  let rounds = 0
+
+  for (;;) {
+    const steps = planInternalTransitions(status, payload)
+    if (steps.length === 0) break
+    if (rounds >= MAX_STATE_TRANSITION_ROUNDS) {
+      // Sustained contention: the caller keeps the event retryable rather than
+      // reporting success for a transition that never ran.
+      return { ok: false, reason: 'contended', applied, status }
+    }
+    rounds += 1
+
+    let lost = false
+    for (const step of steps) {
+      // Atomic conditional update: only transition if still in the expected state.
+      const { data: updated, error: updateError } = await supabase
+        .from('orders')
+        .update({ status: step })
+        .eq('id', orderId)
+        .eq('status', status)
+        .select('id')
+      if (updateError) throw updateError
+      if (!updated || updated.length === 0) {
+        lost = true
+        contended = true
+        break
+      }
+      applied.push(step)
+      status = step
+    }
+    if (!lost) break
+
+    const freshStatus = await readOrderStatus(supabase, orderId)
+    if (freshStatus === null) {
+      return { ok: false, reason: 'missing', applied, status }
+    }
+    status = freshStatus
+  }
+
+  return { ok: true, applied, status, contended }
+}
+
 async function processOrderState(
   supabase: SupabaseClient,
   payload: GrabOrderStatePayload,
@@ -426,58 +490,36 @@ async function processOrderState(
     return { status: 'unknown_order' }
   }
 
-  let currentStatus = (channelOrder.orders as { status?: string } | null)?.status ?? 'pending'
-  const applied: string[] = []
-  let sawContention = false
-  let rounds = 0
+  const currentStatus = (channelOrder.orders as { status?: string } | null)?.status ?? 'pending'
 
   // Apply the plan with compare-and-set. If another writer (for example the
   // local readiness confirmation) changes the order first, re-read and replan
   // from the observed state instead of acknowledging a transition that never
   // ran. planInternalTransitions never yields steps out of a terminal state,
   // so a concurrent delivery/cancellation is never overwritten.
-  for (;;) {
-    const steps = planInternalTransitions(currentStatus, { ...payload, state })
-    if (steps.length === 0) break
-    if (rounds >= MAX_STATE_TRANSITION_ROUNDS) {
-      // Sustained contention: keep the event retryable (HTTP 503) rather than
-      // reporting success for a transition we never applied.
-      await markRetry(supabase, eventId, attempts, 'order status changed concurrently')
-      return {
-        status: 'busy',
-        order_id: channelOrder.order_id,
-        detail: 'order status changed concurrently',
-      }
-    }
-    rounds += 1
+  const transition = await applyGrabStateTransitions(
+    supabase,
+    channelOrder.order_id,
+    currentStatus,
+    state
+  )
 
-    let contended = false
-    for (const step of steps) {
-      // Atomic conditional update: only transition if still in the expected state.
-      const { data: updated, error: updateError } = await supabase
-        .from('orders')
-        .update({ status: step })
-        .eq('id', channelOrder.order_id)
-        .eq('status', currentStatus)
-        .select('id')
-      if (updateError) throw updateError
-      if (!updated || updated.length === 0) {
-        contended = true
-        sawContention = true
-        break
-      }
-      applied.push(step)
-      currentStatus = step
+  if (!transition.ok && transition.reason === 'contended') {
+    // Sustained contention: keep the event retryable (HTTP 503) rather than
+    // reporting success for a transition we never applied.
+    await markRetry(supabase, eventId, attempts, 'order status changed concurrently')
+    return {
+      status: 'busy',
+      order_id: channelOrder.order_id,
+      detail: 'order status changed concurrently',
     }
-    if (!contended) break
-
-    const freshStatus = await readOrderStatus(supabase, channelOrder.order_id)
-    if (freshStatus === null) {
-      await markFailed(supabase, eventId, attempts, 'order missing during state transition')
-      return { status: 'error', detail: 'order missing during state transition' }
-    }
-    currentStatus = freshStatus
   }
+  if (!transition.ok) {
+    await markFailed(supabase, eventId, attempts, 'order missing during state transition')
+    return { status: 'error', detail: 'order missing during state transition' }
+  }
+
+  const applied = transition.applied
 
   await supabase
     .from('channel_orders')
@@ -487,7 +529,7 @@ async function processOrderState(
   await markProcessed(supabase, eventId, 'processed', attempts)
   let detail = 'no external kitchen transition'
   if (applied.length > 0) detail = `applied: ${applied.join('->')}`
-  else if (sawContention) detail = `no external kitchen transition; local status is ${currentStatus}`
+  else if (transition.contended) detail = `no external kitchen transition; local status is ${transition.status}`
   return {
     status: applied.length > 0 ? 'created' : 'noop',
     order_id: channelOrder.order_id,

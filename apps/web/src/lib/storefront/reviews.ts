@@ -12,7 +12,6 @@ export type GrabReview = {
   description: string
   customerName: string
   reviewCreatedAt: string
-  recommendedItems: string[]
 }
 
 export type GrabReviewSummary = {
@@ -24,11 +23,21 @@ export type GrabReviewSummary = {
   quotes: GrabReview[]
 }
 
+/**
+ * Whole-table totals, computed by the database (`grab_review_stats`) so the
+ * count and average stay exact as the table grows past the page we read for
+ * quotes.
+ */
+export type GrabReviewStats = {
+  reviewCount: number
+  averageRating: number
+}
+
 /** Columns the storefront reads. Deliberately excludes anything private. */
 export const GRAB_REVIEW_COLUMNS =
-  'id, review_id, rating, description, customer_name, review_created_at, recommended_items'
+  'id, review_id, rating, description, customer_name, review_created_at'
 
-/** How many rows we are willing to read to compute the average. */
+/** Newest rows read to pick quotes from. */
 export const GRAB_REVIEW_FETCH_LIMIT = 300
 
 /** Quotes shown on the homepage. */
@@ -54,7 +63,6 @@ export type GrabReviewRow = {
   description?: string | null
   customer_name?: string | null
   review_created_at?: string | null
-  recommended_items?: string[] | null
 }
 
 export function toGrabReview(row: GrabReviewRow): GrabReview | null {
@@ -68,27 +76,29 @@ export function toGrabReview(row: GrabReviewRow): GrabReview | null {
     description: (row.description ?? '').trim(),
     customerName: (row.customer_name ?? '').trim(),
     reviewCreatedAt: row.review_created_at ?? '',
-    recommendedItems: Array.isArray(row.recommended_items)
-      ? row.recommended_items.filter((item): item is string => typeof item === 'string')
-      : [],
   }
+}
+
+function roundToOneDecimal(value: number): number {
+  return Math.round(value * 10) / 10
 }
 
 /**
  * Builds the homepage summary, or `null` when there is nothing worth showing —
  * a section with no rating and no quotes is worse than no section at all.
+ *
+ * `stats` (the whole-table count and average) wins when present; without it the
+ * totals fall back to the rows given, which is what the unit tests exercise.
  */
 export function summarizeGrabReviews(
-  rows: GrabReviewRow[] | null | undefined
+  rows: GrabReviewRow[] | null | undefined,
+  stats: GrabReviewStats | null = null
 ): GrabReviewSummary | null {
   const reviews = (rows ?? [])
     .map(toGrabReview)
     .filter((review): review is GrabReview => review !== null)
 
   if (reviews.length === 0) return null
-
-  const total = reviews.reduce((sum, review) => sum + review.rating, 0)
-  const averageRating = Math.round((total / reviews.length) * 10) / 10
 
   const quotes = reviews
     .filter(
@@ -103,5 +113,16 @@ export function summarizeGrabReviews(
 
   if (quotes.length === 0) return null
 
-  return { averageRating, reviewCount: reviews.length, quotes }
+  const usableStats = stats !== null && stats.reviewCount > 0 ? stats : null
+  const averageRating = usableStats
+    ? roundToOneDecimal(usableStats.averageRating)
+    : roundToOneDecimal(
+        reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length
+      )
+
+  return {
+    averageRating,
+    reviewCount: usableStats ? usableStats.reviewCount : reviews.length,
+    quotes,
+  }
 }

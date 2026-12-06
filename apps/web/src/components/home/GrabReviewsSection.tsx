@@ -87,6 +87,9 @@ export function GrabReviewsSection({ summary, grabUrl }: GrabReviewsSectionProps
                 className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-4"
               >
                 <Stars rating={review.rating} />
+                {/* The stars are decorative, so the rating needs a text
+                    alternative or a screen reader never hears it. */}
+                <span className="sr-only">Rated {review.rating} out of 5</span>
                 <p className="text-[13px] leading-5 text-muted-foreground">
                   “{review.description}”
                 </p>

@@ -14,7 +14,6 @@ function row(overrides: Partial<GrabReviewRow> = {}): GrabReviewRow {
     description: LONG,
     customer_name: 'Aisyah',
     review_created_at: '2026-01-01T00:00:00.000Z',
-    recommended_items: ['Phad Kra Phao'],
     ...overrides,
   }
 }
@@ -84,12 +83,28 @@ describe('summarizeGrabReviews', () => {
     expect(summary!.reviewCount).toBe(1)
   })
 
+  it('uses the whole-table stats for the header when they are supplied', () => {
+    const rows = [row({ id: 'a' }), row({ id: 'b' })]
+    const summary = summarizeGrabReviews(rows, { reviewCount: 128, averageRating: 4.52 })
+
+    // The page read is only the newest slice; the header must not stop there.
+    expect(summary!.reviewCount).toBe(128)
+    expect(summary!.averageRating).toBe(4.5)
+  })
+
+  it('ignores unusable stats and falls back to the rows it was given', () => {
+    const rows = [row({ id: 'a', rating: 5 }), row({ id: 'b', rating: 4 })]
+    const summary = summarizeGrabReviews(rows, { reviewCount: 0, averageRating: 0 })
+
+    expect(summary!.reviewCount).toBe(2)
+    expect(summary!.averageRating).toBe(4.5)
+  })
+
   it('normalises missing optional fields', () => {
     const summary = summarizeGrabReviews([
-      row({ recommended_items: null, customer_name: null, description: `  ${LONG}  ` }),
+      row({ customer_name: null, description: `  ${LONG}  ` }),
     ])
 
-    expect(summary!.quotes[0].recommendedItems).toEqual([])
     expect(summary!.quotes[0].customerName).toBe('')
     expect(summary!.quotes[0].description).toBe(LONG)
   })

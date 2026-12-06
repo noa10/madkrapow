@@ -55,6 +55,12 @@ describe('normalizeNotice', () => {
   it('keeps the default copy when the stored text is blank', () => {
     expect(normalizeNotice({ notice_text: '' }).text).toBe(DEFAULT_NOTICE_TEXT)
   })
+
+  it('expands short hex so the admin colour swatch can represent it', () => {
+    const notice = normalizeNotice({ notice_bg_color: '#0B0', notice_text_color: '#abc' })
+    expect(notice.bgColor).toBe('#00BB00')
+    expect(notice.textColor).toBe('#aabbcc')
+  })
 })
 
 describe('clampNoticeSpeed', () => {
@@ -88,6 +94,13 @@ describe('toNoticeColumns', () => {
     expect(toNoticeColumns({ text: 'Hello', speedSeconds: 20 })).toEqual({
       notice_text: 'Hello',
       notice_speed_seconds: 20,
+    })
+  })
+
+  it('stores colours in long hex form', () => {
+    expect(toNoticeColumns({ bgColor: '#0B0', textColor: '#FFFFFF' })).toEqual({
+      notice_bg_color: '#00BB00',
+      notice_text_color: '#FFFFFF',
     })
   })
 })

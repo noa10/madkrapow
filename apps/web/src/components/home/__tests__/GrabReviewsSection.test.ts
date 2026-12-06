@@ -18,7 +18,6 @@ const summary: GrabReviewSummary = {
       description: 'The phad kra phao was properly spicy and arrived still hot.',
       customerName: 'Aisyah',
       reviewCreatedAt: '2026-02-01T00:00:00.000Z',
-      recommendedItems: ['Phad Kra Phao'],
     },
     {
       id: 'b',
@@ -26,7 +25,6 @@ const summary: GrabReviewSummary = {
       description: 'Portions are generous and the basil chicken is excellent.',
       customerName: '',
       reviewCreatedAt: '2026-01-01T00:00:00.000Z',
-      recommendedItems: [],
     },
   ],
 }
@@ -47,6 +45,12 @@ describe('GrabReviewsSection', () => {
 
   it('falls back to a neutral name for an empty customer name', () => {
     expect(render({ summary })).toContain('GrabFood customer')
+  })
+
+  it('states each quote rating for screen readers', () => {
+    const html = render({ summary })
+    expect(html).toContain('Rated 5 out of 5')
+    expect(html).toContain('Rated 4 out of 5')
   })
 
   it('links the review call to action at the resolved GrabFood store', () => {

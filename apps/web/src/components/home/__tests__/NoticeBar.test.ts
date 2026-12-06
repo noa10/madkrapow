@@ -15,10 +15,12 @@ const base = {
 }
 
 describe('NoticeBar', () => {
-  it('renders the message twice so the loop has no gap', () => {
+  it('renders both loop halves so the seam is invisible', () => {
     const html = render(base)
     const matches = html.match(/Free delivery today/g) ?? []
-    expect(matches).toHaveLength(2)
+    // One screen-reader copy plus one copy in each half of the track.
+    expect(matches).toHaveLength(3)
+    expect(html).toContain('notice-marquee')
   })
 
   it('applies the admin colours and duration', () => {
@@ -26,14 +28,22 @@ describe('NoticeBar', () => {
     expect(html).toContain('background-color:#123456')
     expect(html).toContain('color:#FEDCBA')
     expect(html).toContain('animation-duration:45s')
-    expect(html).toContain('notice-marquee')
   })
 
-  it('hides the duplicate copy from assistive tech and labels the region', () => {
+  it('exposes the message once to assistive tech and hides the animated copies', () => {
     const html = render(base)
     expect(html).toContain('aria-label="Store announcement"')
     expect(html).toContain('role="region"')
-    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain('class="sr-only"')
+    const track = html.slice(html.indexOf('notice-marquee'))
+    expect(track).toContain('aria-hidden="true"')
     expect(html).toContain('data-testid="notice-bar"')
+  })
+
+  it('offers a keyboard-accessible pause control (WCAG 2.2.2)', () => {
+    const html = render(base)
+    expect(html).toContain('data-testid="notice-bar-toggle"')
+    expect(html).toContain('aria-label="Pause announcement"')
+    expect(html).toContain('aria-pressed="false"')
   })
 })

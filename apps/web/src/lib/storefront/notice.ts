@@ -23,6 +23,13 @@ export const NOTICE_COLUMNS =
 export const NOTICE_SPEED_MIN = 5
 export const NOTICE_SPEED_MAX = 120
 
+/**
+ * Rendered height of the bar. The layout shell adds exactly this to the pinned
+ * stack height (`--notice-h`), so sticky navs and anchor offsets stay clear of
+ * the bar instead of hiding under it.
+ */
+export const NOTICE_BAR_HEIGHT_PX = 32
+
 export const DEFAULT_NOTICE_TEXT =
   'Fresh Thai street food, cooked to order — order now for pickup or delivery'
 
@@ -40,6 +47,21 @@ const HEX_COLOR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 export function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && HEX_COLOR.test(value.trim())
+}
+
+/**
+ * Expands `#rgb` to `#rrggbb`.
+ *
+ * The admin card pairs a hex text field with `<input type="color">`, which only
+ * accepts six digits and coerces anything else to black — so a stored `#0B0`
+ * would show a black swatch that disagrees with the preview (CSS renders the
+ * short form fine). Both colours are stored and normalised in long form.
+ */
+export function expandHexColor(value: string): string {
+  const trimmed = value.trim()
+  if (!/^#[0-9a-fA-F]{3}$/.test(trimmed)) return trimmed
+  const [, r, g, b] = trimmed
+  return `#${r}${r}${g}${g}${b}${b}`
 }
 
 export function clampNoticeSpeed(value: number): number {
@@ -73,10 +95,10 @@ export function normalizeNotice(row: object | null | undefined): NoticeSettings 
         ? clampNoticeSpeed(source.notice_speed_seconds)
         : DEFAULT_NOTICE.speedSeconds,
     bgColor: isHexColor(source.notice_bg_color)
-      ? source.notice_bg_color.trim()
+      ? expandHexColor(source.notice_bg_color)
       : DEFAULT_NOTICE.bgColor,
     textColor: isHexColor(source.notice_text_color)
-      ? source.notice_text_color.trim()
+      ? expandHexColor(source.notice_text_color)
       : DEFAULT_NOTICE.textColor,
   }
 }
@@ -109,8 +131,9 @@ export function toNoticeColumns(patch: NoticePatch): Record<string, unknown> {
   if (patch.enabled !== undefined) columns.notice_enabled = patch.enabled
   if (patch.text !== undefined) columns.notice_text = patch.text
   if (patch.speedSeconds !== undefined) columns.notice_speed_seconds = patch.speedSeconds
-  if (patch.bgColor !== undefined) columns.notice_bg_color = patch.bgColor
-  if (patch.textColor !== undefined) columns.notice_text_color = patch.textColor
+  // Long form only: the admin colour swatch cannot represent `#rgb`.
+  if (patch.bgColor !== undefined) columns.notice_bg_color = expandHexColor(patch.bgColor)
+  if (patch.textColor !== undefined) columns.notice_text_color = expandHexColor(patch.textColor)
   return columns
 }
 

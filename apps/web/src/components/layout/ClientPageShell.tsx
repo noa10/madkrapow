@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -12,14 +12,16 @@ import { useCartStore } from "@/stores/cart"
 import { useIsClient } from "@/hooks/useIsClient"
 import { useRealtimeBranding } from "@/hooks/use-realtime-branding"
 import { NoticeBar } from "@/components/home/NoticeBar"
-import type { NoticeSettings } from "@/lib/storefront/notice"
+import { NOTICE_BAR_HEIGHT_PX, type NoticeSettings } from "@/lib/storefront/notice"
 import { ClientFooter } from "./ClientFooter"
 
 interface ClientPageShellProps {
   children: React.ReactNode
   /**
-   * Server-rendered notice bar. Only the homepage passes it; the realtime
-   * branding subscription keeps it in sync after an admin edits the settings.
+   * Server-rendered notice bar. Only the homepage passes it — passing nothing
+   * opts the page out entirely, including the realtime override below; the
+   * realtime subscription only keeps the homepage copy in sync after an admin
+   * edit.
    */
   notice?: NoticeSettings | null
 }
@@ -39,9 +41,27 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
   const openDrawer = useCartStore((state) => state.openDrawer)
   const user = useClientUser()
   const { logoUrl, notice: liveNotice } = useRealtimeBranding()
-  // Live value wins once the subscription has data; until then the shell shows
-  // what the server rendered, so there is no layout shift on first paint.
-  const notice = liveNotice ?? initialNotice ?? null
+  // Only a page that opted in by passing `notice` follows the live value: the
+  // realtime store is shared, so falling back to it unconditionally would put
+  // the bar on every shell route (/order, /about, ...) a moment after hydration.
+  // Live wins over the server copy once the subscription has data; until then
+  // the shell shows what the server rendered, so there is no layout shift.
+  const notice = initialNotice === undefined ? null : liveNotice ?? initialNotice
+  const noticeEnabled = notice?.enabled === true
+  // Publish the bar's height so sticky navs and anchor offsets (which read
+  // --topbar-h) clear the pinned stack. Set on <html> too because the menu
+  // scroll-spy measures the variable from the document element.
+  useEffect(() => {
+    const root = document.documentElement
+    if (!noticeEnabled) {
+      root.style.removeProperty("--notice-h")
+      return
+    }
+    root.style.setProperty("--notice-h", `${NOTICE_BAR_HEIGHT_PX}px`)
+    return () => {
+      root.style.removeProperty("--notice-h")
+    }
+  }, [noticeEnabled])
   const supabase = getBrowserClient()
   const isAdmin = isAdminUser(user)
   const router = useRouter()
@@ -57,11 +77,20 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div
+      className="min-h-screen bg-background"
+      // Server-rendered copy of the height above, so anchors and sticky navs
+      // are correct on first paint rather than after hydration.
+      style={
+        noticeEnabled
+          ? ({ "--notice-h": `${NOTICE_BAR_HEIGHT_PX}px` } as React.CSSProperties)
+          : undefined
+      }
+    >
       {/* Pinned stack: the notice bar (homepage only) sits above the topbar and
           both stick together, so the bar cannot scroll under the header. */}
       <div className="sticky top-0 z-30">
-        {notice?.enabled && (
+        {noticeEnabled && notice && (
           <NoticeBar
             text={notice.text}
             speedSeconds={notice.speedSeconds}
@@ -70,7 +99,7 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
           />
         )}
         <header className="border-b border-border bg-background/92 backdrop-blur-xl">
-        <div className="mx-auto flex h-[var(--topbar-h)] w-full max-w-[1280px] items-center gap-3 px-4 sm:px-6 md:gap-3.5 lg:px-8">
+        <div className="mx-auto flex h-[var(--header-h)] w-full max-w-[1280px] items-center gap-3 px-4 sm:px-6 md:gap-3.5 lg:px-8">
           <Link href="/" className="flex shrink-0 items-center" aria-label="Mad Krapow — home">
             <Image
               src={logoUrl ?? "/madkrapow-logo.webp"}

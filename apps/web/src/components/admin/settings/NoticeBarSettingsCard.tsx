@@ -96,6 +96,9 @@ export function NoticeBarSettingsCard() {
     setError(null);
     setSuccess(false);
 
+    // The form controls are disabled while `saving`, so the response below can
+    // replace the whole settings object without discarding an in-flight edit.
+
     try {
       const res = await fetch("/api/admin/notice-settings", {
         method: "PATCH",
@@ -189,6 +192,7 @@ export function NoticeBarSettingsCard() {
           <Switch
             id="notice-enabled"
             checked={settings.enabled}
+            disabled={saving}
             onCheckedChange={(checked) => update("enabled", checked)}
           />
         </div>
@@ -199,6 +203,7 @@ export function NoticeBarSettingsCard() {
             id="notice-text"
             value={settings.text}
             maxLength={200}
+            disabled={saving}
             onChange={(e) => update("text", e.target.value)}
             placeholder="Fresh Thai street food, cooked to order"
           />
@@ -218,6 +223,7 @@ export function NoticeBarSettingsCard() {
             max={NOTICE_SPEED_MAX}
             step={1}
             value={settings.speedSeconds}
+            disabled={saving}
             onChange={(e) => update("speedSeconds", Number(e.target.value))}
             className="w-full accent-[var(--ember)]"
           />
@@ -235,12 +241,14 @@ export function NoticeBarSettingsCard() {
                 id="notice-bg"
                 type="color"
                 value={settings.bgColor}
+                disabled={saving}
                 onChange={(e) => update("bgColor", e.target.value)}
                 className="h-9 w-12 cursor-pointer rounded-md border border-border bg-transparent"
               />
               <Input
                 aria-label="Background colour hex"
                 value={settings.bgColor}
+                disabled={saving}
                 onChange={(e) => update("bgColor", e.target.value)}
                 className="font-mono uppercase"
               />
@@ -254,12 +262,14 @@ export function NoticeBarSettingsCard() {
                 id="notice-fg"
                 type="color"
                 value={settings.textColor}
+                disabled={saving}
                 onChange={(e) => update("textColor", e.target.value)}
                 className="h-9 w-12 cursor-pointer rounded-md border border-border bg-transparent"
               />
               <Input
                 aria-label="Text colour hex"
                 value={settings.textColor}
+                disabled={saving}
                 onChange={(e) => update("textColor", e.target.value)}
                 className="font-mono uppercase"
               />

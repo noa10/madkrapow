@@ -1,19 +1,11 @@
-import { createClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
+import { createPublicClient } from '@/lib/supabase/public'
 import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 
 /**
- * Public, cookie-less client. Store settings are world-readable (the storefront
- * renders them), and avoiding cookies keeps this query usable inside
- * `unstable_cache`.
+ * Store settings are world-readable (the storefront renders them) and the read
+ * is cookie-less, which keeps it usable inside `unstable_cache`.
  */
-function createPublicClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } }
-  )
-}
 
 export type StoreSettings = {
   id: string

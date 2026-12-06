@@ -39,6 +39,7 @@ jobs:
           if [ "${missing}" != "0" ]; then
             printf '%s' "${response}" | jq -r '.reports[] | .date as $d | .missing_locally[] | "\($d) \(.order) short=\(.short_order_number // "-") state=\(.state // "-") ordered=\(.order_time // "-") total=\(.total)"'
             echo "::error::${missing} Grab order(s) have no local record"
+            echo "::notice::Repair one with POST /api/cron/grabfood/backfill?orderID=<id> (Bearer CRON_SECRET)"
             exit 1
           fi
 

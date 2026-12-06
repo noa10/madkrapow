@@ -114,10 +114,12 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
   // whatever is actually pinned, instead of a hardcoded pixel guess.
   useEffect(() => {
     const measure = () => {
-      const topbarHeight =
-        Number.parseFloat(
-          getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")
-        ) || 56;
+      // --topbar-h is `calc(--header-h + --notice-h)` and a custom-property
+      // calc() does not parse as a number, so sum the two inputs instead. The
+      // notice offset is published by the layout shell whenever the bar renders.
+      const rootStyles = getComputedStyle(document.documentElement);
+      const readPx = (name: string) => Number.parseFloat(rootStyles.getPropertyValue(name)) || 0;
+      const topbarHeight = readPx("--header-h") + readPx("--notice-h") || 56;
       const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
       const navHeight = isDesktop ? 0 : stickyNavRef.current?.offsetHeight ?? 0;
       const gap = isDesktop ? 24 : 8;

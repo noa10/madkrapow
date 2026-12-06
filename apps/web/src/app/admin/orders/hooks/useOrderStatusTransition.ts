@@ -27,7 +27,7 @@ interface UseOrderStatusTransitionArgs {
   deliveryType?: string | null
   /** Set only for a counter take-away the POS completed at payment. */
   kitchenStatus?: string | null
-  onStatusChange?: (newStatus: string) => void
+  onStatusChange?: (orderId: string, newStatus: string) => void
 }
 
 interface UseOrderStatusTransitionResult {
@@ -144,7 +144,7 @@ export function useOrderStatusTransition({
         const savedStatus = result.status ?? targetStatus
         if (serverRevision.current.version === requestVersion) {
           setOptimisticStatus(savedStatus)
-          onStatusChange?.(savedStatus)
+          onStatusChange?.(orderId, savedStatus)
         }
 
         if (result.already) {

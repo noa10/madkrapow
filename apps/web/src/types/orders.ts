@@ -1,5 +1,12 @@
 export type OrderTab = "preparing" | "ready" | "upcoming" | "history"
 
+/**
+ * Every tab, in display order. Single source of truth: the store's cache map,
+ * the realtime invalidation list and the status patch all iterate this, so
+ * adding or renaming a tab cannot leave one of them silently behind.
+ */
+export const ORDER_TABS: readonly OrderTab[] = ["preparing", "ready", "upcoming", "history"]
+
 export type OrderSource =
   | "web"
   | "telegram"

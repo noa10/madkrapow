@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Loader2, ShieldAlert } from "lucide-react"
 import { useRoleGuard } from "@/hooks/use-role-guard"
 import { NewOrderAlert } from "@/components/admin/NewOrderAlert"
@@ -36,6 +36,7 @@ export default function AdminOrdersPage() {
   const setDateRange = useAdminOrdersStore((s) => s.setDateRange)
   const setSourceFilter = useAdminOrdersStore((s) => s.setSourceFilter)
   const invalidateAllTabs = useAdminOrdersStore((s) => s.invalidateAllTabs)
+  const applyOrderStatus = useAdminOrdersStore((s) => s.applyOrderStatus)
 
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
   const [search, setSearch] = useState("")
@@ -82,6 +83,7 @@ export default function AdminOrdersPage() {
   const activeCache = caches[activeTab]
   const isLoading = activeCache.isLoading
   const error = activeCache.error
+  const hasLoaded = activeCache.hasLoaded
 
   // Sort then filter: the sort is stable and the filter is cheap enough to run
   // on every keystroke over the loaded tab (200-row ceiling).
@@ -104,6 +106,19 @@ export default function AdminOrdersPage() {
   const handleRefresh = () => {
     invalidateAllTabs()
   }
+
+  // A saved status is written straight into the cache so the card settles
+  // without waiting for a round trip, then every tab is marked dirty so the
+  // cached inactive tabs cannot keep showing the order in its old tab. The
+  // refetch runs in the background — the visible list no longer flashes to a
+  // skeleton (see useOrderTabQuery). Stable identity keeps memoized cards still.
+  const handleStatusChange = useCallback(
+    (orderId: string, newStatus: string) => {
+      applyOrderStatus(orderId, newStatus)
+      invalidateAllTabs()
+    },
+    [applyOrderStatus, invalidateAllTabs]
+  )
 
   const handleSourceFilterChange = (source: "all" | OrderSource) => {
     setSourceFilter(source)
@@ -142,7 +157,11 @@ export default function AdminOrdersPage() {
     )
   }
 
-  if (error) {
+  // A failure before the first successful load has nothing to fall back on, so
+  // it takes the whole page. Once rows are on screen, a failed background
+  // refresh only shows a banner — the merchant keeps working with the list they
+  // already have instead of losing metrics, tabs and rows to an error box.
+  if (error && !hasLoaded) {
     return (
       <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-8 text-center">
         <p className="text-red-400 text-sm">{error.message}</p>
@@ -155,6 +174,14 @@ export default function AdminOrdersPage() {
       <NewOrderAlert />
       <div className="space-y-4">
         <h1 className="text-xl font-bold font-heading text-foreground">Orders</h1>
+
+        {error && hasLoaded && (
+          <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-2">
+            <p className="text-xs text-red-400">
+              Couldn&apos;t refresh orders: {error.message}. Showing the last loaded list.
+            </p>
+          </div>
+        )}
 
         <OrdersMetricCards
           totalSalesCents={summaryTotalCents}
@@ -206,7 +233,7 @@ export default function AdminOrdersPage() {
                 <OrderCard
                   key={order.id}
                   order={order}
-                  onStatusChange={handleRefresh}
+                  onStatusChange={handleStatusChange}
                   onOpenItems={setPreviewOrder}
                 />
               ))}

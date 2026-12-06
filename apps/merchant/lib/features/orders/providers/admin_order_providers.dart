@@ -78,8 +78,12 @@ final adminOrdersProvider = FutureProvider.family<List<OrdersRow>, OrderTab>(
           fulfillmentType: 'asap',
         );
       case OrderTab.upcoming:
-        final bulk = await repo.fetchOrders(orderKind: 'bulk');
-        final scheduled = await repo.fetchOrders(fulfillmentType: 'schedule');
+        // Both queries are independent; awaiting them in sequence doubled the
+        // Upcoming tab's load time for no reason.
+        final [bulk, scheduled] = await Future.wait([
+          repo.fetchOrders(orderKind: 'bulk'),
+          repo.fetchOrders(fulfillmentType: 'schedule'),
+        ]);
         final merged = <String, OrdersRow>{};
         for (final o in [...bulk, ...scheduled]) {
           merged[o.id] = o;

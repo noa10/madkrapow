@@ -72,6 +72,7 @@ function clientFor(
                 delivery_type: deliveryType,
                 source,
                 kitchen_status: kitchenStatus,
+                order_number: 'MK-1001',
               },
               error: null,
             }
@@ -122,10 +123,17 @@ function auth(
   }
 }
 
+// The route hands the customer notification to `after()`, which the mock above
+// parks in `scheduledTasks`. Run them before asserting on the notification.
+async function flushScheduled() {
+  for (const task of scheduledTasks.splice(0)) await task()
+}
+
 describe('POST /api/admin/orders/[id]/status role gates', () => {
   beforeEach(() => {
     requireRoleMock.mockReset()
     sendOrderStatusNotificationMock.mockReset()
+    scheduledTasks.length = 0
     beginGrabOrderReadyMock.mockReset()
     sendGrabOrderReadyAckMock.mockReset()
     scheduledTasks.length = 0
@@ -166,7 +174,11 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
         new_value: { status: 'delivered' },
       }),
     ])
-    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered')
+    await flushScheduled()
+    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered', {
+      order_number: 'MK-1001',
+      source: 'counter',
+    })
   })
 
   it('does not complete an unpaid POS takeaway', async () => {
@@ -206,7 +218,11 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
         new_value: { status: 'delivered' },
       }),
     ])
-    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered')
+    await flushScheduled()
+    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered', {
+      order_number: 'MK-1001',
+      source: 'counter',
+    })
   })
 
   it('does not complete a ready POS takeaway if its status changed concurrently', async () => {
@@ -235,7 +251,11 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
         new_value: { status: 'delivered' },
       }),
     ])
-    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered')
+    await flushScheduled()
+    expect(sendOrderStatusNotificationMock).toHaveBeenCalledWith(ORDER_ID, 'delivered', {
+      order_number: 'MK-1001',
+      source: 'web',
+    })
   })
 
   it.each([

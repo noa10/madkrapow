@@ -1,5 +1,6 @@
 "use client"
 
+import { memo } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
@@ -174,11 +175,11 @@ function CustomerLine({
 
 interface OrderCardProps {
   order: Order
-  onStatusChange?: (newStatus: string) => void
+  onStatusChange?: (orderId: string, newStatus: string) => void
   onOpenItems?: (order: Order) => void
 }
 
-export function OrderCard({ order, onStatusChange, onOpenItems }: OrderCardProps) {
+function OrderCardComponent({ order, onStatusChange, onOpenItems }: OrderCardProps) {
   const router = useRouter()
   const {
     effectiveStatus,
@@ -383,3 +384,10 @@ export function OrderCard({ order, onStatusChange, onOpenItems }: OrderCardProps
     </>
   )
 }
+
+/**
+ * Rows are memoized: a realtime merge or a status change replaces only the
+ * affected row object, so the rest of the list skips re-rendering. Callbacks
+ * passed by the orders page are stable (`useCallback` / store setters).
+ */
+export const OrderCard = memo(OrderCardComponent)

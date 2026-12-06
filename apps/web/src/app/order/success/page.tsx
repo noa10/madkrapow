@@ -8,6 +8,7 @@ import { CheckCircle, Clock, Package, ArrowRight, Loader2, CreditCard, ExternalL
 import confetti from 'canvas-confetti'
 import { useCartStore } from '@/stores/cart'
 import { getBrowserClient } from '@/lib/supabase/client'
+import { orderSubtotalCents } from '@/lib/orders/money'
 import { Button } from '@/components/ui/button'
 import { PageContainer } from '@/components/layout/PageContainer'
 import { OrderSuccessSkeleton } from '@/components/ui/PageSkeleton'
@@ -442,7 +443,14 @@ function SuccessContent() {
                 <div className="border-t border-border mt-4 pt-4 space-y-2">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Subtotal</span>
-                    <span>{formatPrice(orderTotalCents)}</span>
+                    <span>
+                      {formatPrice(
+                        orderSubtotalCents({
+                          total_cents: orderTotalCents,
+                          delivery_fee_cents: deliveryFeeCents,
+                        }),
+                      )}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">Delivery Fee</span>
@@ -450,9 +458,7 @@ function SuccessContent() {
                   </div>
                   <div className="flex items-center justify-between font-semibold border-t border-border pt-2">
                     <span>Total</span>
-                    <span className="text-primary">
-                      {formatPrice(orderTotalCents + deliveryFeeCents)}
-                    </span>
+                    <span className="text-primary">{formatPrice(orderTotalCents)}</span>
                   </div>
                 </div>
               </div>

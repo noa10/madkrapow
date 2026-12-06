@@ -72,7 +72,13 @@ Cron routes (Bearer `CRON_SECRET`):
 |---|---|---|
 | `POST` | `/api/cron/grabfood/menu-restore` | Durable timed sold-out restoration. |
 | `POST` | `/api/cron/grabfood/replay` | Re-drive crashed/failed integration events. |
-| `POST` | `/api/cron/grabfood/reconcile` | MY-local daily reconciliation via List Orders. |
+| `POST` | `/api/cron/grabfood/reconcile` | MY-local reconciliation via List Orders (money + status). |
+
+Both the replay and reconcile routes are scheduled from GitHub Actions
+(`.github/workflows/grabfood-replay.yml`, every 10 min, and
+`grabfood-reconcile.yml`, every 15 min). Unschedule them and the reliability
+guarantees below do not hold: Grab retries a failed push a handful of times and
+then stops.
 
 ### 3. Order contract corrections
 
@@ -192,8 +198,16 @@ Cron routes (Bearer `CRON_SECRET`):
 
 - uses `merchantID` + `date` + `page` and pages until `more === false`;
 - uses Malaysia-time day boundaries (UTC+8), not UTC;
+- covers today and yesterday by default (`?date=` narrows it);
 - compares subtotal, merchant-funded discount and net merchant total;
 - reports missing-local, missing-on-Grab and field mismatches;
+- **repairs status**: a local order still behind Grab's `orderState` is caught
+  up through the same forward-only chain the Push Order State webhook uses
+  (`applyGrabStateTransitions`), and `channel_orders.external_status` is
+  refreshed. A lost callback therefore self-heals instead of stranding a ticket;
+- reports `stale_ready`: GrabFood orders in `ready` more than 60 minutes past
+  Grab's own `maxOrderReadyTime`. Grab never re-pushes a state we dropped, so
+  those need an operator;
 - returns 409 in `GRABFOOD_ENV=staging` because Grab documents List Orders as
   unavailable there (override with `?force=1` for a deliberate probe).
 
@@ -262,5 +276,10 @@ Supabase project only, after the staging project is provisioned.
 - The replay cron re-drives events; it does not auto-repair a failed order that
   was partially written outside the RPC. The RPC is atomic, so that case should
   not occur.
+- An event that never reached the database is unrecoverable from
+  `integration_events` — on 2026-12-06 a 30-minute Supabase outage (Vercel
+  returned 503/504 to every push for two orders) left no row at all. Status
+  repair therefore comes from List Orders via the reconcile cron, not from the
+  event log.
 - Reconciliation compares merchant-food values, not payouts or commissions.
   Payout reconciliation is a separate production-pilot task.

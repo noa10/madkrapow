@@ -1,0 +1,28 @@
+name: GrabFood Event Replay
+
+# Grab retries a failed push a handful of times and then gives up. This cron is
+# the POS-side safety net for events that were persisted but not applied (a
+# crash, a transient database error, or sustained CAS contention).
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Re-drive GrabFood events
+        run: |
+          # No -L on purpose: a redirect would forward the bearer token.
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST \
+            "${NEXT_PUBLIC_URL}/api/cron/grabfood/replay" \
+            -H "Authorization: Bearer ${CRON_SECRET}"
+        env:
+          NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

@@ -1,10 +1,20 @@
 /**
- * Daily GrabFood reconciliation (cron, Bearer CRON_SECRET).
+ * GrabFood reconciliation (cron, Bearer CRON_SECRET).
  *
  * Uses Grab's documented List Orders contract: merchantID + date + page,
  * paging until `more` is false. Grab caps the window at 30 days and may cache
  * results for up to 30 minutes. The local day boundary is Malaysia time
  * (UTC+8), not UTC.
+ *
+ * Two jobs, both driven by Grab's authoritative record:
+ *   1. Money — subtotal/discount/total must match the local order.
+ *   2. Status — a Push Order State callback can be lost (the 2026-12-06
+ *      outage swallowed every push for two orders and left them in `ready`
+ *      forever). Any local GrabFood order still ahead of Grab's `orderState` is
+ *      caught up through the same chain the webhook uses.
+ *
+ * It also reports `stale_ready`: GrabFood tickets sitting in `ready` well past
+ * Grab's own max ready time. Those are the ones no callback will ever close.
  *
  * List Orders is not available in Grab's staging environment; a staging run
  * therefore returns 409 unless ?force=1 is passed.
@@ -13,12 +23,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceClient } from '@/lib/supabase/server'
 import { createGrabFoodClient } from '@/lib/grabfood/client'
+import { applyGrabStateTransitions } from '@/app/api/integrations/grabfood/webhooks/handlers'
 import { env } from '@/lib/validators/env'
 
 export const dynamic = 'force-dynamic'
 
 const MYT_OFFSET_MS = 8 * 60 * 60 * 1000
 const DAY_MS = 86_400_000
+/** A `ready` ticket this long past Grab's max ready time is not "waiting for a rider". */
+const STALE_READY_MINUTES = 60
+/** Statuses a Grab push can still move out of. */
+const NON_TERMINAL = ['pending', 'paid', 'accepted', 'preparing', 'ready', 'picked_up']
 
 function mytDate(offsetDays = 0): string {
   return new Date(Date.now() + MYT_OFFSET_MS + offsetDays * DAY_MS).toISOString().slice(0, 10)
@@ -35,14 +50,194 @@ function mytDayBounds(date: string): { startUtc: string; endUtc: string } {
 interface ReconcileRow {
   external_order_id: string
   external_order_number: string | null
+  external_status: string | null
   orders:
-    | { status: string; subtotal_cents: number; discount_cents: number; total_cents: number }
-    | Array<{ status: string; subtotal_cents: number; discount_cents: number; total_cents: number }>
+    | {
+        id: string
+        status: string
+        subtotal_cents: number
+        discount_cents: number
+        total_cents: number
+      }
+    | Array<{
+        id: string
+        status: string
+        subtotal_cents: number
+        discount_cents: number
+        total_cents: number
+      }>
     | null
 }
 
 function localOrder(row: ReconcileRow) {
   return Array.isArray(row.orders) ? row.orders[0] : row.orders
+}
+
+interface DateReport {
+  date: string
+  grab_orders: number
+  local_orders: number
+  missing_locally: string[]
+  missing_on_grab: string[]
+  mismatches: Array<{
+    order: string
+    field: 'subtotal' | 'discount' | 'total'
+    grab: number
+    local: number
+  }>
+  status_fixes: Array<{ order: string; from: string; to: string; grab_state: string }>
+  status_conflicts: Array<{ order: string; status: string; grab_state: string; reason: string }>
+}
+
+async function reconcileDate(
+  grabOrders: Map<string, { orderState?: string; price?: { subtotal?: number; merchantFundPromo?: number } }>,
+  date: string,
+  supabase: ReturnType<typeof getServiceClient>
+): Promise<DateReport | { error: string }> {
+  const { startUtc, endUtc } = mytDayBounds(date)
+
+  const { data: localRows, error } = await supabase
+    .from('channel_orders')
+    .select(
+      'external_order_id, external_order_number, external_status, orders(id, status, subtotal_cents, discount_cents, total_cents)'
+    )
+    .eq('channel', 'grabfood')
+    .gte('created_at', startUtc)
+    .lt('created_at', endUtc)
+
+  if (error) return { error: `Local query failed: ${error.message}` }
+
+  const localById = new Map(
+    ((localRows ?? []) as unknown as ReconcileRow[]).map((row) => [row.external_order_id, row])
+  )
+
+  const report: DateReport = {
+    date,
+    grab_orders: grabOrders.size,
+    local_orders: localById.size,
+    missing_locally: [],
+    missing_on_grab: [],
+    mismatches: [],
+    status_fixes: [],
+    status_conflicts: [],
+  }
+
+  for (const [orderId, grabOrder] of grabOrders) {
+    const local = localById.get(orderId)
+    if (!local) {
+      report.missing_locally.push(orderId)
+      continue
+    }
+    const order = localOrder(local)
+    if (!order) continue
+    const grabSubtotal = grabOrder.price?.subtotal ?? 0
+    const grabDiscount = grabOrder.price?.merchantFundPromo ?? 0
+    const grabTotal = Math.max(grabSubtotal - grabDiscount, 0)
+    const label = local.external_order_number ?? orderId
+
+    if (Math.abs(grabSubtotal - order.subtotal_cents) > 0) {
+      report.mismatches.push({
+        order: label,
+        field: 'subtotal',
+        grab: grabSubtotal,
+        local: order.subtotal_cents,
+      })
+    }
+    if (Math.abs(grabDiscount - order.discount_cents) > 0) {
+      report.mismatches.push({
+        order: label,
+        field: 'discount',
+        grab: grabDiscount,
+        local: order.discount_cents,
+      })
+    }
+    if (Math.abs(grabTotal - order.total_cents) > 0) {
+      report.mismatches.push({ order: label, field: 'total', grab: grabTotal, local: order.total_cents })
+    }
+
+    // Status repair. A lost callback leaves the local order behind Grab; the
+    // same forward-only chain the webhook uses catches it up.
+    const grabState = grabOrder.orderState
+    if (!grabState) continue
+
+    // `external_status` is the last Grab state we recorded. An event that was
+    // dropped leaves it stale even when the order itself is already terminal,
+    // so refresh it whenever Grab tells us something newer.
+    if (grabState !== local.external_status) {
+      await supabase
+        .from('channel_orders')
+        .update({ external_status: grabState })
+        .eq('channel', 'grabfood')
+        .eq('external_order_id', orderId)
+    }
+
+    if (!NON_TERMINAL.includes(order.status)) continue
+    try {
+      const applied = await applyGrabStateTransitions(supabase, order.id, order.status, grabState)
+      if (applied.ok) {
+        if (applied.applied.length > 0) {
+          report.status_fixes.push({
+            order: label,
+            from: order.status,
+            to: applied.status,
+            grab_state: grabState,
+          })
+        }
+      } else {
+        report.status_conflicts.push({
+          order: label,
+          status: order.status,
+          grab_state: grabState,
+          reason: applied.reason,
+        })
+      }
+    } catch (err) {
+      report.status_conflicts.push({
+        order: label,
+        status: order.status,
+        grab_state: grabState,
+        reason: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
+  for (const orderId of localById.keys()) {
+    if (!grabOrders.has(orderId)) report.missing_on_grab.push(orderId)
+  }
+
+  return report
+}
+
+/**
+ * GrabFood tickets stranded in `ready`. Grab never re-pushes a state we already
+ * failed to record, so these need an operator (or the repair above) to close.
+ */
+async function staleReadyOrders(supabase: ReturnType<typeof getServiceClient>) {
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, display_code, created_at, channel_orders(raw_payload)')
+    .eq('source', 'grabfood')
+    .eq('status', 'ready')
+    .order('created_at', { ascending: true })
+    .limit(50)
+
+  if (error) throw error
+
+  const now = Date.now()
+  return (data ?? [])
+    .map((row) => {
+      const channel = Array.isArray(row.channel_orders) ? row.channel_orders[0] : row.channel_orders
+      const raw = (channel as { raw_payload?: Record<string, unknown> } | null)?.raw_payload
+      const estimation = raw?.orderReadyEstimation as { maxOrderReadyTime?: string } | undefined
+      const deadline = estimation?.maxOrderReadyTime
+        ? new Date(estimation.maxOrderReadyTime).getTime()
+        : new Date(row.created_at as string).getTime()
+      return {
+        order: (row.display_code as string) ?? (row.id as string),
+        minutes_late: Math.round((now - deadline) / 60_000),
+      }
+    })
+    .filter((row) => row.minutes_late >= STALE_READY_MINUTES)
 }
 
 export async function POST(req: NextRequest) {
@@ -58,18 +253,27 @@ export async function POST(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url)
-  const date = searchParams.get('date') ?? mytDate(-1)
+  const requested = searchParams.get('date')
   const force = searchParams.get('force') === '1'
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00+08:00`).getTime())) {
-    return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
-  }
-  // Grab only exposes the past 30 days (today inclusive).
-  if (date < mytDate(-30) || date > mytDate(0)) {
-    return NextResponse.json(
-      { error: 'date must be within the last 30 days (Malaysia time)' },
-      { status: 400 }
-    )
+  // A lost callback is only visible until Grab's record moves on, so the cron
+  // covers today and yesterday by default.
+  const dates = requested ? [requested] : [mytDate(0), mytDate(-1)]
+
+  for (const date of dates) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(new Date(`${date}T00:00:00+08:00`).getTime())
+    ) {
+      return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
+    }
+    // Grab only exposes the past 30 days (today inclusive).
+    if (date < mytDate(-30) || date > mytDate(0)) {
+      return NextResponse.json(
+        { error: 'date must be within the last 30 days (Malaysia time)' },
+        { status: 400 }
+      )
+    }
   }
   if (env.GRABFOOD_ENV === 'staging' && !force) {
     return NextResponse.json(
@@ -86,76 +290,37 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'GRABFOOD_MERCHANT_ID is not configured' }, { status: 400 })
   }
 
-  const { startUtc, endUtc } = mytDayBounds(date)
+  const supabase = getServiceClient()
 
   try {
-    const grab = await client.listAllOrders(merchantId, date)
-    const grabOrders = new Map((grab.orders ?? []).map((order) => [order.orderID, order]))
-
-    const supabase = getServiceClient()
-    const { data: localRows, error } = await supabase
-      .from('channel_orders')
-      .select(
-        'external_order_id, external_order_number, orders(status, subtotal_cents, discount_cents, total_cents)'
+    const reports: DateReport[] = []
+    for (const date of dates) {
+      const grab = await client.listAllOrders(merchantId, date)
+      const grabOrders = new Map(
+        (grab.orders ?? []).map((order) => [order.orderID, order])
       )
-      .eq('channel', 'grabfood')
-      .gte('created_at', startUtc)
-      .lt('created_at', endUtc)
-
-    if (error) {
-      return NextResponse.json({ error: `Local query failed: ${error.message}` }, { status: 500 })
+      const report = await reconcileDate(grabOrders, date, supabase)
+      if ('error' in report) {
+        return NextResponse.json({ error: report.error }, { status: 500 })
+      }
+      reports.push(report)
     }
 
-    const localById = new Map(
-      ((localRows ?? []) as unknown as ReconcileRow[]).map((row) => [row.external_order_id, row])
+    const staleReady = await staleReadyOrders(supabase)
+    const clean = reports.every(
+      (report) =>
+        report.missing_locally.length === 0 &&
+        report.missing_on_grab.length === 0 &&
+        report.mismatches.length === 0 &&
+        report.status_conflicts.length === 0
     )
 
-    const missingLocally: string[] = []
-    const missingOnGrab: string[] = []
-    const mismatches: Array<{
-      order: string
-      field: 'subtotal' | 'discount' | 'total'
-      grab: number
-      local: number
-    }> = []
-
-    for (const [orderId, grabOrder] of grabOrders) {
-      const local = localById.get(orderId)
-      if (!local) {
-        missingLocally.push(orderId)
-        continue
-      }
-      const order = localOrder(local)
-      if (!order) continue
-      const grabSubtotal = grabOrder.price?.subtotal ?? 0
-      const grabDiscount = grabOrder.price?.merchantFundPromo ?? 0
-      const grabTotal = Math.max(grabSubtotal - grabDiscount, 0)
-      const label = local.external_order_number ?? orderId
-
-      if (Math.abs(grabSubtotal - order.subtotal_cents) > 0) {
-        mismatches.push({ order: label, field: 'subtotal', grab: grabSubtotal, local: order.subtotal_cents })
-      }
-      if (Math.abs(grabDiscount - order.discount_cents) > 0) {
-        mismatches.push({ order: label, field: 'discount', grab: grabDiscount, local: order.discount_cents })
-      }
-      if (Math.abs(grabTotal - order.total_cents) > 0) {
-        mismatches.push({ order: label, field: 'total', grab: grabTotal, local: order.total_cents })
-      }
-    }
-
-    for (const orderId of localById.keys()) {
-      if (!grabOrders.has(orderId)) missingOnGrab.push(orderId)
-    }
-
     return NextResponse.json({
-      ok: missingLocally.length === 0 && missingOnGrab.length === 0 && mismatches.length === 0,
-      date,
-      window_utc: { start: startUtc, end: endUtc },
-      grab_orders: grabOrders.size,
-      local_orders: localById.size,
-      missing_locally: missingLocally,
-      missing_on_grab: missingOnGrab,
-      mismatches,
+      ok: clean && staleReady.length === 0,
+      dates,
+      reports,
+      status_fixes: reports.flatMap((report) => report.status_fixes),
+      stale_ready: staleReady,
     })
   } catch (err) {
     console.error('[GrabFood Reconcile] failed:', err)

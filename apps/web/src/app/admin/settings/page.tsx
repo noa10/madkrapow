@@ -4,6 +4,7 @@ import { BotSettingsSection } from "@/components/admin/BotSettingsSection";
 import { ReceiptSettingsCard } from "@/components/admin/settings/ReceiptSettingsCard";
 import { FulfilmentSettingsCard } from "@/components/admin/settings/FulfilmentSettingsCard";
 import { NoticeBarSettingsCard } from "@/components/admin/settings/NoticeBarSettingsCard";
+import { HubboPosHealthCard } from "@/components/admin/settings/HubboPosHealthCard";
 
 export default async function AdminSettingsPage() {
   const supabase = await getServerClient();
@@ -27,6 +28,8 @@ export default async function AdminSettingsPage() {
       <NoticeBarSettingsCard />
 
       <ReceiptSettingsCard />
+
+      <HubboPosHealthCard />
     </div>
   );
 }

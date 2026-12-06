@@ -13,6 +13,7 @@ import '../../../../generated/tables/customer_addresses.dart';
 import '../../../../generated/tables/customer_contacts.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../../cart/providers/cart_provider.dart';
+import '../../../menu/data/menu_repository.dart';
 import '../../../menu/providers/promo_preview_provider.dart';
 import '../../data/checkout_models.dart';
 import '../../providers/checkout_providers.dart';
@@ -534,6 +535,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
     final checkout = ref.watch(checkoutProvider);
     final profileAsync = ref.watch(profileProvider);
+    final storeSettingsAsync = ref.watch(storeSettingsProvider);
+    final deliveryEnabled = storeSettingsAsync.value?.deliveryEnabled ?? true;
+    final pickupEnabled = storeSettingsAsync.value?.pickupEnabled ?? true;
     final cart = ref.watch(cartProvider);
     final subtotal = ref.read(cartProvider.notifier).subtotalCents;
     final deliveryFee = checkout.deliveryQuote?.feeCents ?? 0;
@@ -549,7 +553,32 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final isQuoteReady =
         !isDelivery ||
         (checkout.deliveryQuote != null && !checkout.isQuoteExpired());
-    final canCheckout = !_isLoading && hasDeliveryAddress && isQuoteReady;
+    final isFulfilmentEnabled = isDelivery ? deliveryEnabled : pickupEnabled;
+    final canCheckout =
+        !_isLoading &&
+        hasDeliveryAddress &&
+        isQuoteReady &&
+        isFulfilmentEnabled;
+
+    // Mirror the server-side fulfilment switches: if the selected method was
+    // disabled while the cart was open, fall back to the available one
+    // (same pin logic as the web checkout's DeliveryTypeSelector).
+    if (isDelivery && !deliveryEnabled && pickupEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(checkoutProvider.notifier)
+            .setDeliveryType(DeliveryType.selfPickup);
+      });
+    } else if (!isDelivery && !pickupEnabled && deliveryEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(checkoutProvider.notifier).setDeliveryType(
+          DeliveryType.delivery,
+        );
+        if (checkout.deliveryAddress != null) _fetchDeliveryQuote();
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -573,6 +602,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               const SizedBox(height: 8),
               _DeliveryTypeSelector(
                 selected: checkout.deliveryType,
+                deliveryEnabled: deliveryEnabled,
+                pickupEnabled: pickupEnabled,
                 onChanged: (type) {
                   ref.read(checkoutProvider.notifier).setDeliveryType(type);
                   if (type == DeliveryType.delivery &&
@@ -1360,28 +1391,65 @@ class _DeliveryTypeSelector extends StatelessWidget {
   const _DeliveryTypeSelector({
     required this.selected,
     required this.onChanged,
+    this.deliveryEnabled = true,
+    this.pickupEnabled = true,
   });
 
   final DeliveryType selected;
   final ValueChanged<DeliveryType> onChanged;
+  final bool deliveryEnabled;
+  final bool pickupEnabled;
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<DeliveryType>(
-      segments: const [
-        ButtonSegment(
-          value: DeliveryType.delivery,
-          label: Text('Delivery'),
-          icon: Icon(Icons.delivery_dining),
+    if (!deliveryEnabled && !pickupEnabled) {
+      return const Text(
+        'Ordering is paused right now. Please check back shortly, or order '
+        'through GrabFood.',
+        style: TextStyle(fontSize: 13),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SegmentedButton<DeliveryType>(
+          segments: [
+            ButtonSegment(
+              value: DeliveryType.delivery,
+              label: const Text('Delivery'),
+              icon: const Icon(Icons.delivery_dining),
+              enabled: deliveryEnabled,
+            ),
+            ButtonSegment(
+              value: DeliveryType.selfPickup,
+              label: const Text('Self Pickup'),
+              icon: const Icon(Icons.store),
+              enabled: pickupEnabled,
+            ),
+          ],
+          selected: {selected},
+          onSelectionChanged: (set) => onChanged(set.first),
         ),
-        ButtonSegment(
-          value: DeliveryType.selfPickup,
-          label: Text('Self Pickup'),
-          icon: Icon(Icons.store),
-        ),
+        if (!deliveryEnabled)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Delivery is unavailable right now. Pick up your order at our '
+              'store — no delivery fee.',
+              style: TextStyle(fontSize: 12),
+            ),
+          )
+        else if (!pickupEnabled)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text(
+              'Pickup is not available right now. We deliver to your door via '
+              'Lalamove.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
       ],
-      selected: {selected},
-      onSelectionChanged: (set) => onChanged(set.first),
     );
   }
 }

@@ -25,6 +25,15 @@ abstract class AppEnv {
   )
   static final String storeAddress = _AppEnv.storeAddress;
 
+  /// Public GrabFood listing; used by the Grab order button.
+  @EnviedField(
+    varName: 'GRABFOOD_URL',
+    defaultValue:
+        'https://food.grab.com/my/en/restaurant/'
+        'mad-krapow-ttdi-jaya-delivery/1-C36JLBD2PFD3LA',
+  )
+  static final String grabFoodUrl = _AppEnv.grabFoodUrl;
+
   @EnviedField(varName: 'GOOGLE_WEB_CLIENT_ID', defaultValue: '')
   static final String googleWebClientId = _AppEnv.googleWebClientId;
 

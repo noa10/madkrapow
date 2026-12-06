@@ -124,13 +124,10 @@ export function HeroView({ deliveryEnabled = true, pickupEnabled = true }: HeroV
           </a>
         </div>
 
-        <p className="text-[13px] font-semibold text-muted-foreground">
-          Prefer GrabFood?{" "}
-          <GrabOrderLink
-            url={process.env.NEXT_PUBLIC_GRABFOOD_URL}
-            className="text-ember-text underline-offset-4 transition hover:underline"
-          />
-        </p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] font-semibold text-muted-foreground">
+          <span>Prefer GrabFood?</span>
+          <GrabOrderLink url={process.env.NEXT_PUBLIC_GRABFOOD_URL} />
+        </div>
       </div>
     </section>
   );

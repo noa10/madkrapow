@@ -16,7 +16,7 @@ describe('GrabOrderLink', () => {
     expect(html).toContain('href="https://r.grab.com/o/iIVba6Nf"')
     expect(html).toContain('target="_blank"')
     expect(html).toContain('rel="noopener noreferrer"')
-    expect(html).toContain('Order on the Grab app')
+    expect(html).toContain('Order on GrabFood')
   })
 
   it('falls back to the store link when the env value is a placeholder', () => {
@@ -25,9 +25,12 @@ describe('GrabOrderLink', () => {
     expect(html).not.toContain('href="#"')
   })
 
-  it('accepts custom copy and classes', () => {
-    const html = render({ className: 'text-sm font-bold', children: 'Grab it' })
-    expect(html).toContain('class="text-sm font-bold"')
-    expect(html).toContain('Grab it')
+  it('renders the Grab-green button with the wordmark and merges classes', () => {
+    const html = render({ className: 'w-fit' })
+    expect(html).toContain('bg-[#00B14F]')
+    expect(html).toContain('>grab<')
+    expect(html).toContain('rounded-full')
+    expect(html).toContain('w-fit')
+    expect(html).toContain('data-testid="grab-order-link"')
   })
 })

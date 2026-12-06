@@ -13,7 +13,9 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
     };
 
     return (
-      <div className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50", props.disabled ? "opacity-50 cursor-not-allowed" : "", className)}>
+      // A label, not a div: the visible track sits on top of the sr-only
+      // input, so without this clicks on the switch itself do nothing.
+      <label className={cn("relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50", props.disabled ? "opacity-50 cursor-not-allowed" : "", className)}>
         <input
           type="checkbox"
           className="peer sr-only"
@@ -28,7 +30,7 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
           )}
         />
         <span className="absolute inset-0 rounded-full bg-input peer-checked:bg-primary transition-colors" />
-      </div>
+      </label>
     );
   }
 );

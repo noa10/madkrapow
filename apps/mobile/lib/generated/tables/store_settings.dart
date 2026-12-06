@@ -43,6 +43,7 @@ class StoreSettingsRow extends SupabaseDataRow {
     int? bulkPackagingFeeCents,
     bool? bulkEnabled,
     bool? pickupEnabled,
+    bool? deliveryEnabled,
     bool? cutleryEnabled,
     bool? cutleryDefault,
     int? kitchenLeadMinutes,
@@ -87,6 +88,8 @@ class StoreSettingsRow extends SupabaseDataRow {
          if (bulkEnabled != null) 'bulk_enabled': supaSerialize(bulkEnabled),
           if (pickupEnabled != null)
             'pickup_enabled': supaSerialize(pickupEnabled),
+          if (deliveryEnabled != null)
+            'delivery_enabled': supaSerialize(deliveryEnabled),
           if (cutleryEnabled != null)
             'cutlery_enabled': supaSerialize(cutleryEnabled),
           if (cutleryDefault != null)
@@ -296,6 +299,15 @@ class StoreSettingsRow extends SupabaseDataRow {
       getField<bool>(pickupEnabledField, defaultValue: true)!;
   set pickupEnabled(bool value) => setField<bool>(pickupEnabledField, value);
 
+  /// Delivery Enabled field name
+  static const String deliveryEnabledField = 'delivery_enabled';
+
+  /// Delivery Enabled
+  bool get deliveryEnabled =>
+      getField<bool>(deliveryEnabledField, defaultValue: true)!;
+  set deliveryEnabled(bool value) =>
+      setField<bool>(deliveryEnabledField, value);
+
   /// Cutlery Enabled field name
   static const String cutleryEnabledField = 'cutlery_enabled';
 
@@ -450,6 +462,7 @@ class StoreSettingsRow extends SupabaseDataRow {
     int? bulkPackagingFeeCents,
     bool? bulkEnabled,
     bool? pickupEnabled,
+    bool? deliveryEnabled,
     bool? cutleryEnabled,
     bool? cutleryDefault,
     int? kitchenLeadMinutes,
@@ -492,6 +505,8 @@ class StoreSettingsRow extends SupabaseDataRow {
         data['bulk_packaging_fee_cents'],
     'bulk_enabled': supaSerialize(bulkEnabled) ?? data['bulk_enabled'],
     'pickup_enabled': supaSerialize(pickupEnabled) ?? data['pickup_enabled'],
+    'delivery_enabled':
+        supaSerialize(deliveryEnabled) ?? data['delivery_enabled'],
     'cutlery_enabled':
         supaSerialize(cutleryEnabled) ?? data['cutlery_enabled'],
     'cutlery_default':

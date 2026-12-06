@@ -8,8 +8,8 @@ import { triggerNewOrderAlert } from "@/components/admin/NewOrderAlert"
 import type { Order, OrderTab } from "@/types/orders"
 import { determineAffectedTabs } from "../utils/determineAffectedTabs"
 import { mergeRealtimeOrder } from "@/lib/orders/realtime"
+import { ORDER_TABS } from "@/types/orders"
 
-const ALL_TABS: readonly OrderTab[] = ["preparing", "ready", "upcoming", "history"]
 
 /** One refetch per tab per realtime burst window. */
 const INVALIDATION_DEBOUNCE_MS = 500
@@ -32,7 +32,7 @@ export function useRealtimeOrderUpdates() {
       if (tabs.length === 0) return
 
       const store = useAdminOrdersStore.getState()
-      if (tabs.length === ALL_TABS.length) {
+      if (tabs.length === ORDER_TABS.length) {
         store.invalidateAllTabs()
       } else {
         tabs.forEach((tab) => store.invalidateTab(tab))
@@ -65,7 +65,7 @@ export function useRealtimeOrderUpdates() {
           // The alert is intentionally immediate; only the cache refresh is
           // coalesced so a burst of inserts cannot storm the DB.
           triggerNewOrderAlert()
-          scheduleInvalidation(ALL_TABS)
+          scheduleInvalidation(ORDER_TABS)
         }
       )
       .on(
@@ -91,7 +91,7 @@ export function useRealtimeOrderUpdates() {
           store.setOrderTabAssignments(nextAssignments)
 
           // Also update the order in any tab caches that still contain it
-          ;(["preparing", "ready", "upcoming", "history"] as const).forEach((tab) => {
+          ORDER_TABS.forEach((tab) => {
             const cache = store.caches[tab]
             const idx = cache.orders.findIndex((o) => o.id === newRecord.id)
             if (idx !== -1) {
@@ -109,7 +109,7 @@ export function useRealtimeOrderUpdates() {
           const deleted = payload.old as Order
           const store = useAdminOrdersStore.getState()
 
-          ;(["preparing", "ready", "upcoming", "history"] as const).forEach((tab) => {
+          ORDER_TABS.forEach((tab) => {
             const cache = store.caches[tab]
             if (cache.orders.some((o) => o.id === deleted.id)) {
               store.setTabOrders(
@@ -129,7 +129,7 @@ export function useRealtimeOrderUpdates() {
         { event: "UPDATE", schema: "public", table: "lalamove_shipments" },
         (_payload: RealtimePostgresChangesPayload<{ order_id: string }>) => {
           // Delivery fee or driver info changed — refresh all tabs, once per burst.
-          scheduleInvalidation(ALL_TABS)
+          scheduleInvalidation(ORDER_TABS)
         }
       )
       .subscribe((status: string) => {

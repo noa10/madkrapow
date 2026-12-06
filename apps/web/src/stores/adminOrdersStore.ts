@@ -1,5 +1,6 @@
 import { create } from "zustand"
-import type { Order, OrderTab, DateRange } from "@/types/orders"
+import { ORDER_TABS, type Order, type OrderTab, type DateRange } from "@/types/orders"
+import { patchOrderInTabs } from "@/lib/orders/tab-cache"
 
 export type DateFilterValue = "today" | "weekly" | "monthly" | "custom"
 
@@ -12,6 +13,12 @@ export type SourceFilterValue = "all" | import("@/types/orders").OrderSource
 
 interface TabCache {
   orders: Order[]
+  /**
+   * True once this tab has completed a fetch, even an empty one. Distinguishes
+   * "never loaded" (show the skeleton) from "loaded, no orders" (show the empty
+   * state) so an empty tab does not flash the skeleton on every refetch.
+   */
+  hasLoaded: boolean
   isLoading: boolean
   error: Error | null
   lastFetchedAt: number
@@ -47,6 +54,7 @@ interface AdminOrdersActions {
 
 const initialTabCache = (): TabCache => ({
   orders: [],
+  hasLoaded: false,
   isLoading: false,
   error: null,
   lastFetchedAt: 0,
@@ -78,6 +86,7 @@ export const useAdminOrdersStore = create<AdminOrdersState & AdminOrdersActions>
         [tab]: {
           ...state.caches[tab],
           orders,
+          hasLoaded: true,
           isLoading: false,
           error: null,
           lastFetchedAt: Date.now(),
@@ -121,30 +130,17 @@ export const useAdminOrdersStore = create<AdminOrdersState & AdminOrdersActions>
     })),
 
   invalidateAllTabs: () =>
-    set((state) => ({
-      caches: {
-        preparing: {
-          ...state.caches.preparing,
+    set((state) => {
+      const caches = { ...state.caches }
+      for (const tab of ORDER_TABS) {
+        caches[tab] = {
+          ...caches[tab],
           lastFetchedAt: 0,
-          refetchTrigger: state.caches.preparing.refetchTrigger + 1,
-        },
-        ready: {
-          ...state.caches.ready,
-          lastFetchedAt: 0,
-          refetchTrigger: state.caches.ready.refetchTrigger + 1,
-        },
-        upcoming: {
-          ...state.caches.upcoming,
-          lastFetchedAt: 0,
-          refetchTrigger: state.caches.upcoming.refetchTrigger + 1,
-        },
-        history: {
-          ...state.caches.history,
-          lastFetchedAt: 0,
-          refetchTrigger: state.caches.history.refetchTrigger + 1,
-        },
-      },
-    })),
+          refetchTrigger: caches[tab].refetchTrigger + 1,
+        }
+      }
+      return { caches }
+    }),
 
   /**
    * Write a just-saved status into every cached copy of the order.
@@ -156,26 +152,14 @@ export const useAdminOrdersStore = create<AdminOrdersState & AdminOrdersActions>
    */
   applyOrderStatus: (orderId, status) =>
     set((state) => {
-      let nextCaches: TabCaches | null = null
-
-      for (const tab of ["preparing", "ready", "upcoming", "history"] as const) {
-        const cache = state.caches[tab]
-        const index = cache.orders.findIndex((o) => o.id === orderId)
-        if (index === -1) continue
-
-        const current = cache.orders[index]
-        if (current.status === status) continue
-
-        const orders = [...cache.orders]
-        orders[index] = { ...current, status }
-        nextCaches ??= { ...state.caches }
-        nextCaches[tab] = { ...cache, orders }
-      }
-
-      return nextCaches ? { caches: nextCaches } : state
+      const caches = patchOrderInTabs(state.caches, orderId, (order) =>
+        order.status === status ? order : { ...order, status }
+      )
+      return caches ? { caches } : state
     }),
 
-  setDateRange: (range) => set({ dateRange: range }),  setActiveDateFilter: (filter) => set({ activeDateFilter: filter }),
+  setDateRange: (range) => set({ dateRange: range }),
+  setActiveDateFilter: (filter) => set({ activeDateFilter: filter }),
   setCustomDateRange: (range) => set({ customDateRange: range }),
 
   setOrderTabAssignments: (assignments) => set({ orderTabAssignments: assignments }),

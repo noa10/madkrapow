@@ -32,9 +32,12 @@ export function useOrderTabQuery(tab: OrderTab) {
       // invalidation, a poll or a status change re-fetches in the background
       // while the cached rows stay on screen — flipping `isLoading` here used
       // to swap the whole list for <TabSkeleton /> on every order event.
-      const hasCachedOrders =
-        useAdminOrdersStore.getState().caches[tab].orders.length > 0
-      if (!hasCachedOrders) setTabLoading(tab, true)
+      //
+      // Gated on `hasLoaded`, not `orders.length`: a tab that legitimately has
+      // no orders yet has still loaded, and used to flash the skeleton on
+      // every refetch.
+      const hasLoaded = useAdminOrdersStore.getState().caches[tab].hasLoaded
+      if (!hasLoaded) setTabLoading(tab, true)
 
       try {
         let orders: Order[] = []

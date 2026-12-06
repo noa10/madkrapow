@@ -11,6 +11,7 @@ import '../../../../core/widgets/realtime_status_pill.dart';
 import '../../../auth/providers/admin_auth_providers.dart';
 import '../../../printing/providers/printer_providers.dart';
 import '../../providers/admin_order_providers.dart';
+import '../utils/realtime_refresh_debouncer.dart';
 import '../widgets/daily_date_picker.dart';
 import '../widgets/flat_order_list.dart';
 import '../widgets/order_stats_card.dart';
@@ -30,6 +31,16 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   RealtimeChannel? _realtimeChannel;
   Timer? _refreshTimer;
   AppLifecycleState? _lifecycleState;
+
+  /// The feed fires for every order row that changes anywhere, and a round of
+  /// kitchen taps or a POS settle produces several in a row. Coalesce them into
+  /// one list refresh instead of one fetch per event.
+  late final _realtimeRefresh = RealtimeRefreshDebouncer(
+    window: const Duration(milliseconds: 600),
+    onRefresh: () {
+      if (mounted) _invalidateCurrentTab();
+    },
+  );
 
   static const _tabs = [
     (label: 'Preparing', tab: OrderTab.preparing),
@@ -53,7 +64,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
     _realtimeChannel = repo.subscribeToNewOrders(
       onNewOrder: () {
         if (!mounted) return;
-        _invalidateCurrentTab();
+        _scheduleRealtimeRefresh();
         unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
       },
     );
@@ -71,6 +82,7 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
+    _realtimeRefresh.dispose();
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     if (_realtimeChannel != null) {
@@ -115,6 +127,8 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
     final tab = _tabs[_tabController.index].tab;
     ref.invalidate(adminOrdersProvider(tab));
   }
+
+  void _scheduleRealtimeRefresh() => _realtimeRefresh.schedule();
 
   @override
   Widget build(BuildContext context) {

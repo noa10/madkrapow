@@ -386,6 +386,26 @@ export async function processSubmitOrder(
   return result
 }
 
+/**
+ * Import an order from Grab's authoritative record when the Submit Order
+ * webhook never arrived — the 2026-12-06 outage swallowed pushes before they
+ * reached the database, so those orders have no local row at all.
+ *
+ * The import claims an integration event first, exactly like a delivery, so a
+ * backfilled order carries the same audit trail and is replay-safe.
+ */
+export async function importGrabOrder(
+  supabase: SupabaseClient,
+  payload: GrabSubmitOrderPayload,
+  eventKey: string
+): Promise<HandlerResult> {
+  const claim = await claimEvent(supabase, 'submit_order', payload, payload.orderID, eventKey)
+  if ('duplicate' in claim) return { status: 'duplicate' }
+  if ('busy' in claim) return { status: 'busy' }
+  if ('exhausted' in claim) return { status: 'error', detail: 'event retries exhausted' }
+  return processSubmitOrder(supabase, payload, claim.id, claim.attempts, null)
+}
+
 async function readOrderStatus(
   supabase: SupabaseClient,
   orderId: string

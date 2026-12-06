@@ -22,6 +22,9 @@ async function loadState(): Promise<HubboPosCircuitBreakerState> {
   const { data } = await supabase
     .from('store_settings')
     .select('hubbo_pos_circuit_state, hubbo_pos_last_error_at, hubbo_pos_last_sync_at')
+    // store_settings should hold one row; production also carries a demo row,
+    // so pin the oldest row — the same row the admin health card reads.
+    .order('created_at', { ascending: true })
     .limit(1)
     .single();
 
@@ -62,7 +65,17 @@ async function saveState(state: HubboPosCircuitBreakerState): Promise<void> {
       hubbo_pos_last_error_at: state.last_failure_at,
       hubbo_pos_last_sync_at: state.last_success_at,
     })
-    .eq('id', (await supabase.from('store_settings').select('id').limit(1).single()).data?.id);
+    .eq(
+      'id',
+      (
+        await supabase
+          .from('store_settings')
+          .select('id')
+          .order('created_at', { ascending: true })
+          .limit(1)
+          .single()
+      ).data?.id
+    );
 }
 
 export function checkCircuit(): void {

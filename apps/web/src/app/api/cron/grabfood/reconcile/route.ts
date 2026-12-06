@@ -23,6 +23,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceClient } from '@/lib/supabase/server'
 import { createGrabFoodClient } from '@/lib/grabfood/client'
+import { requireGrabFoodEnabled } from '@/lib/grabfood/guard'
+import { isGrabStateAhead } from '@/lib/grabfood/types'
 import { applyGrabStateTransitions } from '@/app/api/integrations/grabfood/webhooks/handlers'
 import { env } from '@/lib/validators/env'
 
@@ -30,8 +32,17 @@ export const dynamic = 'force-dynamic'
 
 const MYT_OFFSET_MS = 8 * 60 * 60 * 1000
 const DAY_MS = 86_400_000
-/** A `ready` ticket this long past Grab's max ready time is not "waiting for a rider". */
+/**
+ * A `ready` ticket this long past Grab's max ready time is worth looking at —
+ * but `maxOrderReadyTime` is Grab's food-ready deadline, not a rider
+ * assignment, so on a busy night this is normal. Reported as a warning.
+ */
 const STALE_READY_MINUTES = 60
+/**
+ * This far past the deadline is not a busy night: no callback is coming and
+ * the ticket needs a human. The workflow fails the run on these.
+ */
+const CRITICAL_READY_MINUTES = 180
 /** Statuses a Grab push can still move out of. */
 const NON_TERMINAL = ['pending', 'paid', 'accepted', 'preparing', 'ready', 'picked_up']
 
@@ -87,6 +98,8 @@ interface DateReport {
   }>
   status_fixes: Array<{ order: string; from: string; to: string; grab_state: string }>
   status_conflicts: Array<{ order: string; status: string; grab_state: string; reason: string }>
+  /** Writes that failed outright — never silently swallowed. */
+  errors: string[]
 }
 
 async function reconcileDate(
@@ -120,6 +133,7 @@ async function reconcileDate(
     mismatches: [],
     status_fixes: [],
     status_conflicts: [],
+    errors: [],
   }
 
   for (const [orderId, grabOrder] of grabOrders) {
@@ -160,15 +174,20 @@ async function reconcileDate(
     const grabState = grabOrder.orderState
     if (!grabState) continue
 
-    // `external_status` is the last Grab state we recorded. An event that was
-    // dropped leaves it stale even when the order itself is already terminal,
-    // so refresh it whenever Grab tells us something newer.
-    if (grabState !== local.external_status) {
-      await supabase
+    // `external_status` is the last Grab state we recorded. A dropped event
+    // leaves it behind even when the order itself is already terminal, so
+    // refresh it — but only forwards: List Orders may answer from a cache up to
+    // 30 minutes old, and this value is what the admin delivery card shows.
+    if (isGrabStateAhead(grabState, local.external_status)) {
+      const { error: statusError } = await supabase
         .from('channel_orders')
         .update({ external_status: grabState })
         .eq('channel', 'grabfood')
         .eq('external_order_id', orderId)
+      if (statusError) {
+        console.error('[GrabFood Reconcile] external_status update failed:', statusError.message)
+        report.errors.push(`${label}: external_status update failed: ${statusError.message}`)
+      }
     }
 
     if (!NON_TERMINAL.includes(order.status)) continue
@@ -238,6 +257,7 @@ async function staleReadyOrders(supabase: ReturnType<typeof getServiceClient>) {
       }
     })
     .filter((row) => row.minutes_late >= STALE_READY_MINUTES)
+    .map((row) => ({ ...row, critical: row.minutes_late >= CRITICAL_READY_MINUTES }))
 }
 
 export async function POST(req: NextRequest) {
@@ -250,6 +270,14 @@ export async function POST(req: NextRequest) {
   const client = createGrabFoodClient()
   if (client.isMock) {
     return NextResponse.json({ skipped: true, message: 'GrabFood is in mock mode' })
+  }
+
+  // Same kill switch the Push webhook and the replay cron honour. Reading
+  // Grab's record and moving local orders while the integration is switched
+  // off is exactly the asymmetry that lets a disabled integration keep acting.
+  const disabled = requireGrabFoodEnabled()
+  if (disabled) {
+    return NextResponse.json({ skipped: true, reason: disabled.error })
   }
 
   const { searchParams } = new URL(req.url)
@@ -312,11 +340,14 @@ export async function POST(req: NextRequest) {
         report.missing_locally.length === 0 &&
         report.missing_on_grab.length === 0 &&
         report.mismatches.length === 0 &&
-        report.status_conflicts.length === 0
+        report.status_conflicts.length === 0 &&
+        report.errors.length === 0
     )
 
     return NextResponse.json({
-      ok: clean && staleReady.length === 0,
+      // A ticket merely past its ready deadline is a warning, not a failure —
+      // only a `critical` one means no callback is coming.
+      ok: clean && !staleReady.some((row) => row.critical),
       dates,
       reports,
       status_fixes: reports.flatMap((report) => report.status_fixes),

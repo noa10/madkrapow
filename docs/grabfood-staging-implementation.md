@@ -203,13 +203,29 @@ then stops.
 - reports missing-local, missing-on-Grab and field mismatches;
 - **repairs status**: a local order still behind Grab's `orderState` is caught
   up through the same forward-only chain the Push Order State webhook uses
-  (`applyGrabStateTransitions`), and `channel_orders.external_status` is
-  refreshed. A lost callback therefore self-heals instead of stranding a ticket;
+  (`applyGrabStateTransitions`). A lost callback therefore self-heals instead of
+  stranding a ticket;
+- refreshes `channel_orders.external_status` **forwards only**
+  (`isGrabStateAhead`, `lib/grabfood/types.ts`). List Orders can answer from a
+  cache up to 30 minutes old, so an older state must never overwrite a newer one
+  a Push callback already recorded — that card is shown to staff. Cancellation is
+  the exception: it always wins, and nothing un-terminates it;
 - reports `stale_ready`: GrabFood orders in `ready` more than 60 minutes past
-  Grab's own `maxOrderReadyTime`. Grab never re-pushes a state we dropped, so
-  those need an operator;
+  Grab's own `maxOrderReadyTime`, each flagged `critical` past 180 minutes. The
+  deadline is a *food-ready* time, not a rider assignment, so a busy night
+  legitimately exceeds 60 minutes: the workflow warns for those and only fails
+  the run on `critical` ones;
+- honours `requireGrabFoodEnabled()`, the same kill switch the webhook and the
+  replay cron use — a disabled integration does not read Grab or move orders;
 - returns 409 in `GRABFOOD_ENV=staging` because Grab documents List Orders as
   unavailable there (override with `?force=1` for a deliberate probe).
+
+The two workflows fail the run only on conditions a human must act on:
+`missing_locally` (a Grab order that never landed — the outage class),
+`status_conflicts`, and failed writes. Money mismatches and non-critical
+`stale_ready` tickets produce `::warning::` lines instead; the replay workflow
+fails when any individual event ends in `status: "error"`, since the route
+itself always reports `ok: true` for the run.
 
 ## Configuration
 

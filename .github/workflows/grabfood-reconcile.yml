@@ -28,22 +28,56 @@ jobs:
 
           if [ "$(printf '%s' "${response}" | jq -r '.skipped // false')" = "true" ]; then
             echo "GrabFood is not active; nothing to reconcile."
+            printf '%s' "${response}" | jq -r '.reason // empty'
             exit 0
+          fi
+
+          # An order Grab knows about that never landed locally is the exact
+          # "callback swallowed before the insert" class from the 2026-12-06
+          # outage. It cannot be repaired from Grab's side and needs a human.
+          missing=$(printf '%s' "${response}" | jq -r '[.reports[]?.missing_locally[]?] | length')
+          if [ "${missing}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.reports[] | .date as $d | .missing_locally[] | "\($d) \(.)"'
+            echo "::error::${missing} Grab order(s) have no local record"
+            exit 1
           fi
 
           conflicts=$(printf '%s' "${response}" | jq -r '[.reports[]?.status_conflicts[]?] | length')
           if [ "${conflicts}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.reports[]?.status_conflicts[]? | "\(.order): \(.status) vs \(.grab_state) — \(.reason)"'
             echo "::error::${conflicts} GrabFood order(s) could not be reconciled automatically"
             exit 1
           fi
 
-          # A ticket still in `ready` an hour past Grab's own ready deadline will
-          # never close on its own: Grab does not re-push a state we dropped.
+          # A failed write is a silent repair that did not happen.
+          errors=$(printf '%s' "${response}" | jq -r '[.reports[]?.errors[]?] | length')
+          if [ "${errors}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.reports[]?.errors[]?'
+            echo "::error::${errors} reconcile write(s) failed"
+            exit 1
+          fi
+
+          # Money drift is reported, not paged: Grab's numbers are authoritative
+          # for the payout, and a human has to decide what to book.
+          drift=$(printf '%s' "${response}" | jq -r '[.reports[]?.mismatches[]?] | length')
+          if [ "${drift}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.reports[]?.mismatches[]? | "\(.order): \(.field) grab=\(.grab) local=\(.local)"'
+            echo "::warning::${drift} GrabFood money mismatch(es) — review against the payout report"
+          fi
+
+          # A ticket past Grab's ready deadline is common on a busy night
+          # (`maxOrderReadyTime` is a food-ready deadline, not a rider
+          # assignment). Only one that is far past it fails the run: Grab never
+          # re-pushes a state we dropped, so nothing will close it on its own.
           stale=$(printf '%s' "${response}" | jq -r '.stale_ready | length')
           if [ "${stale}" != "0" ]; then
-            printf '%s' "${response}" | jq -r '.stale_ready[] | "\(.order): \(.minutes_late) min past Grab ready time"'
-            echo "::error::${stale} GrabFood order(s) stranded in ready"
-            exit 1
+            printf '%s' "${response}" | jq -r '.stale_ready[] | "\(.order): \(.minutes_late) min past Grab ready time (critical=\(.critical))"'
+            critical=$(printf '%s' "${response}" | jq -r '[.stale_ready[] | select(.critical)] | length')
+            if [ "${critical}" != "0" ]; then
+              echo "::error::${critical} GrabFood order(s) stranded in ready"
+              exit 1
+            fi
+            echo "::warning::${stale} GrabFood order(s) past their ready deadline — likely waiting on a rider"
           fi
         env:
           NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}

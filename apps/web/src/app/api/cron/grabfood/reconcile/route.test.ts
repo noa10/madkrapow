@@ -10,10 +10,15 @@ const state = vi.hoisted(() => ({
   updates: [] as Array<{ table: string; patch: Record<string, unknown> }>,
   applyCalls: [] as Array<[string, string, string]>,
   listError: null as null | Error,
+  updateError: null as null | Error,
+  disabled: null as null | { error: string },
 }))
 
 vi.mock('@/lib/validators/env', () => ({
   env: { CRON_SECRET: 'secret', GRABFOOD_MERCHANT_ID: 'merchant', GRABFOOD_ENV: 'production' },
+}))
+vi.mock('@/lib/grabfood/guard', () => ({
+  requireGrabFoodEnabled: () => state.disabled,
 }))
 vi.mock('@/lib/grabfood/client', () => ({
   createGrabFoodClient: () => ({
@@ -71,7 +76,7 @@ class Query {
   async run() {
     if (this.op === 'update') {
       state.updates.push({ table: this.table, patch: this.patch ?? {} })
-      return { data: null, error: null }
+      return { data: null, error: state.updateError }
     }
     if (this.table === 'channel_orders') return { data: state.channelOrders, error: null }
     return { data: state.readyOrders, error: null }
@@ -113,6 +118,8 @@ beforeEach(() => {
   state.updates = []
   state.applyCalls = []
   state.listError = null
+  state.updateError = null
+  state.disabled = null
   vi.restoreAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -187,7 +194,7 @@ describe('GrabFood reconcile cron', () => {
     ]
     const body = await (await POST(request())).json()
     expect(body.stale_ready).toEqual([
-      { order: 'MK-496', minutes_late: expect.any(Number) },
+      { order: 'MK-496', minutes_late: expect.any(Number), critical: true },
     ])
     expect(body.stale_ready[0].minutes_late).toBeGreaterThan(60)
     expect(body.ok).toBe(false)
@@ -211,5 +218,79 @@ describe('GrabFood reconcile cron', () => {
     state.channelOrders = []
     const body = await (await POST(request())).json()
     expect(body.reports[0].missing_locally).toEqual(['GF-1'])
+  })
+
+  it('does not move external_status backwards on a cached Grab answer', async () => {
+    // Grab may serve List Orders from a 30-minute cache. A real callback has
+    // already pushed the order further along than this run can see.
+    state.channelOrders[0].external_status = 'COLLECTED'
+    state.grabOrders[0].orderState = 'ACCEPTED'
+    state.apply = { ok: true, applied: [], status: 'ready', contended: false }
+    const body = await (await POST(request())).json()
+    expect(state.updates).toEqual([])
+    expect(body.ok).toBe(true)
+  })
+
+  it('still records a cancellation over a later state', async () => {
+    state.channelOrders[0].external_status = 'ACCEPTED'
+    state.grabOrders[0].orderState = 'CANCELLED'
+    state.apply = { ok: true, applied: ['cancelled'], status: 'cancelled', contended: false }
+    await POST(request())
+    expect(state.updates).toEqual([
+      { table: 'channel_orders', patch: { external_status: 'CANCELLED' } },
+    ])
+  })
+
+  it('surfaces a failed write instead of swallowing it', async () => {
+    state.updateError = new Error('connection reset')
+    const body = await (await POST(request())).json()
+    expect(body.reports[0].errors).toEqual([
+      'GF-678: external_status update failed: connection reset',
+    ])
+    expect(body.ok).toBe(false)
+  })
+
+  it('skips entirely when the GrabFood kill switch is off', async () => {
+    state.disabled = { error: 'GrabFood integration is disabled' }
+    const res = await POST(request())
+    const body = await res.json()
+    expect(body.skipped).toBe(true)
+    expect(state.applyCalls).toHaveLength(0)
+    expect(state.updates).toEqual([])
+  })
+
+  it('marks a ticket far past its ready deadline as critical', async () => {
+    state.readyOrders = [
+      {
+        id: 'order-4',
+        display_code: 'MK-786',
+        created_at: '2026-12-06T05:26:07.000Z',
+        channel_orders: [
+          { raw_payload: { orderReadyEstimation: { maxOrderReadyTime: '2026-12-06T06:11:05.000Z' } } },
+        ],
+      },
+    ]
+    const body = await (await POST(request())).json()
+    expect(body.stale_ready[0].critical).toBe(true)
+    expect(body.ok).toBe(false)
+  })
+
+  it('warns, but does not fail, on a ticket merely waiting for a rider', async () => {
+    const readyDeadline = new Date(Date.now() - 90 * 60_000).toISOString()
+    state.readyOrders = [
+      {
+        id: 'order-5',
+        display_code: 'MK-900',
+        created_at: readyDeadline,
+        channel_orders: [
+          { raw_payload: { orderReadyEstimation: { maxOrderReadyTime: readyDeadline } } },
+        ],
+      },
+    ]
+    const body = await (await POST(request())).json()
+    expect(body.stale_ready).toEqual([
+      { order: 'MK-900', minutes_late: expect.any(Number), critical: false },
+    ])
+    expect(body.ok).toBe(true)
   })
 })

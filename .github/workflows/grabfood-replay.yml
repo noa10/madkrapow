@@ -19,10 +19,26 @@ jobs:
       - name: Re-drive GrabFood events
         run: |
           # No -L on purpose: a redirect would forward the bearer token.
-          curl --fail-with-body --silent --show-error --max-time 60 \
+          response=$(curl --fail-with-body --silent --show-error --max-time 60 \
             -X POST \
             "${NEXT_PUBLIC_URL}/api/cron/grabfood/replay" \
-            -H "Authorization: Bearer ${CRON_SECRET}"
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          printf '%s' "${response}" | jq .
+
+          if [ "$(printf '%s' "${response}" | jq -r '.skipped // false')" = "true" ]; then
+            echo "GrabFood is not active; nothing to replay."
+            exit 0
+          fi
+
+          # The route reports `ok: true` for the run itself, so a per-event
+          # failure is only visible in the body. An event that fails here has
+          # already exhausted Grab's retries.
+          failed=$(printf '%s' "${response}" | jq -r '[.replayed[]? | select(.status == "error")] | length')
+          if [ "${failed}" != "0" ]; then
+            printf '%s' "${response}" | jq -r '.replayed[] | select(.status == "error") | "\(.id): \(.detail // "error")"'
+            echo "::error::${failed} GrabFood event(s) failed to replay"
+            exit 1
+          fi
         env:
           NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}

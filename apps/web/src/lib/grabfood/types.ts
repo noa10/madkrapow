@@ -204,6 +204,62 @@ export const GRAB_STATES_WITHOUT_KITCHEN_TRANSITION = new Set([
   'DriverArrived',
 ])
 
+/**
+ * How far along an order is, for keeping `channel_orders.external_status`
+ * monotonic. List Orders may serve an answer cached for up to 30 minutes, so a
+ * reconcile run can legitimately read a state *older* than the one a Push
+ * callback already recorded — and that card is rendered to staff.
+ */
+const GRAB_STATE_RANK: Record<string, number> = {
+  ACCEPTED: 1,
+  BILL_PAID: 2,
+  DRIVER_ALLOCATED: 3,
+  DRIVER_ARRIVED: 4,
+  COLLECTED: 5,
+  DELIVERED: 6,
+  COMPLETED: 6,
+}
+
+const GRAB_CANCELLED_STATES = new Set(['CANCELLED', 'FAILED', 'REFUNDED'])
+const GRAB_DELIVERED_STATES = new Set(['DELIVERED', 'COMPLETED'])
+
+/** Legacy TitleCase values from the previous implementation. */
+const LEGACY_STATE_NAMES: Record<string, string> = {
+  Accepted: 'ACCEPTED',
+  DriverAssigned: 'DRIVER_ALLOCATED',
+  DriverArrived: 'DRIVER_ARRIVED',
+  Collected: 'COLLECTED',
+  Completed: 'COMPLETED',
+  Cancelled: 'CANCELLED',
+  Failed: 'FAILED',
+  Refunded: 'REFUNDED',
+}
+
+function canonicalState(state: string): string {
+  return LEGACY_STATE_NAMES[state] ?? state
+}
+
+/**
+ * Whether `incoming` is worth recording over `current`. Cancellation always
+ * wins (it is definitive), a terminal state is never un-terminated, and an
+ * unknown incoming state never overwrites one we can rank.
+ */
+export function isGrabStateAhead(incoming: string, current: string | null | undefined): boolean {
+  if (!current) return true
+
+  const next = canonicalState(incoming)
+  const prev = canonicalState(current)
+  if (next === prev) return false
+  if (GRAB_CANCELLED_STATES.has(next)) return true
+  if (GRAB_CANCELLED_STATES.has(prev) || GRAB_DELIVERED_STATES.has(prev)) return false
+
+  const nextRank = GRAB_STATE_RANK[next]
+  const prevRank = GRAB_STATE_RANK[prev]
+  if (nextRank === undefined) return false
+  if (prevRank === undefined) return true
+  return nextRank > prevRank
+}
+
 // ---------------------------------------------------------------------------
 // Menu (Get Menu / Push Grab Menu)
 // ---------------------------------------------------------------------------

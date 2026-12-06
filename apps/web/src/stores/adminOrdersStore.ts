@@ -37,6 +37,7 @@ interface AdminOrdersActions {
   setTabError: (tab: OrderTab, error: Error | null) => void
   invalidateTab: (tab: OrderTab) => void
   invalidateAllTabs: () => void
+  applyOrderStatus: (orderId: string, status: string) => void
   setDateRange: (range: DateRange) => void
   setActiveDateFilter: (filter: DateFilterValue) => void
   setCustomDateRange: (range: CustomDateRange) => void
@@ -145,8 +146,36 @@ export const useAdminOrdersStore = create<AdminOrdersState & AdminOrdersActions>
       },
     })),
 
-  setDateRange: (range) => set({ dateRange: range }),
-  setActiveDateFilter: (filter) => set({ activeDateFilter: filter }),
+  /**
+   * Write a just-saved status into every cached copy of the order.
+   *
+   * The status route already told us the new status, so the card can settle
+   * without a round trip. This only patches the row in place — tab membership
+   * is left to the realtime feed, which knows when an order has moved from
+   * Preparing to Ready and invalidates that tab.
+   */
+  applyOrderStatus: (orderId, status) =>
+    set((state) => {
+      let nextCaches: TabCaches | null = null
+
+      for (const tab of ["preparing", "ready", "upcoming", "history"] as const) {
+        const cache = state.caches[tab]
+        const index = cache.orders.findIndex((o) => o.id === orderId)
+        if (index === -1) continue
+
+        const current = cache.orders[index]
+        if (current.status === status) continue
+
+        const orders = [...cache.orders]
+        orders[index] = { ...current, status }
+        nextCaches ??= { ...state.caches }
+        nextCaches[tab] = { ...cache, orders }
+      }
+
+      return nextCaches ? { caches: nextCaches } : state
+    }),
+
+  setDateRange: (range) => set({ dateRange: range }),  setActiveDateFilter: (filter) => set({ activeDateFilter: filter }),
   setCustomDateRange: (range) => set({ customDateRange: range }),
 
   setOrderTabAssignments: (assignments) => set({ orderTabAssignments: assignments }),

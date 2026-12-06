@@ -74,7 +74,7 @@ describe('status transition response', () => {
       ok: true, json: async () => ({ success: true, status: 'delivered' }),
     })
     expect(setOptimisticStatus).toHaveBeenCalledWith('ready')
-    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('delivered'))
+    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('order-1', 'delivered'))
     expect(setOptimisticStatus).toHaveBeenLastCalledWith('delivered')
     expect(addToast).toHaveBeenCalledWith({ type: 'success', title: 'Order marked as Delivered' })
   })
@@ -85,7 +85,7 @@ describe('status transition response', () => {
     ['malformed JSON', async () => { throw new SyntaxError('bad JSON') }],
   ])('falls back to the requested status for %s', async (_label, json) => {
     const { onStatusChange, setOptimisticStatus } = startTransition({ ok: true, json })
-    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('ready'))
+    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('order-1', 'ready'))
     expect(setOptimisticStatus).toHaveBeenLastCalledWith('ready')
     expect(addToast).toHaveBeenCalledWith({ type: 'success', title: 'Order marked as Ready' })
   })
@@ -107,7 +107,7 @@ describe('status transition response', () => {
       json: async () => ({ success: true, status: 'ready', already: true }),
     })
 
-    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('ready'))
+    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('order-1', 'ready'))
     expect(setOptimisticStatus).toHaveBeenLastCalledWith('ready')
     expect(addToast).toHaveBeenCalledWith({
       type: 'success',
@@ -169,7 +169,7 @@ describe('counter take-away completion', () => {
     })
     expect(modal).toBeNull()
     expect(setOptimisticStatus).toHaveBeenCalledWith('delivered')
-    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('delivered'))
+    await vi.waitFor(() => expect(onStatusChange).toHaveBeenCalledWith('order-1', 'delivered'))
     expect(addToast).toHaveBeenCalledWith({ type: 'success', title: 'Order marked as Delivered' })
   })
 

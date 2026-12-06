@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Loader2, ShieldAlert } from "lucide-react"
 import { useRoleGuard } from "@/hooks/use-role-guard"
 import { NewOrderAlert } from "@/components/admin/NewOrderAlert"
@@ -36,6 +36,7 @@ export default function AdminOrdersPage() {
   const setDateRange = useAdminOrdersStore((s) => s.setDateRange)
   const setSourceFilter = useAdminOrdersStore((s) => s.setSourceFilter)
   const invalidateAllTabs = useAdminOrdersStore((s) => s.invalidateAllTabs)
+  const applyOrderStatus = useAdminOrdersStore((s) => s.applyOrderStatus)
 
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc")
   const [search, setSearch] = useState("")
@@ -104,6 +105,19 @@ export default function AdminOrdersPage() {
   const handleRefresh = () => {
     invalidateAllTabs()
   }
+
+  // A saved status is written straight into the cache so the card settles
+  // without waiting for a round trip, then every tab is marked dirty so the
+  // cached inactive tabs cannot keep showing the order in its old tab. The
+  // refetch runs in the background — the visible list no longer flashes to a
+  // skeleton (see useOrderTabQuery). Stable identity keeps memoized cards still.
+  const handleStatusChange = useCallback(
+    (orderId: string, newStatus: string) => {
+      applyOrderStatus(orderId, newStatus)
+      invalidateAllTabs()
+    },
+    [applyOrderStatus, invalidateAllTabs]
+  )
 
   const handleSourceFilterChange = (source: "all" | OrderSource) => {
     setSourceFilter(source)
@@ -206,7 +220,7 @@ export default function AdminOrdersPage() {
                 <OrderCard
                   key={order.id}
                   order={order}
-                  onStatusChange={handleRefresh}
+                  onStatusChange={handleStatusChange}
                   onOpenItems={setPreviewOrder}
                 />
               ))}

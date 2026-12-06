@@ -28,7 +28,13 @@ export function useOrderTabQuery(tab: OrderTab) {
     const supabase = getBrowserClient()
 
     const fetchTabOrders = async () => {
-      setTabLoading(tab, true)
+      // Only the first load of a tab shows the skeleton. A realtime
+      // invalidation, a poll or a status change re-fetches in the background
+      // while the cached rows stay on screen — flipping `isLoading` here used
+      // to swap the whole list for <TabSkeleton /> on every order event.
+      const hasCachedOrders =
+        useAdminOrdersStore.getState().caches[tab].orders.length > 0
+      if (!hasCachedOrders) setTabLoading(tab, true)
 
       try {
         let orders: Order[] = []

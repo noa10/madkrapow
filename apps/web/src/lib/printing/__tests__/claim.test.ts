@@ -30,7 +30,14 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 
 vi.mock('../store-settings', () => ({
-  loadPrintStoreSettings: async () => ({
+  loadPrintStoreSettings: async () => readSettings(),
+  loadPrintStoreSettingsCached: async () => readSettings(),
+  charsPerLineFor: () => 48,
+  DEFAULT_PRINT_STORE_SETTINGS: {},
+}))
+
+function readSettings() {
+  return {
     storeName: 'Mad Krapow Subang Permai',
     address: '',
     phone: '',
@@ -40,10 +47,8 @@ vi.mock('../store-settings', () => ({
     taxRatePercent: 6,
     paperWidth: '80',
     autoPrintEnabled,
-  }),
-  charsPerLineFor: () => 48,
-  DEFAULT_PRINT_STORE_SETTINGS: {},
-}))
+  }
+}
 
 vi.mock('../order-loader', () => ({
   loadPrintOrder: async (_client: unknown, orderId: string) =>

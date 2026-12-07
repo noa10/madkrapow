@@ -16,7 +16,9 @@
  *                mixed-content blocking) -> renders via the app API -> prints.
  *
  * Config (env): APP_URL, PRINT_BRIDGE_SECRET, PRINTER_HOST, PRINTER_PORT,
- * BRIDGE_PORT, POLL_MS, BRIDGE_TOKEN (optional: require it on /print).
+ * BRIDGE_PORT, POLL_MS, BRIDGE_TOKEN (optional: require it on /print),
+ * ACTIVE_HOURS / IDLE_POLL_MS / BRIDGE_TIMEZONE (poll slow outside the
+ * restaurant's trading hours instead of every POLL_MS around the clock).
  *
  * Run: node scripts/print-bridge/print-bridge.mjs
  */
@@ -31,6 +33,70 @@ const DEFAULTS = {
   bridgePort: 7420,
   pollMs: 4000,
   printTimeoutMs: 8000,
+  // Trading hours, local time: 11:00–15:00 and 17:00–22:00. Outside them the
+  // bridge polls at idlePollMs — 24/7 sub-10s polling was the single largest
+  // source of Supabase Data API load (~43k no-op requests/day) even while the
+  // restaurant was closed.
+  activeHours: '11-15,17-22',
+  idlePollMs: 60000,
+  timeZone: 'Asia/Kuala_Lumpur',
+}
+
+/**
+ * Parse an ACTIVE_HOURS spec ("11-15,17-22") into half-open [start, end) hour
+ * windows. Returns null for a spec that disables scheduling (empty, "all",
+ * "off", "always") AND for a malformed one — a typo must never stop printing,
+ * so anything unrecognised falls back to polling all day. Windows do not wrap
+ * midnight (a shift crossing midnight is written as two windows).
+ */
+export function parseActiveHours(spec) {
+  if (typeof spec !== 'string') return null
+  const trimmed = spec.trim()
+  if (!trimmed || /^(all|off|always|24\/7)$/i.test(trimmed)) return null
+  const windows = []
+  for (const part of trimmed.split(',')) {
+    const match = /^(\d{1,2})-(\d{1,2})$/.exec(part.trim())
+    if (!match) return null
+    const start = Number(match[1])
+    const end = Number(match[2])
+    if (start < 0 || start > 23 || end < 1 || end > 23 || start >= end) return null
+    windows.push([start, end])
+  }
+  return windows.length ? windows : null
+}
+
+/** The wall-clock hour (0–23) of `date` in `timeZone`. */
+export function hourInTimeZone(date, timeZone) {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: 'numeric',
+    hourCycle: 'h23',
+  }).format(date)
+  return Number(formatted)
+}
+
+/**
+ * Whether `date` falls inside the trading windows. `windows == null` means
+ * "no schedule" (poll all day). An invalid timeZone is a configuration error
+ * that cannot be recovered per-tick: treat it as active so printing keeps
+ * working and the bridge logs the problem at startup.
+ */
+export function isWithinActiveHours(date, windows, timeZone) {
+  if (windows == null) return true
+  let hour
+  try {
+    hour = hourInTimeZone(date, timeZone)
+  } catch {
+    return true
+  }
+  return windows.some(([start, end]) => hour >= start && hour < end)
+}
+
+/** Delay before the next claim poll: fast inside trading hours, slow outside. */
+export function nextPollDelayMs(config, date) {
+  const active = isWithinActiveHours(date, config.activeHoursWindows ?? null, config.timeZone)
+  if (active) return config.pollMs
+  return Math.max(config.idlePollMs ?? config.pollMs, config.pollMs)
 }
 
 /**
@@ -107,6 +173,13 @@ export function startBridge(configOverrides = {}, deps = {}) {
   if (!config.bridgeSecret) {
     throw new Error('PRINT_BRIDGE_SECRET is required (the app API fails closed without it)')
   }
+
+  const parsedWindows = parseActiveHours(config.activeHours)
+  if (config.activeHours != null && parsedWindows == null && !/^(all|off|always|24\/7)$/i.test(String(config.activeHours).trim())) {
+    // A malformed schedule disables the optimisation, never printing.
+    logError(`ACTIVE_HOURS "${config.activeHours}" is not valid (expected e.g. "11-15,17-22"); polling all day`)
+  }
+  config.activeHoursWindows = parsedWindows
 
   let pollingTimer = null
   let pollInFlight = false
@@ -212,6 +285,9 @@ export function startBridge(configOverrides = {}, deps = {}) {
           ok: true,
           printer: `${config.printerHost}:${config.printerPort}`,
           autoPrint: config.autoPrint !== false && !deps.noAutoPrint,
+          activeHours: config.activeHours,
+          timeZone: config.timeZone,
+          pollDelayMs: nextPollDelayMs(config, new Date()),
           lastPrintAt,
           printedCount,
         })
@@ -288,18 +364,27 @@ export function startBridge(configOverrides = {}, deps = {}) {
 
   function startPolling() {
     if (config.autoPrint === false || deps.noAutoPrint || config.pollMs <= 0) return
-    // Single-flight: a batch can outlast the poll interval (3 jobs × 8s), and
-    // a second tick while it is printing would claim another batch and print
-    // to the same socket concurrently.
-    pollingTimer = setInterval(() => {
-      if (stopped || pollInFlight) return
-      pollInFlight = true
-      void pollOnce()
-        .catch((err) => logError(`poll failed: ${err?.message ?? err}`))
-        .finally(() => {
-          pollInFlight = false
-        })
-    }, config.pollMs)
+    // Self-scheduling instead of setInterval: the delay is re-evaluated every
+    // tick so the bridge speeds up when trading hours start and slows down
+    // when they end, without a restart. Scheduling after the poll resolves
+    // keeps single-flight — a batch can outlast the poll interval (3 jobs ×
+    // 8s), and a tick mid-print would claim another batch and print to the
+    // same socket concurrently.
+    const scheduleNext = () => {
+      if (stopped) return
+      const delay = nextPollDelayMs(config, new Date())
+      pollingTimer = setTimeout(() => {
+        if (stopped) return
+        pollInFlight = true
+        void pollOnce()
+          .catch((err) => logError(`poll failed: ${err?.message ?? err}`))
+          .finally(() => {
+            pollInFlight = false
+            scheduleNext()
+          })
+      }, delay)
+    }
+    scheduleNext()
   }
 
   return {
@@ -309,7 +394,7 @@ export function startBridge(configOverrides = {}, deps = {}) {
     startPolling,
     stopBridge: () => {
       stopped = true
-      if (pollingTimer) clearInterval(pollingTimer)
+      if (pollingTimer) clearTimeout(pollingTimer)
       return new Promise((resolve) => server.close(resolve))
     },
     stats: () => ({ printedCount, lastPrintAt }),
@@ -326,10 +411,13 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     printerPort: Number(process.env.PRINTER_PORT || DEFAULTS.printerPort),
     bridgePort: Number(process.env.BRIDGE_PORT || DEFAULTS.bridgePort),
     pollMs: Number(process.env.POLL_MS || DEFAULTS.pollMs),
+    idlePollMs: Number(process.env.IDLE_POLL_MS || DEFAULTS.idlePollMs),
+    activeHours: process.env.ACTIVE_HOURS ?? DEFAULTS.activeHours,
+    timeZone: process.env.BRIDGE_TIMEZONE || DEFAULTS.timeZone,
   })
   bridge.startPolling()
   console.log(
-    `[print-bridge] listening on 127.0.0.1:${bridge.config.bridgePort}, printer ${bridge.config.printerHost}:${bridge.config.printerPort}, polling ${bridge.config.appUrl} every ${bridge.config.pollMs}ms`
+    `[print-bridge] listening on 127.0.0.1:${bridge.config.bridgePort}, printer ${bridge.config.printerHost}:${bridge.config.printerPort}, polling ${bridge.config.appUrl} every ${bridge.config.pollMs}ms (${bridge.config.idlePollMs}ms outside ${bridge.config.activeHours} ${bridge.config.timeZone})`
   )
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {

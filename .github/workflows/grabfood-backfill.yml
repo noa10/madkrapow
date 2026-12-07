@@ -1,0 +1,43 @@
+name: GrabFood Order Backfill
+
+# Repairs one Grab order that never landed locally (2026-12-06/-07 outages: a
+# push was swallowed before the insert, so no `submit_order` event exists and
+# nothing can be replayed). The reconcile cron reports these as
+# `missing_locally` and exits red; this workflow is how a human names the order
+# and runs the import.
+#
+# Money-visible: it creates an order out of Grab's authoritative record
+# through the same path a webhook uses, so it stays one order per dispatch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      orderID:
+        description: 'Grab order ID (e.g. 00102031708-C8MGCU2THE42LN)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Import the Grab order
+        run: |
+          # No -L on purpose: a redirect would forward the bearer token.
+          response=$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST \
+            "${NEXT_PUBLIC_URL}/api/cron/grabfood/backfill?orderID=${ORDER_ID}" \
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          printf '%s' "${response}" | jq .
+
+          if [ "$(printf '%s' "${response}" | jq -r '.already_present // false')" = "true" ]; then
+            echo "Order already has a local record; nothing imported."
+          fi
+        env:
+          ORDER_ID: ${{ inputs.orderID }}
+          NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}

@@ -1,10 +1,12 @@
 -- Verifies the EXECUTE grants narrowed by 20261127140000_rpc_execute_hardening.sql.
 --
 -- Run only on a disposable or local test database. All fixtures are rolled back.
+-- import_legacy_order() is not covered: it was dropped in 20261207140200 along
+-- with the legacy import audit table.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions;
-SELECT plan(84);
+SELECT plan(81);
 
 -- ── anon loses every helper it never needed ───────────────────────────────────
 -- get_schema_info / get_enum_types exist only in the hosted project, not in a fresh
@@ -26,8 +28,6 @@ SELECT ok(NOT has_function_privilege('anon', 'public.import_channel_order(jsonb)
   'anon cannot execute import_channel_order');
 SELECT ok(NOT has_function_privilege('anon', 'public.apply_channel_order(jsonb)', 'EXECUTE'),
   'anon cannot execute apply_channel_order');
-SELECT ok(NOT has_function_privilege('anon', 'public.import_legacy_order(jsonb)', 'EXECUTE'),
-  'anon cannot execute import_legacy_order');
 
 -- ── nor does a signed-in user ─────────────────────────────────────────────────
 SELECT ok(CASE WHEN to_regprocedure('public.get_schema_info()') IS NULL THEN true
@@ -46,8 +46,6 @@ SELECT ok(NOT has_function_privilege('authenticated', 'public.import_channel_ord
   'authenticated cannot execute import_channel_order');
 SELECT ok(NOT has_function_privilege('authenticated', 'public.apply_channel_order(jsonb)', 'EXECUTE'),
   'authenticated cannot execute apply_channel_order');
-SELECT ok(NOT has_function_privilege('authenticated', 'public.import_legacy_order(jsonb)', 'EXECUTE'),
-  'authenticated cannot execute import_legacy_order');
 
 -- ── service_role keeps every one of them ──────────────────────────────────────
 SELECT ok(CASE WHEN to_regprocedure('public.get_schema_info()') IS NULL THEN true
@@ -66,8 +64,6 @@ SELECT ok(has_function_privilege('service_role', 'public.import_channel_order(js
   'service_role can execute import_channel_order');
 SELECT ok(has_function_privilege('service_role', 'public.apply_channel_order(jsonb)', 'EXECUTE'),
   'service_role can execute apply_channel_order');
-SELECT ok(has_function_privilege('service_role', 'public.import_legacy_order(jsonb)', 'EXECUTE'),
-  'service_role can execute import_legacy_order');
 
 -- ── customer default helpers: authenticated only ──────────────────────────────
 SELECT ok(NOT has_function_privilege('anon', 'public.set_default_address(uuid, uuid)', 'EXECUTE'),

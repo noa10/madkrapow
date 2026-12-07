@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_PRINT_STORE_SETTINGS,
+  PRINT_STORE_SETTINGS_TTL_MS,
   charsPerLineFor,
   formatStorePhone,
   includedTaxCents,
   loadPrintStoreSettings,
+  loadPrintStoreSettingsCached,
+  resetPrintStoreSettingsCache,
 } from '../store-settings'
 
 type Row = Record<string, unknown> | null
@@ -98,6 +101,64 @@ describe('formatStorePhone', () => {
     expect(formatStorePhone('+60123456789')).toBe('+6012-345-6789')
     expect(formatStorePhone('03-7845 1234')).toBe('03-7845 1234')
     expect(formatStorePhone(' +60193456476 ')).toBe('+6019-345-6476')
+  })
+})
+
+describe('loadPrintStoreSettingsCached', () => {
+  beforeEach(() => {
+    resetPrintStoreSettingsCache()
+  })
+
+  function countingClient(data: Row, error: { message: string } | null = null) {
+    const counts = { reads: 0 }
+    const client = {
+      from: () => ({
+        select: () => ({
+          order: () => ({
+            limit: () => ({
+              maybeSingle: async () => {
+                counts.reads += 1
+                return { data, error }
+              },
+            }),
+          }),
+        }),
+      }),
+    } as never
+    return { client, counts }
+  }
+
+  it('reuses one read across claims inside the TTL (the bridge polls every few seconds)', async () => {
+    const { client, counts } = countingClient(FULL_ROW)
+    let now = 1_000_000
+
+    const first = await loadPrintStoreSettingsCached(client, () => now)
+    now += PRINT_STORE_SETTINGS_TTL_MS - 1
+    const second = await loadPrintStoreSettingsCached(client, () => now)
+
+    expect(counts.reads).toBe(1)
+    expect(second).toBe(first)
+    expect(second.autoPrintEnabled).toBe(false)
+  })
+
+  it('re-reads once the TTL has passed, so a settings save takes effect', async () => {
+    const { client, counts } = countingClient(FULL_ROW)
+    let now = 1_000_000
+
+    await loadPrintStoreSettingsCached(client, () => now)
+    now += PRINT_STORE_SETTINGS_TTL_MS + 1
+    await loadPrintStoreSettingsCached(client, () => now)
+
+    expect(counts.reads).toBe(2)
+  })
+
+  it('does not cache a failed read — the next claim tries the database again', async () => {
+    const { client, counts } = countingClient(null, { message: 'boom' })
+
+    expect(await loadPrintStoreSettingsCached(client)).toEqual(DEFAULT_PRINT_STORE_SETTINGS)
+    expect(await loadPrintStoreSettingsCached(client)).toEqual(DEFAULT_PRINT_STORE_SETTINGS)
+
+    expect(counts.reads).toBe(2)
   })
 })
 

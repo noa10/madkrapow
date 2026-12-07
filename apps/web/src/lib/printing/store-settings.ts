@@ -91,10 +91,53 @@ function asRate(value: unknown, fallback: number): number {
     : fallback
 }
 
+/**
+ * How long the claim path reuses a store_settings read.
+ *
+ * The print bridge polls the claim endpoint every few seconds — 24/7 it was
+ * the loudest Data API consumer by far, and each poll read this row before
+ * asking the queue for work. Settings change only when staff save the form,
+ * so a 15-second lag before a toggle takes effect is harmless; the row read
+ * itself is half of the claim path's database load.
+ */
+export const PRINT_STORE_SETTINGS_TTL_MS = 15_000
+
+let cachedSettings: { value: PrintStoreSettings; expiresAt: number } | null = null
+
+/** Drop the cached row (tests, and any admin save path that wants instant effect). */
+export function resetPrintStoreSettingsCache(): void {
+  cachedSettings = null
+}
+
+/**
+ * Read the print settings, reusing a successful read for PRINT_STORE_SETTINGS_TTL_MS.
+ *
+ * Only the successful path is cached: a failed read falls back to defaults for
+ * that request, and the next call tries the database again rather than pinning
+ * a fallback for the TTL.
+ */
+export async function loadPrintStoreSettingsCached(
+  supabase: SupabaseClient,
+  now: () => number = Date.now
+): Promise<PrintStoreSettings> {
+  const at = now()
+  if (cachedSettings && cachedSettings.expiresAt > at) return cachedSettings.value
+  const { settings, ok } = await readPrintStoreSettings(supabase)
+  if (ok) cachedSettings = { value: settings, expiresAt: at + PRINT_STORE_SETTINGS_TTL_MS }
+  return settings
+}
+
 /** Read the print settings, falling back to defaults on any failure. */
 export async function loadPrintStoreSettings(
   supabase: SupabaseClient
 ): Promise<PrintStoreSettings> {
+  return (await readPrintStoreSettings(supabase)).settings
+}
+
+/** The row read behind both loaders; `ok:false` means the value is the fallback. */
+async function readPrintStoreSettings(
+  supabase: SupabaseClient
+): Promise<{ settings: PrintStoreSettings; ok: boolean }> {
   const { data, error } = await supabase
     .from('store_settings')
     .select(
@@ -108,11 +151,12 @@ export async function loadPrintStoreSettings(
     .limit(1)
     .maybeSingle()
 
-  if (error || !data) return DEFAULT_PRINT_STORE_SETTINGS
+  if (error || !data) return { settings: DEFAULT_PRINT_STORE_SETTINGS, ok: false }
 
   const row = data as Record<string, unknown>
   const width = row.receipt_paper_width === '58' ? '58' : '80'
   return {
+    settings: {
     storeName: asText(row.receipt_store_name, asText(row.store_name, DEFAULT_PRINT_STORE_SETTINGS.storeName)),
     address: asText(row.address, DEFAULT_PRINT_STORE_SETTINGS.address),
     phone: asText(row.phone, DEFAULT_PRINT_STORE_SETTINGS.phone),
@@ -128,5 +172,7 @@ export async function loadPrintStoreSettings(
       typeof row.auto_print_enabled === 'boolean'
         ? row.auto_print_enabled
         : DEFAULT_PRINT_STORE_SETTINGS.autoPrintEnabled,
+    },
+    ok: true,
   }
 }

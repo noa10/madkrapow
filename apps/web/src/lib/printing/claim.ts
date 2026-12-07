@@ -17,7 +17,7 @@ import { ackPrintJob } from './ack'
 import { loadPrintOrder } from './order-loader'
 import { buildJobBytes } from './dispatch'
 import { toBase64 } from './escpos'
-import { loadPrintStoreSettings } from './store-settings'
+import { loadPrintStoreSettingsCached } from './store-settings'
 import type { PrintJobType } from './jobs'
 
 /**
@@ -71,7 +71,7 @@ interface PrintJobRow {
  */
 async function claimFromQueue(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
   const supabase = getServiceClient()
-  const settings = await loadPrintStoreSettings(supabase)
+  const settings = await loadPrintStoreSettingsCached(supabase)
   if (!settings.autoPrintEnabled) return []
 
   const { data, error } = await supabase.rpc('claim_print_jobs', {

@@ -17,9 +17,20 @@ PRINT_BRIDGE_SECRET=<same value as the app's PRINT_BRIDGE_SECRET>
 PRINTER_HOST=192.168.1.100
 PRINTER_PORT=9100
 BRIDGE_PORT=7420                           # localhost manual-print endpoint
-POLL_MS=4000                               # auto-print poll interval
+POLL_MS=4000                               # auto-print poll interval (trading hours)
+ACTIVE_HOURS=11-15,17-22                   # trading hours, local time (default shown)
+IDLE_POLL_MS=60000                         # poll interval outside trading hours
+BRIDGE_TIMEZONE=Asia/Kuala_Lumpur          # timezone ACTIVE_HOURS is read in
 BRIDGE_TOKEN=optional-token                # require it on /print from pages
 ```
+
+Trading hours keep the bridge from polling every `POLL_MS` around the clock:
+24/7 sub-10s polling was the largest source of Supabase Data API load (~43k
+no-op requests/day) while the restaurant was closed. Outside the windows the
+bridge still polls, once a minute, so an order placed off-hours prints within
+a minute. Set `ACTIVE_HOURS=off` to poll all day; a malformed value also falls
+back to all-day polling (a typo must never stop printing). `GET /health`
+reports `activeHours`, `timeZone` and the current `pollDelayMs`.
 
 3. Run: `node scripts/print-bridge/print-bridge.mjs`
 4. Health check: `curl http://127.0.0.1:7420/health`

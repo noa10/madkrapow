@@ -1,5 +1,13 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { startBridge, decodeClaimResponse, printBytes, safeJobId } from './print-bridge.mjs'
+import {
+  startBridge,
+  decodeClaimResponse,
+  printBytes,
+  safeJobId,
+  parseActiveHours,
+  isWithinActiveHours,
+  nextPollDelayMs,
+} from './print-bridge.mjs'
 
 const CONFIG = {
   appUrl: 'https://app.test',
@@ -10,6 +18,9 @@ const CONFIG = {
   bridgePort: 0, // ephemeral
   pollMs: 0,
   autoPrint: false,
+  // Polling tests must not depend on the wall clock: the schedule would slow
+  // the interval outside MYT trading hours and make them flaky.
+  activeHours: 'all',
 }
 
 const APP = 'https://app.test'
@@ -295,6 +306,73 @@ describe('failed prints', () => {
     expect(acks).toEqual([{ success: false, error: 'printer offline', claim_token: CLAIM_TOKEN }])
     expect(bridge.stats().printedCount).toBe(0)
     expect(errors.join('\n')).toContain('acked for retry')
+  })
+})
+
+describe('active-hours polling schedule', () => {
+  const TZ = 'Asia/Kuala_Lumpur'
+  // MYT is UTC+8, so 03:30Z is 11:30 local.
+  const myt = (isoUtc) => new Date(isoUtc)
+
+  it('parses trading windows and rejects malformed specs', () => {
+    expect(parseActiveHours('11-15,17-22')).toEqual([
+      [11, 15],
+      [17, 22],
+    ])
+    expect(parseActiveHours(' 11-15 , 17-22 ')).toEqual([
+      [11, 15],
+      [17, 22],
+    ])
+    // Disabled schedules.
+    expect(parseActiveHours('')).toBeNull()
+    expect(parseActiveHours('off')).toBeNull()
+    expect(parseActiveHours('all')).toBeNull()
+    // A typo must never stop printing: invalid input means "poll all day".
+    expect(parseActiveHours('11am-3pm')).toBeNull()
+    expect(parseActiveHours('15-11')).toBeNull()
+    expect(parseActiveHours('11-25')).toBeNull()
+    expect(parseActiveHours('11-15,')).toBeNull()
+  })
+
+  it('is active only inside the windows, in the bridge timezone', () => {
+    const windows = parseActiveHours('11-15,17-22')
+    expect(isWithinActiveHours(myt('2026-12-07T03:00:00Z'), windows, TZ)).toBe(true) // 11:00
+    expect(isWithinActiveHours(myt('2026-12-07T06:59:00Z'), windows, TZ)).toBe(true) // 14:59
+    expect(isWithinActiveHours(myt('2026-12-07T07:00:00Z'), windows, TZ)).toBe(false) // 15:00
+    expect(isWithinActiveHours(myt('2026-12-07T08:59:00Z'), windows, TZ)).toBe(false) // 16:59
+    expect(isWithinActiveHours(myt('2026-12-07T09:00:00Z'), windows, TZ)).toBe(true) // 17:00
+    expect(isWithinActiveHours(myt('2026-12-07T13:59:00Z'), windows, TZ)).toBe(true) // 21:59
+    expect(isWithinActiveHours(myt('2026-12-07T14:00:00Z'), windows, TZ)).toBe(false) // 22:00
+    expect(isWithinActiveHours(myt('2026-12-07T18:00:00Z'), windows, TZ)).toBe(false) // 02:00
+  })
+
+  it('polls all day when the schedule is disabled or unparseable', () => {
+    const at = myt('2026-12-07T18:00:00Z') // 02:00 MYT, outside any window
+    expect(isWithinActiveHours(at, null, TZ)).toBe(true)
+    expect(isWithinActiveHours(at, null, 'Not/AZone')).toBe(true)
+  })
+
+  it('uses the fast interval inside hours and the idle interval outside', () => {
+    const config = {
+      pollMs: 4000,
+      idlePollMs: 60000,
+      timeZone: TZ,
+      activeHoursWindows: parseActiveHours('11-15,17-22'),
+    }
+    expect(nextPollDelayMs(config, myt('2026-12-07T04:00:00Z'))).toBe(4000) // 12:00
+    expect(nextPollDelayMs(config, myt('2026-12-07T18:00:00Z'))).toBe(60000) // 02:00
+    // idlePollMs never slows polling below pollMs (a misconfiguration is not a stop).
+    expect(nextPollDelayMs({ ...config, idlePollMs: 0 }, myt('2026-12-07T18:00:00Z'))).toBe(4000)
+  })
+
+  it('keeps printing on schedule even with a malformed schedule string', async () => {
+    const { deps } = fakeDeps()
+    const bridge = startBridge(
+      { ...CONFIG, autoPrint: true, pollMs: 1000, activeHours: 'nonsense' },
+      deps
+    )
+    cleanups.push(bridge.stopBridge)
+    expect(bridge.config.activeHoursWindows).toBeNull()
   })
 })
 

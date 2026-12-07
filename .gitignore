@@ -101,3 +101,5 @@ memory/*
 
 # omo
 .sisyphus/*
+# Local database export backups (never commit dumps)
+/backups/

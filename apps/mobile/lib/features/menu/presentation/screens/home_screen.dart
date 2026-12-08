@@ -6,10 +6,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../config/env.dart';
 import '../../../../core/utils/grab_food_url.dart';
 import '../../../profile/data/store_settings_repository.dart';
+import '../../data/grab_reviews_repository.dart';
 import '../../providers/menu_providers.dart';
 import '../../providers/promo_preview_provider.dart';
 import '../menu_catalog_filter.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/grab_reviews_section.dart';
 import '../widgets/home_hero.dart';
 import '../widgets/home_menu_states.dart';
 import '../widgets/how_it_works_section.dart';
@@ -57,9 +59,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Refetch menu and branding data when the app returns to foreground
+      // Refetch menu, branding and social proof when the app returns to
+      // foreground.
       ref.invalidate(categoriesWithItemsProvider);
       ref.invalidate(storeBrandingProvider);
+      ref.invalidate(grabReviewSummaryProvider);
     }
   }
 
@@ -121,7 +125,9 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Couldn't open GrabFood. Please try again.")),
+        const SnackBar(
+          content: Text("Couldn't open GrabFood. Please try again."),
+        ),
       );
     }
   }
@@ -371,7 +377,9 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     final storeSettingsAsync = ref.watch(storeSettingsProvider);
     final deliveryEnabled = storeSettingsAsync.value?.deliveryEnabled ?? true;
     final pickupEnabled = storeSettingsAsync.value?.pickupEnabled ?? true;
+    final notice = ref.watch(storeBrandingProvider).valueOrNull?.notice;
     final storeOpen = ref.watch(storeOpenProvider);
+    final reviewSummary = ref.watch(grabReviewSummaryProvider).valueOrNull;
     final menuUpdated = ref.watch(menuUpdatedProvider);
     final promoUpdated = ref.watch(promoUpdatedProvider);
     final categories = categoriesAsync.valueOrNull;
@@ -390,63 +398,88 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
 
     return Scaffold(
       appBar: AppBar(title: const BrandLogo(height: 34)),
-      body: CustomScrollView(
-        key: _scrollViewKey,
-        controller: _scrollController,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        slivers: [
-          SliverToBoxAdapter(
-            child: HomeHero(
-              onOrderNow: () {
-                _scrollToMenu();
-              },
-              onExploreMenu: () {
-                _scrollToMenu();
-              },
+      body: Column(
+        children: [
+          if (notice != null && notice.isShown)
+            NoticeMarquee(
+              text: notice.text,
+              speedSeconds: notice.speedSeconds,
+              backgroundColor:
+                  noticeColorFromHex(notice.bgColor) ?? AppColors.grabGreen,
+              textColor: noticeColorFromHex(notice.textColor) ?? Colors.white,
+            ),
+          Expanded(
+            child: CustomScrollView(
+              key: _scrollViewKey,
+              controller: _scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: HomeHero(
+                    onOrderNow: () {
+                      _scrollToMenu();
+                    },
+                    onExploreMenu: () {
+                      _scrollToMenu();
+                    },
+                    onGrabFoodTap: _openGrabFood,
+                    deliveryEnabled: deliveryEnabled,
+                    pickupEnabled: pickupEnabled,
+                  ),
+                ),
+                if (storeOpen == false)
+                  const SliverToBoxAdapter(child: StoreClosedBanner()),
+                if (menuUpdated)
+                  const SliverToBoxAdapter(
+                    child: _UpdateIndicator(
+                      icon: Icons.update,
+                      label: 'Menu updated',
+                      foreground: AppColors.herbText,
+                      background: AppColors.herbSoft,
+                    ),
+                  ),
+                if (promoUpdated)
+                  const SliverToBoxAdapter(
+                    child: _UpdateIndicator(
+                      icon: Icons.local_offer,
+                      label: 'Promos updated',
+                      foreground: AppColors.emberText,
+                      background: AppColors.emberSoft,
+                    ),
+                  ),
+                if (viewData != null)
+                  ..._buildMenuSlivers(context, viewData)
+                else if (categoriesAsync.hasError)
+                  SliverToBoxAdapter(
+                    child: MenuErrorState(
+                      onRetry: () =>
+                          ref.invalidate(categoriesWithItemsProvider),
+                    ),
+                  )
+                else
+                  const SliverToBoxAdapter(child: MenuLoadingState()),
+                if (reviewSummary != null)
+                  SliverToBoxAdapter(
+                    child: GrabReviewsSection(
+                      summary: reviewSummary,
+                      onLeaveReview: _openGrabFood,
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: HowToOrderSection(
+                    onBrowseMenu: () {
+                      _scrollToMenu();
+                    },
+                    onGrabFoodTap: _openGrabFood,
+                    deliveryEnabled: deliveryEnabled,
+                    pickupEnabled: pickupEnabled,
+                  ),
+                ),
+                const SliverToBoxAdapter(child: HowItWorksSection()),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+              ],
             ),
           ),
-          if (storeOpen == false)
-            const SliverToBoxAdapter(child: StoreClosedBanner()),
-          if (menuUpdated)
-            const SliverToBoxAdapter(
-              child: _UpdateIndicator(
-                icon: Icons.update,
-                label: 'Menu updated',
-                foreground: AppColors.herbText,
-                background: AppColors.herbSoft,
-              ),
-            ),
-          if (promoUpdated)
-            const SliverToBoxAdapter(
-              child: _UpdateIndicator(
-                icon: Icons.local_offer,
-                label: 'Promos updated',
-                foreground: AppColors.emberText,
-                background: AppColors.emberSoft,
-              ),
-            ),
-          if (viewData != null)
-            ..._buildMenuSlivers(context, viewData)
-          else if (categoriesAsync.hasError)
-            SliverToBoxAdapter(
-              child: MenuErrorState(
-                onRetry: () => ref.invalidate(categoriesWithItemsProvider),
-              ),
-            )
-          else
-            const SliverToBoxAdapter(child: MenuLoadingState()),
-          SliverToBoxAdapter(
-            child: HowToOrderSection(
-              onBrowseMenu: () {
-                _scrollToMenu();
-              },
-              onGrabFoodTap: _openGrabFood,
-              deliveryEnabled: deliveryEnabled,
-              pickupEnabled: pickupEnabled,
-            ),
-          ),
-          const SliverToBoxAdapter(child: HowItWorksSection()),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
         ],
       ),
     );

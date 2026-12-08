@@ -7,6 +7,7 @@ import '../../../printing/data/escpos_printer.dart';
 import '../../../printing/data/printer_settings.dart';
 import '../../../printing/data/receipt_print_service.dart';
 import '../../../printing/providers/printer_providers.dart';
+import '../widgets/notice_bar_settings_card.dart';
 
 /// Settings screen matching the web admin at apps/web/src/app/admin/settings/page.tsx.
 ///
@@ -24,6 +25,10 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           // ── App Updates (in-app GitHub updater) ──
           const AppUpdatesPanel(),
+          const SizedBox(height: 16),
+
+          // ── Storefront Notice Bar ──
+          const NoticeBarSettingsCard(),
           const SizedBox(height: 16),
 
           // ── Receipt Printer (direct ESC/POS over TCP) ──

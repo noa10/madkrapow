@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import 'grab_order_pill.dart';
 import 'info_section_header.dart';
 
 /// "Two ways to order" section, with the GrabFood pill as a Grab-green
@@ -84,7 +85,7 @@ class HowToOrderSection extends StatelessWidget {
                     description:
                         'Prefer the Grab app? Find Mad Krapow on GrabFood for '
                         'instant checkout and Grab-managed delivery.',
-                    action: _GrabFoodAction(onTap: onGrabFoodTap),
+                    action: GrabOrderPill(onTap: onGrabFoodTap),
                   );
                   final directCard = _OrderChannelCard(
                     icon: directIcon,
@@ -191,69 +192,6 @@ class _OrderChannelCard extends StatelessWidget {
           const SizedBox(height: 12),
           action,
         ],
-      ),
-    );
-  }
-}
-
-/// The Grab order pill: GrabFood's brand green with the Grab wordmark.
-class _GrabFoodAction extends StatelessWidget {
-  const _GrabFoodAction({this.onTap});
-
-  static const Color grabGreen = Color(0xFF00B14F);
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final label = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'grab',
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.2,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          'Order on GrabFood',
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0,
-            color: Colors.white,
-          ),
-        ),
-      ],
-    );
-
-    if (onTap == null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: grabGreen,
-          borderRadius: AppRadii.pillRadius,
-        ),
-        child: label,
-      );
-    }
-
-    return Material(
-      color: grabGreen,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: label,
-        ),
       ),
     );
   }

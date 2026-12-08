@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/providers/supabase_provider.dart';
@@ -10,17 +11,22 @@ class StoreBranding {
     this.logoUrl,
     this.heroImageUrl,
     required this.storeName,
+    this.notice = NoticeSettings.disabled,
   });
 
   final String? logoUrl;
   final String? heroImageUrl;
   final String storeName;
 
+  /// Editable storefront notice bar, managed from the merchant app.
+  final NoticeSettings notice;
+
   factory StoreBranding.fromJson(Map<String, dynamic> json) {
     return StoreBranding(
       logoUrl: json['logo_url'] as String?,
       heroImageUrl: json['hero_image_url'] as String?,
       storeName: json['store_name'] as String? ?? 'Mad Krapow',
+      notice: NoticeSettings.fromRow(json),
     );
   }
 }
@@ -33,7 +39,10 @@ class StoreSettingsRepository {
   Future<StoreBranding> fetchBranding() async {
     final res = await _supabase
         .from('store_branding')
-        .select('logo_url, hero_image_url, store_name')
+        .select(
+          'logo_url, hero_image_url, store_name, '
+          '${NoticeSettings.columns.join(', ')}',
+        )
         .limit(1)
         .single();
     return StoreBranding.fromJson(res);
@@ -54,7 +63,9 @@ class StoreSettingsRepository {
   }
 }
 
-final storeSettingsRepositoryProvider = Provider<StoreSettingsRepository>((ref) {
+final storeSettingsRepositoryProvider = Provider<StoreSettingsRepository>((
+  ref,
+) {
   return StoreSettingsRepository(ref.watch(supabaseProvider));
 });
 
@@ -67,8 +78,9 @@ final storeBrandingProvider = FutureProvider<StoreBranding>((ref) async {
 final brandingUpdatedProvider = StateProvider<bool>((ref) => false);
 
 /// Holds the active realtime channel subscription for branding, or null.
-final brandingRealtimeSubscriptionProvider =
-    StateProvider<RealtimeChannel?>((ref) => null);
+final brandingRealtimeSubscriptionProvider = StateProvider<RealtimeChannel?>(
+  (ref) => null,
+);
 
 /// Watcher provider that subscribes to store_branding realtime changes
 /// and invalidates the storeBrandingProvider when changes occur.

@@ -4,6 +4,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../../profile/data/store_settings_repository.dart';
+import 'grab_order_pill.dart';
+
+const _heroIntro =
+    'Craving bold Thai flavours? Mad Krapow serves fiery, flavourful plates of '
+    'this iconic dish — wok-fired fresh to order';
+
+/// Hero paragraph, adapted to the storefront's fulfilment switches.
+///
+/// Mirrors `heroCopy` in `apps/web/src/components/home/HeroView.tsx` so both
+/// storefronts describe the same service.
+String heroCopy({required bool deliveryEnabled, required bool pickupEnabled}) {
+  if (deliveryEnabled && pickupEnabled) {
+    return '$_heroIntro, delivered fast or ready for pickup in Kampung Baru '
+        'Subang, Shah Alam.';
+  }
+  if (deliveryEnabled) {
+    return '$_heroIntro and delivered fast from Kampung Baru Subang, '
+        'Shah Alam.';
+  }
+  if (pickupEnabled) {
+    return '$_heroIntro and ready for pickup in Kampung Baru Subang, '
+        'Shah Alam.';
+  }
+  return "Craving bold Thai flavours? We're taking a short break from online "
+      'orders right now — check back shortly, or order through GrabFood.';
+}
 
 /// Mobile hero matching the web storefront: image band, location badges,
 /// headline, store facts, trust chips, and the two menu CTAs.
@@ -12,10 +38,16 @@ class HomeHero extends ConsumerWidget {
     super.key,
     required this.onOrderNow,
     required this.onExploreMenu,
+    this.onGrabFoodTap,
+    this.deliveryEnabled = true,
+    this.pickupEnabled = true,
   });
 
   final VoidCallback onOrderNow;
   final VoidCallback onExploreMenu;
+  final VoidCallback? onGrabFoodTap;
+  final bool deliveryEnabled;
+  final bool pickupEnabled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -72,10 +104,10 @@ class HomeHero extends ConsumerWidget {
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 620),
                         child: Text(
-                          'Craving bold Thai flavours? Mad Krapow serves fiery, '
-                          'flavourful plates of this iconic dish — wok-fired fresh '
-                          'to order and delivered fast from Kampung Subang Baru, '
-                          'Shah Alam.',
+                          heroCopy(
+                            deliveryEnabled: deliveryEnabled,
+                            pickupEnabled: pickupEnabled,
+                          ),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontSize: 14,
                             height: 1.7,
@@ -110,6 +142,26 @@ class HomeHero extends ConsumerWidget {
                               ),
                             ),
                             child: const Text('Explore menu'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Prefer GrabFood?',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                          GrabOrderPill(
+                            large: true,
+                            onTap: onGrabFoodTap,
                           ),
                         ],
                       ),
@@ -203,7 +255,7 @@ class _LocationChip extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                'Since February 2023 · Kampung Subang Baru, Shah Alam',
+                'Since February 2023 · Kampung Baru Subang, Shah Alam',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
@@ -284,7 +336,8 @@ class _MetaRow extends StatelessWidget {
           iconColor: AppColors.emberText,
           maxWidth: maxWidth,
           child: Text(
-            'Open daily 11:00–22:00 · Fri & Sat till 23:00',
+            'Open daily 11:00–15:00 then 17:00 to 22:00 · Fri 11:00 to 12:30 '
+            'then 17:00 to 22:00',
             style: metaStyle,
           ),
         ),
@@ -292,7 +345,7 @@ class _MetaRow extends StatelessWidget {
           icon: Icons.location_on,
           iconColor: AppColors.emberText,
           maxWidth: maxWidth,
-          child: Text('Kampung Subang Baru, Shah Alam', style: metaStyle),
+          child: Text('Kampung Baru Subang, Shah Alam', style: metaStyle),
         ),
       ],
     );

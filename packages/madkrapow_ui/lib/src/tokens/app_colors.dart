@@ -52,6 +52,10 @@ class AppColors {
   // CTA gradient — the web's accessible stops, not the raw token pair.
   static const ctaGradientStart = Color(0xFFD91B41);
   static const ctaGradientEnd = Color(0xFFC2410C);
+
+  // GrabFood brand — mirrors the web storefront's Grab pill and review stars.
+  static const grabGreen = Color(0xFF00B14F);
+  static const grabStar = Color(0xFFFFB800);
 }
 
 /// A semantic status colour set for order/status chips.

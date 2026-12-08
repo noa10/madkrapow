@@ -31,6 +31,7 @@ void main() {
   group('HomeHero', () {
     testWidgets('renders the web copy and fires every CTA', (tester) async {
       _usePhoneSize(tester);
+      final semantics = tester.ensureSemantics();
       var action = '';
 
       await tester.pumpWidget(
@@ -51,6 +52,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // The Grab pill exposes one button node, not the wordmark and label
+      // as separate fragments.
+      expect(find.bySemanticsLabel('Order on GrabFood'), findsOneWidget);
       expect(find.text('Hot, Fiery Phad Kra Phao.'), findsOneWidget);
       expect(
         find.text('Since February 2023 · Kampung Baru Subang, Shah Alam'),
@@ -86,6 +90,8 @@ void main() {
       await tester.ensureVisible(find.text('grab'));
       await tester.tap(find.text('grab'));
       expect(action, 'grab');
+
+      semantics.dispose();
     });
 
     testWidgets('adapts the intro copy to the fulfilment switches', (
@@ -120,6 +126,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining('ready for pickup in Kampung Baru Subang'),
+        findsOneWidget,
+      );
+
+      await pumpHero(deliveryEnabled: true, pickupEnabled: false);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('and delivered fast from Kampung Baru Subang'),
         findsOneWidget,
       );
 

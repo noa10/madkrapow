@@ -4,11 +4,10 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 /// The Grab order pill: GrabFood's brand green with the Grab wordmark.
 ///
 /// Shared by the hero and the "Two ways to order" section so both entry points
-/// stay visually identical. Use [large] for the hero-sized variant.
+/// stay visually identical. Use [large] for the hero-sized variant. The pill is
+/// at least 48dp tall so it meets Material's minimum touch target.
 class GrabOrderPill extends StatelessWidget {
   const GrabOrderPill({super.key, this.onTap, this.large = false});
-
-  static const Color grabGreen = Color(0xFF00B14F);
 
   final VoidCallback? onTap;
   final bool large;
@@ -19,13 +18,15 @@ class GrabOrderPill extends StatelessWidget {
     final label = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'grab',
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: large ? 17 : 15,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.2,
-            color: Colors.white,
+        ExcludeSemantics(
+          child: Text(
+            'grab',
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: large ? 17 : 15,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.2,
+              color: Colors.white,
+            ),
           ),
         ),
         const SizedBox(width: 6),
@@ -41,29 +42,44 @@ class GrabOrderPill extends StatelessWidget {
       ],
     );
 
-    final padding = large
-        ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
-        : const EdgeInsets.symmetric(horizontal: 14, vertical: 8);
+    final padding = EdgeInsets.symmetric(horizontal: large ? 16 : 14);
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: padding,
+        child: Center(widthFactor: 1, heightFactor: 1, child: label),
+      ),
+    );
 
     if (onTap == null) {
       return Container(
+        constraints: const BoxConstraints(minHeight: 48),
         padding: padding,
-        decoration: BoxDecoration(
-          color: grabGreen,
+        decoration: const BoxDecoration(
+          color: AppColors.grabGreen,
           borderRadius: AppRadii.pillRadius,
         ),
-        child: label,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: label,
+        ),
       );
     }
 
-    return Material(
-      color: grabGreen,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const StadiumBorder(),
-        child: Padding(padding: padding, child: label),
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: AppColors.grabGreen,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const StadiumBorder(),
+            child: content,
+          ),
+        ),
       ),
     );
   }

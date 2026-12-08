@@ -59,9 +59,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      // Refetch menu and branding data when the app returns to foreground
+      // Refetch menu, branding and social proof when the app returns to
+      // foreground.
       ref.invalidate(categoriesWithItemsProvider);
       ref.invalidate(storeBrandingProvider);
+      ref.invalidate(grabReviewSummaryProvider);
     }
   }
 
@@ -403,7 +405,7 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
               text: notice.text,
               speedSeconds: notice.speedSeconds,
               backgroundColor:
-                  noticeColorFromHex(notice.bgColor) ?? const Color(0xFF00B14F),
+                  noticeColorFromHex(notice.bgColor) ?? AppColors.grabGreen,
               textColor: noticeColorFromHex(notice.textColor) ?? Colors.white,
             ),
           Expanded(

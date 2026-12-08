@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -79,11 +80,13 @@ GrabReview? toGrabReview(Map<String, dynamic> row) {
   return GrabReview(
     id: id,
     rating: rating,
-    description: (row['description'] as String? ?? '').trim(),
-    customerName: (row['customer_name'] as String? ?? '').trim(),
-    reviewCreatedAt: row['review_created_at'] as String? ?? '',
+    description: _asString(row['description']),
+    customerName: _asString(row['customer_name']),
+    reviewCreatedAt: _asString(row['review_created_at']),
   );
 }
+
+String _asString(Object? value) => value is String ? value.trim() : '';
 
 double? _asDouble(Object? value) {
   if (value is num) return value.toDouble();
@@ -185,7 +188,8 @@ class GrabReviewsRepository {
           .order('review_created_at', ascending: false)
           .limit(grabReviewFetchLimit);
       return (data as List).cast<Map<String, dynamic>>();
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Failed to fetch Grab reviews: $error');
       return null;
     }
   }
@@ -195,7 +199,8 @@ class GrabReviewsRepository {
     // missing or errors, the summary falls back to the rows read above.
     try {
       return toGrabReviewStats(await _supabase.rpc('grab_review_stats'));
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Failed to fetch Grab review stats: $error');
       return null;
     }
   }

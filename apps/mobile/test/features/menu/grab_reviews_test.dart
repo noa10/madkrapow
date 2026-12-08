@@ -187,9 +187,11 @@ void main() {
       WidgetTester tester, {
       required GrabReviewSummary sectionSummary,
       VoidCallback? onLeaveReview,
+      Size size = const Size(1179, 3000),
+      double devicePixelRatio = 3,
     }) async {
-      tester.view.physicalSize = const Size(1179, 3000);
-      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = devicePixelRatio;
       addTearDown(tester.view.reset);
 
       await tester.pumpWidget(
@@ -218,7 +220,7 @@ void main() {
         onLeaveReview: () => tapped = true,
       );
 
-      expect(find.text('Loved on GrabFood'), findsOneWidget);
+      expect(find.text('LOVED ON GRABFOOD'), findsOneWidget);
       expect(find.text('What our customers say'), findsOneWidget);
       expect(find.text('4.8'), findsOneWidget);
       expect(find.text('from 128 GrabFood reviews'), findsOneWidget);
@@ -265,6 +267,58 @@ void main() {
 
       expect(find.text('from 1 GrabFood review'), findsOneWidget);
       expect(find.text('5.0'), findsOneWidget);
+    });
+
+    testWidgets('lays out every quote on a wide viewport', (tester) async {
+      await pumpSection(
+        tester,
+        size: const Size(3000, 3000),
+        sectionSummary: const GrabReviewSummary(
+          averageRating: 4.9,
+          reviewCount: 3,
+          quotes: [
+            GrabReview(
+              id: 'review-1',
+              rating: 5,
+              description: 'The basil chicken rice is fiery and fragrant.',
+              customerName: 'Aina',
+              reviewCreatedAt: '2026-12-01T10:00:00Z',
+            ),
+            GrabReview(
+              id: 'review-2',
+              rating: 5,
+              description: 'Fast delivery and the food still arrived hot.',
+              customerName: 'Ben',
+              reviewCreatedAt: '2026-11-30T10:00:00Z',
+            ),
+            GrabReview(
+              id: 'review-3',
+              rating: 5,
+              description: 'The fried egg is perfect every single time.',
+              customerName: 'Chong',
+              reviewCreatedAt: '2026-11-29T10:00:00Z',
+            ),
+          ],
+        ),
+        onLeaveReview: () {},
+      );
+
+      expect(find.text('Aina'), findsOneWidget);
+      expect(find.text('Ben'), findsOneWidget);
+      expect(find.text('Chong'), findsOneWidget);
+      expect(find.text('Verified GrabFood order'), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('renders the CTA without a tap handler', (tester) async {
+      await pumpSection(tester, sectionSummary: summary);
+
+      expect(find.text('Leave a review on GrabFood'), findsOneWidget);
+      expect(
+        find.widgetWithText(InkWell, 'Leave a review on GrabFood'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

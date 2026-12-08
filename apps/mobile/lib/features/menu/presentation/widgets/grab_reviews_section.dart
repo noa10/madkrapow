@@ -16,9 +16,6 @@ class GrabReviewsSection extends StatelessWidget {
     this.onLeaveReview,
   });
 
-  static const Color grabGreen = Color(0xFF00B14F);
-  static const Color starColor = Color(0xFFFFB800);
-
   final GrabReviewSummary summary;
   final VoidCallback? onLeaveReview;
 
@@ -80,7 +77,7 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Loved on GrabFood',
+          'LOVED ON GRABFOOD',
           style: theme.textTheme.labelSmall?.copyWith(
             fontSize: 11,
             fontWeight: FontWeight.w700,
@@ -159,11 +156,11 @@ class _LeaveReviewCta extends StatelessWidget {
 
     if (onTap == null) {
       return Container(
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         alignment: Alignment.center,
         decoration: const BoxDecoration(
-          color: GrabReviewsSection.grabGreen,
+          color: AppColors.grabGreen,
           borderRadius: AppRadii.pillRadius,
         ),
         child: label,
@@ -171,14 +168,14 @@ class _LeaveReviewCta extends StatelessWidget {
     }
 
     return Material(
-      color: GrabReviewsSection.grabGreen,
+      color: AppColors.grabGreen,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         customBorder: const StadiumBorder(),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           alignment: Alignment.center,
           child: label,
@@ -276,7 +273,7 @@ class _QuoteCard extends StatelessWidget {
                 height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: GrabReviewsSection.grabGreen.withValues(alpha: 0.15),
+                  color: AppColors.grabGreen.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -284,7 +281,7 @@ class _QuoteCard extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: GrabReviewsSection.grabGreen,
+                    color: AppColors.grabGreen,
                   ),
                 ),
               ),
@@ -341,7 +338,7 @@ class _Stars extends StatelessWidget {
             Icons.star,
             size: 14,
             color: index <= filled
-                ? GrabReviewsSection.starColor
+                ? AppColors.grabStar
                 : AppColors.muted.withValues(alpha: 0.4),
           ),
         ],

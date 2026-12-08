@@ -29,7 +29,7 @@ Widget _app(Widget child) {
 
 void main() {
   group('HomeHero', () {
-    testWidgets('renders the web copy and fires both CTAs', (tester) async {
+    testWidgets('renders the web copy and fires every CTA', (tester) async {
       _usePhoneSize(tester);
       var action = '';
 
@@ -44,6 +44,7 @@ void main() {
             HomeHero(
               onOrderNow: () => action = 'order',
               onExploreMenu: () => action = 'explore',
+              onGrabFoodTap: () => action = 'grab',
             ),
           ),
         ),
@@ -52,16 +53,27 @@ void main() {
 
       expect(find.text('Hot, Fiery Phad Kra Phao.'), findsOneWidget);
       expect(
-        find.text('Since February 2023 · Kampung Subang Baru, Shah Alam'),
+        find.text('Since February 2023 · Kampung Baru Subang, Shah Alam'),
         findsOneWidget,
       );
       expect(find.text('No pork, no lard'), findsOneWidget);
       expect(
-        find.text('Open daily 11:00–22:00 · Fri & Sat till 23:00'),
+        find.text(
+          'Open daily 11:00–15:00 then 17:00 to 22:00 · Fri 11:00 to 12:30 '
+          'then 17:00 to 22:00',
+        ),
         findsOneWidget,
       );
-      expect(find.text('Kampung Subang Baru, Shah Alam'), findsOneWidget);
+      expect(find.text('Kampung Baru Subang, Shah Alam'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'delivered fast or ready for pickup in Kampung Baru Subang',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Freshly cooked to order'), findsOneWidget);
+      expect(find.text('Prefer GrabFood?'), findsOneWidget);
+      expect(find.text('grab'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Order now'));
       await tester.tap(find.text('Order now'));
@@ -70,6 +82,53 @@ void main() {
       await tester.ensureVisible(find.text('Explore menu'));
       await tester.tap(find.text('Explore menu'));
       expect(action, 'explore');
+
+      await tester.ensureVisible(find.text('grab'));
+      await tester.tap(find.text('grab'));
+      expect(action, 'grab');
+    });
+
+    testWidgets('adapts the intro copy to the fulfilment switches', (
+      tester,
+    ) async {
+      _usePhoneSize(tester);
+
+      Future<void> pumpHero({
+        required bool deliveryEnabled,
+        required bool pickupEnabled,
+      }) {
+        return tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              storeBrandingProvider.overrideWith(
+                (ref) => const StoreBranding(storeName: 'Mad Krapow'),
+              ),
+            ],
+            child: _app(
+              HomeHero(
+                onOrderNow: () {},
+                onExploreMenu: () {},
+                deliveryEnabled: deliveryEnabled,
+                pickupEnabled: pickupEnabled,
+              ),
+            ),
+          ),
+        );
+      }
+
+      await pumpHero(deliveryEnabled: false, pickupEnabled: true);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('ready for pickup in Kampung Baru Subang'),
+        findsOneWidget,
+      );
+
+      await pumpHero(deliveryEnabled: false, pickupEnabled: false);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining("We're taking a short break"),
+        findsOneWidget,
+      );
     });
   });
 

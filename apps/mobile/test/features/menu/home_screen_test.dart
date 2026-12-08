@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madkrapow_mobile/features/menu/data/grab_reviews_repository.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/screens/home_screen.dart';
 import 'package:madkrapow_mobile/features/menu/providers/menu_providers.dart';
 import 'package:madkrapow_mobile/features/menu/providers/promo_preview_provider.dart';
@@ -20,8 +21,32 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final categories = testHomeCategories();
+    const reviewSummary = GrabReviewSummary(
+      averageRating: 4.8,
+      reviewCount: 128,
+      quotes: [
+        GrabReview(
+          id: 'review-1',
+          rating: 5,
+          description:
+              'The basil chicken rice is fiery and fragrant, and the fried '
+              'egg is perfect.',
+          customerName: 'Aina',
+          reviewCreatedAt: '2026-12-01T10:00:00Z',
+        ),
+        GrabReview(
+          id: 'review-2',
+          rating: 5,
+          description:
+              'Fast delivery and the food still arrived hot. Will order again.',
+          customerName: '',
+          reviewCreatedAt: '2026-11-30T10:00:00Z',
+        ),
+      ],
+    );
     final overrides = <Override>[
       categoriesWithItemsProvider.overrideWith((ref) async => categories),
+      grabReviewSummaryProvider.overrideWith((ref) async => reviewSummary),
       storeOpenProvider.overrideWithValue(true),
       storeSettingsProvider.overrideWith(
         (ref) async => StoreSettingsRow.fromJson(const {
@@ -62,15 +87,19 @@ void main() {
     await tester.enterText(find.byType(TextField), 'Thai');
     await tester.pumpAndSettle();
 
-    expect(find.text('Thai Iced Tea'), findsOneWidget);
-    expect(find.text('Chicken Krapow Rice'), findsNothing);
-    expect(find.text("CHEF'S PICKS"), findsNothing);
+    // The result sits just below the fold after the field scrolls into view.
+    expect(find.text('Thai Iced Tea', skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('Chicken Krapow Rice', skipOffstage: false),
+      findsNothing,
+    );
+    expect(find.text("CHEF'S PICKS", skipOffstage: false), findsNothing);
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
 
-    expect(find.text("CHEF'S PICKS"), findsOneWidget);
-    expect(find.text('Thai Iced Tea'), findsOneWidget);
+    expect(find.text("CHEF'S PICKS", skipOffstage: false), findsOneWidget);
+    expect(find.text('Thai Iced Tea', skipOffstage: false), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.scrollUntilVisible(
@@ -81,9 +110,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Chicken Krapow Rice'), findsOneWidget);
-    expect(find.text('Mains'), findsWidgets);
-    expect(find.text('Drinks'), findsWidgets);
+    expect(find.text('Mains', skipOffstage: false), findsWidgets);
+    expect(find.text('Drinks', skipOffstage: false), findsWidgets);
     expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(
+      find.text('What our customers say'),
+      800,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Loved on GrabFood'), findsOneWidget);
+    expect(find.text('4.8'), findsOneWidget);
+    expect(find.text('from 128 GrabFood reviews'), findsOneWidget);
+    expect(
+      find.textContaining('The basil chicken rice', skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(find.text('GrabFood customer', skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('Leave a review on GrabFood', skipOffstage: false),
+      findsOneWidget,
+    );
 
     await tester.scrollUntilVisible(
       find.text('Two ways to order'),
@@ -91,10 +140,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    // Card title + the Grab pill label.
-    expect(find.text('Order on GrabFood'), findsNWidgets(2));
-    expect(find.text('grab'), findsOneWidget);
-    expect(find.text('Order direct'), findsOneWidget);
+    // Hero pill + card title + the section's Grab pill.
+    expect(find.text('Order on GrabFood', skipOffstage: false), findsNWidgets(3));
+    expect(find.text('grab', skipOffstage: false), findsNWidgets(2));
+    expect(find.text('Order direct', skipOffstage: false), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('How it works'),
@@ -102,8 +151,8 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Pick your dish'), findsOneWidget);
-    expect(find.text('Wait for delivery'), findsOneWidget);
+    expect(find.text('Pick your dish', skipOffstage: false), findsOneWidget);
+    expect(find.text('Wait for delivery', skipOffstage: false), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

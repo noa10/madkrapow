@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/providers/supabase_provider.dart';
@@ -17,8 +18,7 @@ final settingsRepositoryProvider = Provider<SettingsRepository>((ref) {
 
 /// Fetches the aggregated HubboPOS status from store_settings,
 /// hubbopos_sync_queue, and hubbopos_sync_runs.
-final hubboPosStatusProvider =
-    FutureProvider<HubboPosStatus>((ref) async {
+final hubboPosStatusProvider = FutureProvider<HubboPosStatus>((ref) async {
   final repo = ref.watch(settingsRepositoryProvider);
   return repo.fetchHubboPosStatus();
 });
@@ -51,8 +51,8 @@ class HubboPosActionNotifier extends AsyncNotifier<void> {
 
 final hubboPosActionProvider =
     AsyncNotifierProvider<HubboPosActionNotifier, void>(
-  HubboPosActionNotifier.new,
-);
+      HubboPosActionNotifier.new,
+    );
 
 // ── Branding providers ────────────────────────────────────────────────
 
@@ -60,6 +60,13 @@ final hubboPosActionProvider =
 final storeBrandingProvider = FutureProvider<StoreBranding>((ref) async {
   final repo = ref.watch(settingsRepositoryProvider);
   return repo.fetchBranding();
+});
+
+/// Storefront notice-bar settings, stored on the same row as branding in
+/// store_branding and shared with the web admin and mobile storefront.
+final noticeSettingsProvider = FutureProvider<NoticeSettings>((ref) async {
+  final repo = ref.watch(settingsRepositoryProvider);
+  return repo.fetchNoticeSettings();
 });
 
 /// Controller for branding upload / remove actions.
@@ -88,12 +95,13 @@ class BrandingActionNotifier extends AsyncNotifier<void> {
 
 final brandingActionProvider =
     AsyncNotifierProvider<BrandingActionNotifier, void>(
-  BrandingActionNotifier.new,
-);
+      BrandingActionNotifier.new,
+    );
 
 /// Holds the active realtime channel subscription for branding, or null.
-final brandingRealtimeSubscriptionProvider =
-    StateProvider<RealtimeChannel?>((ref) => null);
+final brandingRealtimeSubscriptionProvider = StateProvider<RealtimeChannel?>(
+  (ref) => null,
+);
 
 /// Whether a branding update was recently received (shows indicator).
 final brandingUpdatedProvider = StateProvider<bool>((ref) => false);

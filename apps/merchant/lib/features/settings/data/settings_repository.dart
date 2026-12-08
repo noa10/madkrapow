@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../generated/tables/store_settings.dart';
@@ -109,11 +110,7 @@ class SettingsRepository {
   // ── Branding ───────────────────────────────────────────────────────
 
   static const _maxFileSize = 5 * 1024 * 1024;
-  static const _allowedTypes = {
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-  };
+  static const _allowedTypes = {'image/jpeg', 'image/png', 'image/webp'};
 
   /// Fetch branding fields from store_branding.
   Future<StoreBranding> fetchBranding() async {
@@ -131,7 +128,9 @@ class SettingsRepository {
   Future<String> uploadImage(File file, String type) async {
     final mime = _lookupMime(file.path);
     if (!_allowedTypes.contains(mime)) {
-      throw ArgumentError('Invalid file type. Only JPEG, PNG, and WebP are allowed.');
+      throw ArgumentError(
+        'Invalid file type. Only JPEG, PNG, and WebP are allowed.',
+      );
     }
     final length = await file.length();
     if (length > _maxFileSize) {
@@ -139,7 +138,8 @@ class SettingsRepository {
     }
 
     final ext = file.path.split('.').lastOrNull ?? 'jpg';
-    final fileName = '${DateTime.now().millisecondsSinceEpoch}-${_randomString(6)}.$ext';
+    final fileName =
+        '${DateTime.now().millisecondsSinceEpoch}-${_randomString(6)}.$ext';
     final storagePath = 'store/$type-$fileName';
 
     await _supabase.storage
@@ -166,10 +166,35 @@ class SettingsRepository {
     final column = type == 'logo' ? 'logo_url' : 'hero_image_url';
     final row = await _supabase.from('store_branding').select('id').single();
     final id = row['id'] as String;
-    await _supabase
+    await _supabase.from('store_branding').update({column: null}).eq('id', id);
+  }
+
+  // ── Storefront notice bar ──────────────────────────────────────────
+
+  /// Fetch the storefront notice-bar settings from store_branding.
+  Future<NoticeSettings> fetchNoticeSettings() async {
+    final response = await _supabase
         .from('store_branding')
-        .update({column: null})
-        .eq('id', id);
+        .select(NoticeSettings.columns.join(', '))
+        .limit(1)
+        .single();
+    return NoticeSettings.fromRow(response);
+  }
+
+  /// Persist only the notice columns that differ between [current] and the
+  /// [saved] snapshot, so a concurrent edit to another column survives.
+  /// Returns the columns written (empty when nothing changed).
+  Future<List<String>> updateNoticeSettings(
+    NoticeSettings current,
+    NoticeSettings saved,
+  ) async {
+    final patch = current.diffColumns(saved);
+    if (patch.isEmpty) return const [];
+
+    final row = await _supabase.from('store_branding').select('id').single();
+    final id = row['id'] as String;
+    await _supabase.from('store_branding').update(patch).eq('id', id);
+    return patch.keys.toList();
   }
 
   /// Subscribe to realtime changes on store_branding.

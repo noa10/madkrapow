@@ -22,6 +22,13 @@ import {
 import { Skeleton } from '@/components/ui/Skeleton'
 import { CheckoutSkeleton } from '@/components/ui/PageSkeleton'
 import { cn } from '@/lib/utils'
+import {
+  formatNextOpenTime,
+  formatTodayHours,
+  getStoreStatus,
+  type OperatingHours,
+  type StoreStatus,
+} from '@/lib/utils/operating-hours'
 import { getBrowserClient } from '@/lib/supabase/client'
 
 import { DeliveryAddressInput } from '@/components/checkout/DeliveryAddressInput'
@@ -65,7 +72,7 @@ interface CheckoutItem {
 }
 
 interface StoreSettings {
-  operating_hours: Record<string, { open: string; close: string }> | null
+  operating_hours: OperatingHours | null
   pickup_enabled: boolean
   delivery_enabled: boolean
   kitchen_lead_minutes: number
@@ -211,6 +218,14 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
   const [quoteStatus, setQuoteStatus] = useState<QuoteStatus>('idle')
   const [quoteError, setQuoteError] = useState<string | null>(null)
   const [quoteExpiryReached, setQuoteExpiryReached] = useState(false)
+  // Re-evaluate store hours every minute so a page left open across closing
+  // time flips to closed (and back) without a reload.
+  const [clockNow, setClockNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const interval = setInterval(() => setClockNow(new Date()), 60_000)
+    return () => clearInterval(interval)
+  }, [])
 
   // Quote request lifecycle. The store owns the quote; these refs only track
   // which request/address is current so stale responses can be ignored.
@@ -919,6 +934,15 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
   }, [deliveryAddress, deliveryType, deliveryQuote, priceBreakdown, quoteExpired, requestDeliveryQuote])
 
   const isCartEmpty = items.length === 0
+  // Hours are evaluated in store time (Asia/Kuala_Lumpur); the same window the
+  // create route enforces. A missing map keeps the store open.
+  const storeHours = storeSettings?.operating_hours ?? null
+  // A store that never configured hours stays open (fail-open, matching the
+  // create route and the site default).
+  const storeStatus: StoreStatus = storeHours
+    ? getStoreStatus(storeHours, clockNow)
+    : { isOpen: true }
+  const storeClosed = !storeStatus.isOpen
   const hasDeliveryAddress = !!deliveryAddress
   const quoteFailed = deliveryType === 'delivery' && quoteStatus === 'error'
 
@@ -939,6 +963,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
 
   const canCheckout =
     !isCartEmpty &&
+    !storeClosed &&
     paymentMethodsLoaded &&
     paymentMethods.length > 0 &&
     paymentMethods.some((method) => method.id === paymentMethod) &&
@@ -1504,7 +1529,6 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                       <h2 className="text-lg font-semibold mb-4 font-display">Pick a Time Slot</h2>
                       <TimeSlotPicker
                         operatingHours={storeSettings?.operating_hours ?? null}
-                        deliveryType={deliveryType}
                         kitchenLeadMinutes={storeSettings?.kitchen_lead_minutes ?? 20}
                       />
                     </section>
@@ -1624,6 +1648,19 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                   </div>
                 </section>
 
+                {storeClosed && (
+                  <div className="p-3 bg-amber-500/10 text-amber-600 text-sm rounded-lg">
+                    <p className="font-semibold">We are currently closed</p>
+                    <p>
+                      {storeStatus.nextOpen
+                        ? `We open ${formatNextOpenTime(storeStatus.nextOpen)}.`
+                        : formatTodayHours(storeHours, clockNow)
+                          ? `Our hours today are ${formatTodayHours(storeHours, clockNow)}.`
+                          : 'Please order during our working hours.'}
+                    </p>
+                  </div>
+                )}
+
                 {error && (
                   <div className="p-3 bg-destructive/10 text-destructive text-sm rounded-lg">
                     {error}
@@ -1641,6 +1678,8 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Processing...
                     </>
+                  ) : storeClosed ? (
+                    'Closed — ordering is unavailable'
                   ) : needsScheduleSelection ? (
                     'Select a time slot'
                   ) : needsDeliveryAddress && isDeliveryFeeLoading ? (

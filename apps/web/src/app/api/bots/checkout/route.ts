@@ -155,9 +155,11 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
       return NextResponse.json(
         {
           success: false,
-          error: hours.open && hours.close
-            ? `We are currently closed. Our hours today are ${hours.open} - ${hours.close}.`
-            : 'We are currently closed. Please check our operating hours.',
+          error: hours.nextOpenLabel
+            ? `We are currently closed. We open ${hours.nextOpenLabel}.`
+            : hours.open && hours.close
+              ? `We are currently closed. Our hours today are ${hours.open} - ${hours.close}.`
+              : 'We are currently closed. Please check our operating hours.',
           code: 'STORE_CLOSED',
         },
         { status: 400 }

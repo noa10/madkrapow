@@ -5,99 +5,130 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useCheckoutStore } from '@/stores/checkout'
+import {
+  getStoreTime,
+  isValidDayHours,
+  storeWallClockToInstant,
+  timeToMinutes,
+  type DayHours,
+  type DayKey,
+  type OperatingHours,
+} from '@/lib/utils/operating-hours'
 
-interface OperatingHours {
-  open: string
-  close: string
+interface StoreDate {
+  day: DayKey
+  year: number
+  /** 0-based, like `Date#getMonth`. */
+  month: number
+  dayOfMonth: number
+  daysAway: number
+  isoDate: string
 }
-
-type OperatingHoursMap = Record<string, OperatingHours>
 
 interface TimeSlotPickerProps {
-  operatingHours: OperatingHoursMap | null
-  deliveryType: 'delivery' | 'self_pickup'
+  operatingHours: OperatingHours | null
   kitchenLeadMinutes: number
 }
 
-const DAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-
-function formatHour(h: number): string {
+function formatClock(totalMinutes: number): string {
+  const h = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
   const period = h >= 12 ? 'PM' : 'AM'
   const displayHour = h > 12 ? h - 12 : h === 0 ? 12 : h
-  return `${displayHour}:00 ${period}`
+  return `${displayHour}:${String(minutes).padStart(2, '0')} ${period}`
 }
 
-function generateTimeSlots(
-  operatingHours: OperatingHours | null,
-  selectedDate: Date,
-  deliveryType: 'delivery' | 'self_pickup',
-  kitchenLeadMinutes: number
-): Array<{ start: string; end: string; label: string }> {
+function toIsoDate(year: number, month: number, dayOfMonth: number): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${year}-${pad(month + 1)}-${pad(dayOfMonth)}`
+}
+
+/** Store calendar days in the next week that have usable hours. */
+function getAvailableDates(operatingHours: OperatingHours | null): StoreDate[] {
   if (!operatingHours) return []
 
-  const slots: Array<{ start: string; end: string; label: string }> = []
+  const dates: StoreDate[] = []
   const now = new Date()
-  const minTime = new Date(now.getTime() + kitchenLeadMinutes * 60 * 1000)
-
-  const [openH] = operatingHours.open.split(':').map(Number)
-  const [closeH] = operatingHours.close.split(':').map(Number)
-
-  for (let h = openH; h < closeH; h++) {
-    const slotStart = new Date(selectedDate)
-    slotStart.setHours(h, 0, 0, 0)
-
-    const slotEnd = new Date(selectedDate)
-    slotEnd.setHours(h + 1, 0, 0, 0)
-
-    if (slotStart < minTime) continue
-
-    slots.push({
-      start: slotStart.toISOString(),
-      end: slotEnd.toISOString(),
-      label: `${formatHour(h)} - ${formatHour(h + 1)}`,
-    })
-  }
-
-  return slots
-}
-
-function getAvailableDates(operatingHours: OperatingHoursMap | null): Date[] {
-  const dates: Date[] = []
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
 
   for (let i = 0; i < 7; i++) {
-    const date = new Date(today)
-    date.setDate(date.getDate() + i)
-    const dayName = DAY_NAMES[date.getDay()]
+    // KL has no DST, so a 24-hour step keeps the same wall-clock time.
+    const storeTime = getStoreTime(new Date(now.getTime() + i * 86_400_000))
+    const dayHours = operatingHours[storeTime.day]
 
-    if (operatingHours?.[dayName]) {
-      dates.push(date)
+    if (isValidDayHours(dayHours)) {
+      dates.push({
+        day: storeTime.day,
+        year: storeTime.year,
+        month: storeTime.month,
+        dayOfMonth: storeTime.dayOfMonth,
+        daysAway: i,
+        isoDate: toIsoDate(
+          storeTime.year,
+          storeTime.month,
+          storeTime.dayOfMonth
+        ),
+      })
     }
   }
 
   return dates
 }
 
-function formatDateShort(date: Date): string {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const tomorrow = new Date(today)
-  tomorrow.setDate(tomorrow.getDate() + 1)
+/** Hourly slots for one store day, as instants, skipping past the lead time. */
+function generateTimeSlots(
+  dayHours: DayHours | null,
+  storeDate: StoreDate,
+  kitchenLeadMinutes: number
+): Array<{ start: string; end: string; label: string }> {
+  if (!isValidDayHours(dayHours)) return []
 
-  if (date.getTime() === today.getTime()) return 'Today'
-  if (date.getTime() === tomorrow.getTime()) return 'Tomorrow'
+  const minTime = new Date(Date.now() + kitchenLeadMinutes * 60 * 1000)
+  const openMinutes = timeToMinutes(dayHours.open)!
+  const closeMinutes = timeToMinutes(dayHours.close)!
 
-  return date.toLocaleDateString('en-MY', {
+  const slots: Array<{ start: string; end: string; label: string }> = []
+
+  // Keep the slot grid anchored to the configured opening minute, so hours
+  // like 11:30-22:00 do not offer a slot before the store opens.
+  for (let start = openMinutes; start + 60 <= closeMinutes; start += 60) {
+    const end = start + 60
+    const slotStart = storeWallClockToInstant(
+      storeDate,
+      `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`
+    )
+    const slotEnd = storeWallClockToInstant(
+      storeDate,
+      `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
+    )
+
+    if (slotStart < minTime) continue
+
+    slots.push({
+      start: slotStart.toISOString(),
+      end: slotEnd.toISOString(),
+      label: `${formatClock(start)} - ${formatClock(end)}`,
+    })
+  }
+
+  return slots
+}
+
+function formatDateShort(storeDate: StoreDate): string {
+  if (storeDate.daysAway === 0) return 'Today'
+  if (storeDate.daysAway === 1) return 'Tomorrow'
+
+  return new Date(
+    Date.UTC(storeDate.year, storeDate.month, storeDate.dayOfMonth)
+  ).toLocaleDateString('en-MY', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+    timeZone: 'UTC',
   })
 }
 
 export function TimeSlotPicker({
   operatingHours,
-  deliveryType,
   kitchenLeadMinutes,
 }: TimeSlotPickerProps) {
   const scheduledWindow = useCheckoutStore((state) => state.scheduled_window)
@@ -113,14 +144,18 @@ export function TimeSlotPicker({
 
   const timeSlots = useMemo(() => {
     if (!selectedDate || !operatingHours) return []
-    const dayName = DAY_NAMES[selectedDate.getDay()]
-    const dayHours = operatingHours[dayName] ?? null
-    return generateTimeSlots(dayHours, selectedDate, deliveryType, kitchenLeadMinutes)
-  }, [selectedDate, operatingHours, deliveryType, kitchenLeadMinutes])
+    const dayHours = operatingHours[selectedDate.day] ?? null
+    return generateTimeSlots(
+      dayHours,
+      selectedDate,
+      kitchenLeadMinutes
+    )
+  }, [selectedDate, operatingHours, kitchenLeadMinutes])
 
   const handleSlotSelect = (slot: { start: string; end: string; label: string }) => {
+    if (!selectedDate) return
     setScheduledWindow({
-      date: selectedDate.toISOString().split('T')[0],
+      date: selectedDate.isoDate,
       window_start: slot.start,
       window_end: slot.end,
       label: slot.label,
@@ -164,7 +199,7 @@ export function TimeSlotPicker({
       <div className="flex gap-2 overflow-x-auto pb-2">
         {availableDates.map((date, index) => (
           <button
-            key={date.toISOString()}
+            key={date.isoDate}
             onClick={() => setSelectedDateIndex(index)}
             className={cn(
               'flex-shrink-0 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px] active:scale-[0.98]',
@@ -201,7 +236,7 @@ export function TimeSlotPicker({
         </div>
       )}
 
-      {scheduledWindow && (
+      {scheduledWindow && selectedDate && (
         <p className="text-sm text-muted-foreground">
           Selected: {formatDateShort(selectedDate)} at {scheduledWindow.label}
         </p>

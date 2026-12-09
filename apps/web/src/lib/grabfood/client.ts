@@ -22,6 +22,9 @@ import type {
   GrabMenuRecordUpdate,
   GrabMenuSyncTrace,
   GrabSelfServeJourneyResponse,
+  GrabStoreHourPeriod,
+  GrabStoreHours,
+  GrabStoreHoursUpdateResponse,
   GrabStoreStatus,
 } from './types'
 
@@ -258,6 +261,35 @@ export class GrabFoodClient {
     return this.request<GrabStoreStatus>({
       method: 'GET',
       path: `/partner/v1/merchants/${encodeURIComponent(merchantId)}/store/status`,
+    })
+  }
+
+  /**
+   * GET /partner/v2/merchants/{merchantID}/store/hours — the store schedule
+   * Grab enforces for delivery (`openingHour`) and dine-in (`dineInHour`).
+   */
+  async getStoreHours(merchantId: string): Promise<GrabStoreHours> {
+    return this.request<GrabStoreHours>({
+      method: 'GET',
+      path: `/partner/v2/merchants/${encodeURIComponent(merchantId)}/store/hours`,
+    })
+  }
+
+  /**
+   * PUT /partner/v1/merchants/{merchantID}/store/opening-hours — replace the
+   * delivery schedule. Limited to five calls per 24 hours; `force: false` is
+   * rejected while an order is ongoing, so the caller decides whether to
+   * override. A 200 response may still carry `errorReasons`.
+   */
+  async updateOpeningHours(
+    merchantId: string,
+    openingHour: Record<string, GrabStoreHourPeriod[]>,
+    force: boolean = true
+  ): Promise<GrabStoreHoursUpdateResponse> {
+    return this.request<GrabStoreHoursUpdateResponse>({
+      method: 'PUT',
+      path: `/partner/v1/merchants/${encodeURIComponent(merchantId)}/store/opening-hours`,
+      body: { openingHour, force },
     })
   }
 

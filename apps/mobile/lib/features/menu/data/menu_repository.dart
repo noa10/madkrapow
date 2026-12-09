@@ -406,7 +406,19 @@ final menuItemDetailProvider = FutureProvider.family<FullMenuItem?, String>((
   return repo.fetchItemById(itemId);
 });
 
+/// Periodically bumps so [storeSettingsProvider] refetches. Settings are
+/// fetched once per provider lifetime by default, which means an hours change
+/// made in the admin never reaches an app that stays open.
+final _storeSettingsRefreshProvider = StreamProvider<int>((ref) async* {
+  yield 0;
+  yield* Stream<int>.periodic(
+    const Duration(minutes: 5),
+    (tick) => tick + 1,
+  );
+});
+
 final storeSettingsProvider = FutureProvider<StoreSettingsRow>((ref) async {
+  ref.watch(_storeSettingsRefreshProvider);
   final repo = ref.watch(menuRepositoryProvider);
   return repo.fetchStoreSettings();
 });

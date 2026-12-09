@@ -30,6 +30,8 @@ export async function GET(): Promise<NextResponse> {
       .select(
         'telegram_bot_enabled, whatsapp_bot_enabled, telegram_kitchen_group_chat_id, delivery_geofence_json, operating_hours, min_order_amount, store_name'
       )
+      // Oldest row = the real profile; an unordered LIMIT 1 can pick the demo row.
+      .order('created_at', { ascending: true })
       .limit(1)
       .single()
 
@@ -132,10 +134,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       )
     }
 
+    const { data: target, error: targetError } = await supabase
+      .from('store_settings')
+      .select('id')
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .single()
+
+    if (targetError || !target) {
+      console.error('[Admin Bot Settings] Failed to resolve settings row:', targetError)
+      return NextResponse.json(
+        { success: false, error: 'Failed to update bot settings' },
+        { status: 500 }
+      )
+    }
+
     const { data, error } = await supabase
       .from('store_settings')
       .update(updatePayload)
-      .eq('id', (await supabase.from('store_settings').select('id').limit(1).single()).data?.id)
+      .eq('id', target.id)
       .select()
       .single()
 

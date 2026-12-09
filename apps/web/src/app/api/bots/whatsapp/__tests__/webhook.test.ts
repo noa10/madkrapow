@@ -301,7 +301,12 @@ describe('POST /api/bots/whatsapp/webhook', () => {
 
   it('returns 200 when store is closed', async () => {
     const { getOperatingHoursForBot } = await import('@/lib/bots/settings')
-    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({ isOpen: false, open: '09:00', close: '17:00' })
+    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({
+      isOpen: false,
+      open: '09:00',
+      close: '17:00',
+      nextOpenLabel: null,
+    })
 
     const { sendWhatsAppTextMessage } = await import('@/lib/bots/whatsapp')
 

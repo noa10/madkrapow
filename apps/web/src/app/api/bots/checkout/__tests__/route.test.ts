@@ -306,7 +306,12 @@ describe('POST /api/bots/checkout', () => {
 
   it('returns error when store is closed', async () => {
     const { getOperatingHoursForBot } = await import('@/lib/bots/settings')
-    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({ isOpen: false, open: '09:00', close: '17:00' })
+    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({
+      isOpen: false,
+      open: '09:00',
+      close: '17:00',
+      nextOpenLabel: null,
+    })
 
     const req = createRequest({
       platform: 'telegram',

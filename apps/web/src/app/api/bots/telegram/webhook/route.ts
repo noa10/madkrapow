@@ -132,8 +132,8 @@ async function checkBotAvailable(): Promise<{ ok: boolean; message?: string }> {
 
   const hours = getOperatingHoursForBot(settings)
   if (!hours.isOpen) {
-    const msg = hours.open
-      ? `Sorry, we're closed. We open at ${hours.open}.`
+    const msg = hours.nextOpenLabel
+      ? `Sorry, we're closed. We open ${hours.nextOpenLabel}.`
       : "Sorry, we're closed. Please check our operating hours."
     return { ok: false, message: msg }
   }

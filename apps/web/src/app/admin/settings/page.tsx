@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { BotSettingsSection } from "@/components/admin/BotSettingsSection";
 import { ReceiptSettingsCard } from "@/components/admin/settings/ReceiptSettingsCard";
 import { FulfilmentSettingsCard } from "@/components/admin/settings/FulfilmentSettingsCard";
+import { OperatingHoursSettingsCard } from "@/components/admin/settings/OperatingHoursSettingsCard";
 import { NoticeBarSettingsCard } from "@/components/admin/settings/NoticeBarSettingsCard";
 import { HubboPosHealthCard } from "@/components/admin/settings/HubboPosHealthCard";
 
@@ -24,6 +25,8 @@ export default async function AdminSettingsPage() {
       <BotSettingsSection />
 
       <FulfilmentSettingsCard />
+
+      <OperatingHoursSettingsCard />
 
       <NoticeBarSettingsCard />
 

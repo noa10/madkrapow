@@ -14,6 +14,15 @@ import { validateModifierSelections } from '@/lib/menu/checkout-modifiers'
 import { MAX_ITEM_QUANTITY } from '@/lib/menu/quantity'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isEmailConfirmed } from '@/lib/supabase/email-confirmation'
+import {
+  formatNextOpenTime,
+  formatTodayHours,
+  getStoreStatus,
+  getStoreTime,
+  isValidDayHours,
+  timeToMinutes,
+  type OperatingHours,
+} from '@/lib/utils/operating-hours'
 
 export const runtime = 'nodejs'
 
@@ -424,6 +433,32 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       )
     }
 
+    // Reject ASAP orders outside the store's working hours. Hours are
+    // evaluated in store time (Asia/Kuala_Lumpur), so previews, local dev and
+    // staff devices close at the same minute. A missing map keeps the store
+    // open, matching the admin default.
+    const operatingHours = (storeSettings?.operating_hours ??
+      null) as OperatingHours | null
+
+    if (operatingHours && fulfillmentType === 'asap') {
+      const status = getStoreStatus(operatingHours)
+      if (!status.isOpen) {
+        const todayHours = formatTodayHours(operatingHours)
+        return NextResponse.json(
+          {
+            success: false,
+            error: status.nextOpen
+              ? `We are currently closed. We open ${formatNextOpenTime(status.nextOpen)}.`
+              : todayHours
+                ? `We are currently closed. Our hours today are ${todayHours}.`
+                : 'We are currently closed. Please check our operating hours.',
+            code: 'STORE_CLOSED',
+          },
+          { status: 400 }
+        )
+      }
+    }
+
     // Validate scheduled orders
     let dispatchAfter: string | null = null
     if (fulfillmentType === 'scheduled') {
@@ -453,27 +488,27 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
         )
       }
 
-      // Check operating hours
-      if (storeSettings?.operating_hours) {
-        const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-        const dayOfWeek = dayNames[scheduledDate.getDay()]
-        const dayHours = storeSettings.operating_hours[dayOfWeek]
+      // Check operating hours in store time (Asia/Kuala_Lumpur), not the
+      // server's local time. A missing day reads as closed.
+      if (operatingHours) {
+        const { day, minutes } = getStoreTime(scheduledDate)
+        const dayHours = operatingHours[day]
 
-        if (dayHours) {
-          const [openH, openM] = dayHours.open.split(':').map(Number)
-          const [closeH, closeM] = dayHours.close.split(':').map(Number)
-          const scheduledH = scheduledDate.getHours()
-          const scheduledM = scheduledDate.getMinutes()
-          const scheduledMinutes = scheduledH * 60 + scheduledM
-          const openMinutes = openH * 60 + openM
-          const closeMinutes = closeH * 60 + closeM
+        if (!isValidDayHours(dayHours)) {
+          return NextResponse.json(
+            { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
+            { status: 400 }
+          )
+        }
 
-          if (scheduledMinutes < openMinutes || scheduledMinutes >= closeMinutes) {
-            return NextResponse.json(
-              { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
-              { status: 400 }
-            )
-          }
+        const openMinutes = timeToMinutes(dayHours.open)!
+        const closeMinutes = timeToMinutes(dayHours.close)!
+
+        if (minutes < openMinutes || minutes >= closeMinutes) {
+          return NextResponse.json(
+            { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
+            { status: 400 }
+          )
         }
       }
 

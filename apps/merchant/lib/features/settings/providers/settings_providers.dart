@@ -69,6 +69,13 @@ final noticeSettingsProvider = FutureProvider<NoticeSettings>((ref) async {
   return repo.fetchNoticeSettings();
 });
 
+/// Store opening hours shared with the web admin pages and every storefront.
+/// The web checkout and bot ordering block outside these hours.
+final operatingHoursProvider = FutureProvider<StoreHoursSnapshot>((ref) async {
+  final repo = ref.watch(settingsRepositoryProvider);
+  return repo.fetchOperatingHours();
+});
+
 /// Controller for branding upload / remove actions.
 class BrandingActionNotifier extends AsyncNotifier<void> {
   @override

@@ -1,6 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { type SupabaseClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
+import {
+  formatNextOpenTime,
+  getStoreStatus,
+  type OperatingHours,
+} from '@/lib/utils/operating-hours'
 
 export type BotPlatform = 'telegram' | 'whatsapp'
 
@@ -47,6 +52,9 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
     .select(
       'telegram_bot_enabled, whatsapp_bot_enabled, telegram_kitchen_group_chat_id, delivery_geofence_json, operating_hours, min_order_amount, store_name'
     )
+    // Oldest row = the real profile; production also carries a demo row and
+    // an unordered LIMIT 1 is not stable after an UPDATE.
+    .order('created_at', { ascending: true })
     .limit(1)
     .single()
 
@@ -87,39 +95,34 @@ export interface OperatingHoursResult {
   isOpen: boolean
   open: string | null
   close: string | null
+  /** "Today at 11:00" / "Tomorrow at 11:00" when the store is closed. */
+  nextOpenLabel: string | null
 }
 
+/**
+ * Reads the same store-time window the storefront and checkout enforce.
+ * Hours are evaluated in Asia/Kuala_Lumpur, not server or device time.
+ */
 export function getOperatingHoursForBot(
   settings: BotSettings | null,
   date: Date = new Date()
 ): OperatingHoursResult {
   if (!settings?.operating_hours) {
-    return { isOpen: true, open: null, close: null }
+    return { isOpen: true, open: null, close: null, nextOpenLabel: null }
   }
 
-  const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-  const dayOfWeek = dayNames[date.getDay()]
-  const dayHours = settings.operating_hours[dayOfWeek]
-
-  if (!dayHours?.open || !dayHours?.close) {
-    return { isOpen: false, open: null, close: null }
-  }
-
-  const [openH, openM] = dayHours.open.split(':').map(Number)
-  const [closeH, closeM] = dayHours.close.split(':').map(Number)
-  const currentH = date.getHours()
-  const currentM = date.getMinutes()
-
-  const currentMinutes = currentH * 60 + currentM
-  const openMinutes = openH * 60 + openM
-  const closeMinutes = closeH * 60 + closeM
-
-  const isOpen = currentMinutes >= openMinutes && currentMinutes < closeMinutes
+  const status = getStoreStatus(
+    settings.operating_hours as OperatingHours,
+    date
+  )
 
   return {
-    isOpen,
-    open: dayHours.open,
-    close: dayHours.close,
+    isOpen: status.isOpen,
+    open: status.today?.open ?? null,
+    close: status.today?.close ?? null,
+    nextOpenLabel: status.nextOpen
+      ? formatNextOpenTime(status.nextOpen)
+      : null,
   }
 }
 

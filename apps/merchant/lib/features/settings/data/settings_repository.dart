@@ -42,6 +42,35 @@ class StoreBranding {
   }
 }
 
+/// Store opening hours keyed by day (`mon`..`sun`). A null value means the
+/// store is closed that day. Times are `HH:mm` in Asia/Kuala_Lumpur.
+typedef StoreOperatingHours = Map<String, Map<String, String>?>;
+
+const _operatingDayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+/// The hours the storefront enforces, plus who owns them.
+///
+/// When GrabFood is live it owns the schedule: [hours] is Grab's, and a save is
+/// staged in [pending] until Grab accepts it. Otherwise the store owns its own
+/// hours and a save applies immediately.
+class StoreHoursSnapshot {
+  const StoreHoursSnapshot({
+    required this.hours,
+    required this.source,
+    this.pending,
+  });
+
+  final StoreOperatingHours hours;
+
+  /// `grabfood` or `store_settings`.
+  final String source;
+
+  /// A save Grab has not accepted yet; the store still follows [hours].
+  final StoreOperatingHours? pending;
+
+  bool get grabOwned => source == 'grabfood';
+}
+
 /// Hybrid settings repository:
 /// - Reads: Supabase client directly (RLS-enforced)
 /// - Actions: Via MerchantApiClient -> webapp API routes
@@ -59,6 +88,44 @@ class SettingsRepository {
         .limit(1)
         .single();
     return StoreSettingsRow.fromJson(response);
+  }
+
+  // ── Store operating hours ──────────────────────────────────────────
+
+  /// Fetch the store's opening hours through the web admin API so the
+  /// response uses the same pinned row and timezone rules the storefront
+  /// enforces.
+  Future<StoreHoursSnapshot> fetchOperatingHours() async {
+    final json = await _apiClient.get('/admin/operating-hours');
+    final sync = json['sync'];
+    final pending = sync is Map ? sync['pending'] : null;
+
+    return StoreHoursSnapshot(
+      hours: _parseHours(json['hours']),
+      source: json['source'] is String ? json['source'] as String : 'store_settings',
+      pending: pending == null ? null : _parseHours(pending),
+    );
+  }
+
+  StoreOperatingHours _parseHours(Object? raw) {
+    final source = raw is Map ? raw : const <String, dynamic>{};
+
+    return {
+      for (final day in _operatingDayKeys)
+        day: switch (source[day]) {
+          final Map value => {
+            'open': value['open'] as String,
+            'close': value['close'] as String,
+          },
+          _ => null,
+        },
+    };
+  }
+
+  /// Stage opening hours through the web admin API. With GrabFood live this
+  /// only records the edit; Grab applies it on its next accepted push.
+  Future<void> updateOperatingHours(StoreOperatingHours hours) async {
+    await _apiClient.patch('/admin/operating-hours', {'hours': hours});
   }
 
   /// Fetch pending queue count from hubbopos_sync_queue.

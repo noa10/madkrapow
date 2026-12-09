@@ -430,6 +430,38 @@ export interface GrabStoreStatus {
   [key: string]: unknown
 }
 
+/** One open window on one weekday, in store-local `HH:MM`. */
+export interface GrabStoreHourPeriod {
+  startTime: string
+  endTime: string
+}
+
+/**
+ * `openingHour` / `dineInHour` payload: three-letter day → periods. Grab allows
+ * up to three periods per day; an empty array means the store is closed.
+ */
+export type GrabStoreHourSchedule = Partial<
+  Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', GrabStoreHourPeriod[] | null>
+>
+
+/** GET /partner/v2/merchants/{merchantID}/store/hours — the store schedule. */
+export interface GrabStoreHours {
+  openingHour?: GrabStoreHourSchedule | null
+  dineInHour?: GrabStoreHourSchedule | null
+  specialOpeningHours?: unknown[]
+  [key: string]: unknown
+}
+
+/** PUT .../store/opening-hours and .../store/dine-in-hours response. */
+export interface GrabStoreHoursUpdateResponse {
+  /** e.g. `ClosingHoursIneffective` — accepted, but flagged by Grab. */
+  errorReasons?: string[]
+  orderCount?: number
+  scheduledOrderCount?: number
+  closeImmediately?: boolean
+  [key: string]: unknown
+}
+
 export interface GrabCancelableResponse {
   cancelAble?: boolean
   nonCancellationReason?: string | null

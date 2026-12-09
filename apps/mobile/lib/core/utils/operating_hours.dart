@@ -2,50 +2,75 @@
 //
 // Example:
 // { "mon": {"open": "11:00", "close": "22:00"}, "tue": {...}, ... }
+//
+// Opening hours are always evaluated in the store's timezone (Asia/Kuala_Lumpur,
+// UTC+8), never the device's local time. A device in another timezone must still
+// see the store close at 22:00 KL, not 22:00 wherever the phone happens to be.
 
 typedef DayHours = ({String open, String close});
 typedef OperatingHours = Map<String, DayHours>;
 
 const _dayKeys = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
-/// Parses operating hours from a Map (Supabase JSONB).
-OperatingHours parseOperatingHours(Map<String, dynamic> json) {
-  return json.map((day, value) {
-    final map = value as Map<String, dynamic>;
-    return MapEntry(day, (open: map['open'] as String, close: map['close'] as String));
-  });
+/// The store's wall clock is fixed to UTC+8 (Malaysia has no DST).
+const _storeUtcOffset = Duration(hours: 8);
+
+/// Returns "now" as a store wall-clock time (UTC+8 encoded in a UTC DateTime).
+DateTime _storeNow([DateTime? now]) {
+  final instant = now ?? DateTime.now();
+  return instant.toUtc().add(_storeUtcOffset);
 }
 
-/// Returns the day key for the given [dateTime] (e.g. "mon", "tue").
+/// Parses operating hours from a Map (Supabase JSONB).
+/// Days with null or malformed entries are skipped.
+OperatingHours parseOperatingHours(Map<String, dynamic> json) {
+  final hours = <String, DayHours>{};
+  for (final entry in json.entries) {
+    final value = entry.value;
+    if (value is! Map) continue;
+    final open = value['open'];
+    final close = value['close'];
+    if (open is! String || close is! String) continue;
+    hours[entry.key] = (open: open, close: close);
+  }
+  return hours;
+}
+
+/// Returns the day key for the given store [dateTime] (e.g. "mon", "tue").
 String _dayKey(DateTime dateTime) {
   return _dayKeys[dateTime.weekday - 1]; // weekday is 1=Mon..7=Sun
 }
 
 /// Checks if the store is currently open based on [operatingHours].
+/// Missing days and null hours mean closed.
 bool isStoreOpen(OperatingHours operatingHours, [DateTime? now]) {
-  now ??= DateTime.now();
-  final dayKey = _dayKey(now);
+  return _isOpenAtStoreTime(operatingHours, _storeNow(now));
+}
+
+/// Open check for a time already converted to store wall-clock time.
+bool _isOpenAtStoreTime(OperatingHours operatingHours, DateTime storeNow) {
+  final dayKey = _dayKey(storeNow);
   final hours = operatingHours[dayKey];
   if (hours == null) return false;
 
-  final currentMinutes = now.hour * 60 + now.minute;
+  final currentMinutes = storeNow.hour * 60 + storeNow.minute;
   final openMinutes = _parseTimeToMinutes(hours.open);
   final closeMinutes = _parseTimeToMinutes(hours.close);
 
   return currentMinutes >= openMinutes && currentMinutes < closeMinutes;
 }
 
-/// Returns a human-readable string for when the store next opens.
+/// Returns a human-readable label for the next opening time.
 /// Returns null if the store is currently open.
 String? formatNextOpenTime(OperatingHours operatingHours, [DateTime? now]) {
-  now ??= DateTime.now();
-  if (isStoreOpen(operatingHours, now)) return null;
+  final storeNow = _storeNow(now);
+  if (_isOpenAtStoreTime(operatingHours, storeNow)) return null;
 
-  final todayKey = _dayKey(now);
+  final todayKey = _dayKey(storeNow);
   final todayHours = operatingHours[todayKey];
   if (todayHours != null) {
     final openMinutes = _parseTimeToMinutes(todayHours.open);
-    final currentMinutes = now.hour * 60 + now.minute;
+    final currentMinutes = storeNow.hour * 60 + storeNow.minute;
     if (currentMinutes < openMinutes) {
       return 'Opens today at ${todayHours.open}';
     }
@@ -53,7 +78,7 @@ String? formatNextOpenTime(OperatingHours operatingHours, [DateTime? now]) {
 
   // Check upcoming days
   for (int i = 1; i <= 7; i++) {
-    final futureDate = now.add(Duration(days: i));
+    final futureDate = storeNow.add(Duration(days: i));
     final futureKey = _dayKey(futureDate);
     final futureHours = operatingHours[futureKey];
     if (futureHours != null) {
@@ -63,6 +88,14 @@ String? formatNextOpenTime(OperatingHours operatingHours, [DateTime? now]) {
   }
 
   return 'Currently closed';
+}
+
+/// Returns today's opening window as "11:00 - 22:00", or null when closed today.
+String? formatTodayHours(OperatingHours operatingHours, [DateTime? now]) {
+  final storeNow = _storeNow(now);
+  final todayHours = operatingHours[_dayKey(storeNow)];
+  if (todayHours == null) return null;
+  return '${todayHours.open} - ${todayHours.close}';
 }
 
 int _parseTimeToMinutes(String time) {

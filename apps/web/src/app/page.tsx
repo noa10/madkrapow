@@ -7,11 +7,13 @@ import {
 } from '@/lib/queries/menu'
 import { ClientPageShell } from '@/components/layout/ClientPageShell'
 import { getStoreSettings, type StoreSettings } from '@/lib/queries/settings'
+import type { OperatingHours } from '@/lib/utils/operating-hours'
 import { getStorefrontNotice } from '@/lib/queries/branding'
 import { getGrabReviewSummary } from '@/lib/queries/reviews'
 import { GrabReviewsSection } from '@/components/home/GrabReviewsSection'
 import { HeroView } from '@/components/home/HeroView'
 import { MenuCatalogView } from '@/components/menu/MenuCatalogView'
+import { StoreClosedBanner } from '@/components/menu/StoreClosedBanner'
 import { MenuListView } from '@/components/menu/MenuListView'
 import { HowToOrderSection } from '@/components/home/HowToOrderSection'
 import { HowItWorksSection } from '@/components/home/HowItWorksSection'
@@ -71,6 +73,13 @@ export default async function Home() {
   return (
     <ClientPageShell notice={notice}>
       <HeroView deliveryEnabled={deliveryEnabled} pickupEnabled={pickupEnabled} />
+      {/* Renders nothing while the store is open; re-checks every minute so a
+          page left open across closing time still blocks ordering. */}
+      <StoreClosedBanner
+        operatingHours={
+          (storeSettings?.operating_hours ?? null) as OperatingHours | null
+        }
+      />
       {/* A Suspense boundary keeps any search-param-driven client state in
           the menu from deopting the whole storefront to client rendering. */}
       <Suspense fallback={<div className="min-h-screen" aria-hidden />}>

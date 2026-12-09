@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { z } from 'zod'
+import { revalidateTag } from 'next/cache'
 import { env } from '@/lib/validators/env'
+import { ensureFreshStoreHours } from '@/lib/grabfood/store-hours-sync'
+import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
 import { getStripeConfigIssue } from '@/lib/stripe/config'
 import { createServerClient } from '@supabase/ssr'
@@ -205,6 +208,12 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
     }
 
     // ── Fetch store settings for delivery fee ──────────────────────
+    // Grab owns the hours while the integration is live, and the scheduled sync
+    // only runs a few times a day, so refresh a stale mirror here first. Bounded
+    // and fail-open: a Grab outage must never block a customer's order.
+    const freshHours = await ensureFreshStoreHours(supabase)
+    if (freshHours.changed) revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
+
     const { data: storeSettings } = await supabase
       .from('store_settings')
       .select('delivery_fee, kitchen_lead_minutes, cutlery_enabled, cutlery_default, pickup_enabled, delivery_enabled')

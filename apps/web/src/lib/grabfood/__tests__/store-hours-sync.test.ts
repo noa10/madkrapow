@@ -3,11 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const grabState = vi.hoisted(() => ({
   disabled: null as null | { ok: false; status: number; error: string },
   merchantId: 'merchant-1' as string | null,
+  runtime: true,
+  mock: false,
 }))
 
 vi.mock('@/lib/grabfood/guard', () => ({
   requireGrabFoodEnabled: () => grabState.disabled,
   outboundMerchantId: () => grabState.merchantId,
+  grabFoodRuntimeEnabled: () => grabState.runtime,
+  isMock: () => grabState.mock,
 }))
 
 const getStoreHoursMock = vi.fn()
@@ -31,7 +35,12 @@ vi.mock('../client', () => ({
   GrabFoodApiError: FakeApiError,
 }))
 
-import { pullStoreHours, pushPendingHours, readSyncStatus } from '../store-hours-sync'
+import {
+  ensureFreshStoreHours,
+  pullStoreHours,
+  pushPendingHours,
+  readSyncStatus,
+} from '../store-hours-sync'
 
 const HOURS = {
   mon: { open: '11:00', close: '22:00' },
@@ -58,6 +67,8 @@ const GRAB_PAYLOAD = {
 interface FakeOptions {
   mirrorHours?: unknown
   stagedHours?: unknown
+  /** Overrides the recorded time of the last successful pull. */
+  pulledAt?: string | null
   /** Schedule Grab showed at our previous sync — the baseline for conflicts. */
   baselineHours?: unknown
   baselineAt?: string | null
@@ -87,9 +98,12 @@ function makeSupabase(options: FakeOptions = {}) {
                   : {
                       desired_hours: options.stagedHours ?? null,
                       last_pulled_hours: options.baselineHours ?? null,
-                      last_pulled_at: options.baselineHours
-                        ? (options.baselineAt ?? '2026-12-09T03:00:00.000Z')
-                        : null,
+                      last_pulled_at:
+                        options.pulledAt !== undefined
+                          ? options.pulledAt
+                          : options.baselineHours
+                            ? (options.baselineAt ?? '2026-12-09T03:00:00.000Z')
+                            : null,
                       last_pushed_hours: null,
                       last_pushed_at: null,
                     },
@@ -137,6 +151,8 @@ beforeEach(() => {
   updateOpeningHoursMock.mockReset()
   grabState.disabled = null
   grabState.merchantId = 'merchant-1'
+  grabState.runtime = true
+  grabState.mock = false
   getStoreHoursMock.mockResolvedValue(GRAB_PAYLOAD)
   updateOpeningHoursMock.mockResolvedValue({})
 })
@@ -399,5 +415,93 @@ describe('readSyncStatus', () => {
       expect(status?.pushesUsed).toBe(0)
       expect(status?.windowResetsAt).toBeNull()
     })
+  })
+})
+
+describe('ensureFreshStoreHours', () => {
+  // Distinct minutes keep the module-level retry throttle out of other tests.
+  const at = (hhmm: string) => new Date(`2026-12-09T${hhmm}:00.000Z`)
+
+  it('does nothing while the integration is disabled', async () => {
+    grabState.runtime = false
+    const { supabase } = makeSupabase()
+
+    const result = await ensureFreshStoreHours(supabase as never, {
+      now: at('10:00'),
+    })
+
+    expect(result).toEqual({
+      pulled: false,
+      changed: false,
+      skippedReason: 'disabled',
+    })
+    expect(getStoreHoursMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves a mirror inside the freshness window alone', async () => {
+    const { supabase } = makeSupabase({
+      pulledAt: '2026-12-09T10:09:00.000Z',
+    })
+
+    const result = await ensureFreshStoreHours(supabase as never, {
+      now: at('10:10'),
+    })
+
+    expect(result.skippedReason).toBe('fresh')
+    expect(getStoreHoursMock).not.toHaveBeenCalled()
+  })
+
+  it('pulls and mirrors once the mirror went stale', async () => {
+    const { supabase, writes } = makeSupabase({
+      pulledAt: '2026-12-09T09:00:00.000Z',
+      mirrorHours: { ...HOURS, sun: { open: '11:00', close: '21:00' } },
+    })
+
+    const result = await ensureFreshStoreHours(supabase as never, {
+      now: at('10:20'),
+    })
+
+    expect(result).toEqual({ pulled: true, changed: true })
+    expect(getStoreHoursMock).toHaveBeenCalledWith('merchant-1')
+    expect(writes.filter((w) => w.table === 'store_settings')).toEqual([
+      { table: 'store_settings', payload: { operating_hours: HOURS } },
+    ])
+  })
+
+  it('gives up when Grab does not answer in time', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getStoreHoursMock.mockImplementation(() => new Promise(() => {}))
+    const { supabase } = makeSupabase({ pulledAt: null })
+
+    const result = await ensureFreshStoreHours(supabase as never, {
+      now: at('10:30'),
+      timeoutMs: 5,
+    })
+
+    errorSpy.mockRestore()
+
+    expect(result.pulled).toBe(false)
+    expect(result.error).toBe('Grab store hours pull timed out')
+  })
+
+  it('does not hammer Grab right after a failed pull', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    getStoreHoursMock.mockRejectedValue(new Error('grab is down'))
+
+    const first = await ensureFreshStoreHours(
+      makeSupabase({ pulledAt: null }).supabase as never,
+      { now: at('10:40') }
+    )
+    expect(first.error).toBe('grab is down')
+
+    getStoreHoursMock.mockClear()
+    const second = await ensureFreshStoreHours(
+      makeSupabase({ pulledAt: null }).supabase as never,
+      { now: at('10:40') }
+    )
+    errorSpy.mockRestore()
+
+    expect(second.skippedReason).toBe('throttled')
+    expect(getStoreHoursMock).not.toHaveBeenCalled()
   })
 })

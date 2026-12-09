@@ -12,6 +12,10 @@
  *    `store_settings`. A staged edit Grab has not received yet is left queued
  *    (the cron pulls before it pushes); it is only dropped when Grab moved the
  *    schedule outside our sync — that is what "Grab wins" means.
+ *  - ensureFreshStoreHours: the paths that decide whether to take an order
+ *    refresh a stale mirror themselves. GitHub throttles the scheduled sync to a
+ *    few runs a day, and a closed store must not keep taking orders because the
+ *    mirror is hours old.
  *
  * Grab caps opening-hours updates at five per 24 hours, so pushes are leased
  * and counted in SQL (`claim_grabfood_store_hours_push`) rather than here; a
@@ -21,7 +25,12 @@
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createGrabFoodClient, GrabFoodApiError } from './client'
-import { outboundMerchantId, requireGrabFoodEnabled } from './guard'
+import {
+  grabFoodRuntimeEnabled,
+  isMock,
+  outboundMerchantId,
+  requireGrabFoodEnabled,
+} from './guard'
 import {
   GRAB_OPENING_HOURS_DAILY_LIMIT,
   fromGrabOpeningHour,
@@ -306,6 +315,82 @@ export async function pullStoreHours(
     changed,
     pendingApplied,
     discardedPending,
+  }
+}
+
+export interface FreshnessResult {
+  /** A pull ran and Grab's schedule is now mirrored locally. */
+  pulled: boolean
+  /** The mirror changed, so caches tagged with the store settings are stale. */
+  changed: boolean
+  skippedReason?: 'disabled' | 'fresh' | 'throttled'
+  error?: string
+}
+
+/** How stale the mirror may be before a request refreshes it from Grab. */
+const FRESHNESS_WINDOW_MS = 5 * 60 * 1000
+/** Bound the extra latency a request pays for a refresh. */
+const FRESHNESS_TIMEOUT_MS = 3_000
+/** After a failed pull the mirror stays stale; do not retry on every request. */
+const RETRY_COOLDOWN_MS = 60_000
+
+/** Last refresh attempt on this instance (cold starts only reset the throttle). */
+let lastAttemptAt = 0
+
+/**
+ * Refresh the mirror when it has gone stale, for request paths that make a
+ * customer-facing decision on the hours (checkout, the staff editor).
+ *
+ * Grab is the source of truth but the scheduler in `.github/workflows` runs only
+ * a few times a day, so the mirror is also refreshed lazily off real traffic.
+ * Bounded and fail-open: a Grab outage must never block ordering, and the
+ * decision then simply uses the schedule the store last knew.
+ */
+export async function ensureFreshStoreHours(
+  supabase: SupabaseClient,
+  options: { now?: Date; timeoutMs?: number } = {}
+): Promise<FreshnessResult> {
+  if (isMock() || !grabFoodRuntimeEnabled()) {
+    return { pulled: false, changed: false, skippedReason: 'disabled' }
+  }
+
+  const now = options.now ?? new Date()
+  const { data } = await supabase
+    .from(SYNC_TABLE)
+    .select('last_pulled_at')
+    .eq('singleton', true)
+    .maybeSingle()
+  const lastPulledAt =
+    (data as { last_pulled_at?: string | null } | null)?.last_pulled_at ?? null
+  const lastPulledMs = lastPulledAt ? new Date(lastPulledAt).getTime() : 0
+  if (now.getTime() - lastPulledMs < FRESHNESS_WINDOW_MS) {
+    return { pulled: false, changed: false, skippedReason: 'fresh' }
+  }
+
+  // A failed pull leaves `last_pulled_at` untouched, so the staleness check
+  // alone would retry on every request while Grab is down.
+  if (now.getTime() - lastAttemptAt < RETRY_COOLDOWN_MS) {
+    return { pulled: false, changed: false, skippedReason: 'throttled' }
+  }
+  lastAttemptAt = now.getTime()
+
+  const timeoutMs = options.timeoutMs ?? FRESHNESS_TIMEOUT_MS
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Grab store hours pull timed out')),
+        timeoutMs
+      )
+    })
+    const result = await Promise.race([pullStoreHours(supabase, { now }), timeout])
+    return { pulled: true, changed: result.changed }
+  } catch (err) {
+    const error = err instanceof Error ? err.message : 'Pull failed'
+    console.error('[GrabFoodStoreHours] Freshness pull failed:', error)
+    return { pulled: false, changed: false, error }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 

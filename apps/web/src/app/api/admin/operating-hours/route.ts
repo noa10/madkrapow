@@ -8,8 +8,10 @@ import {
   normalizeOperatingHours,
   timeToMinutes,
 } from '@/lib/utils/operating-hours'
-import { discardStagedHours, readSyncStatus, stageHoursUpdate } from '@/lib/grabfood/store-hours-sync'
+import { discardStagedHours, ensureFreshStoreHours, pushPendingHours, readSyncStatus, stageHoursUpdate } from '@/lib/grabfood/store-hours-sync'
 import { expectedGrabMerchantId, grabFoodRuntimeEnabled, isMock } from '@/lib/grabfood/guard'
+import { scheduleAfterResponse } from '@/lib/grabfood/schedule'
+import { getServiceClient } from '@/lib/supabase/server'
 import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 
 export const runtime = 'nodejs'
@@ -105,6 +107,15 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const auth = await requireRole(req, ['admin', 'manager'])
     if ('error' in auth) return auth.error
 
+    const source = hoursSource()
+
+    // The editor must show what Grab enforces right now, and the scheduled sync
+    // only runs a few times a day, so refresh a stale mirror before reading it.
+    if (source === 'grabfood') {
+      const fresh = await ensureFreshStoreHours(auth.supabase)
+      if (fresh.changed) revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
+    }
+
     const mirror = await readMirror(auth.supabase)
     if (!mirror) {
       return NextResponse.json(
@@ -113,7 +124,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       )
     }
 
-    const source = hoursSource()
     const sync =
       source === 'grabfood' ? await readSyncStatus(auth.supabase) : null
 
@@ -134,9 +144,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
  * Save the weekly hours.
  *
  * With GrabFood live this only *stages* the edit: Grab has to accept it first,
- * so the mirror (and therefore checkout) keeps showing Grab's schedule until the
- * next push succeeds. Otherwise the store is its own source of truth and the
- * update lands immediately.
+ * so the mirror (and therefore checkout) keeps showing Grab's schedule until a
+ * push succeeds. A push is attempted straight after the response, with the
+ * scheduled sync as the backstop. Otherwise the store is its own source of truth
+ * and the update lands immediately.
  */
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
   try {
@@ -187,8 +198,21 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
       }
 
       // Grab enforces its own schedule, so nothing customer-facing changes
-      // here; the cron push applies the edit once Grab accepts it.
+      // here; the edit applies once Grab accepts it. Push straight after the
+      // response so a save does not wait for the scheduled sync to come round,
+      // and let that sync retry whatever this attempt could not deliver.
       await stageHoursUpdate(auth.supabase, hours)
+      scheduleAfterResponse(async () => {
+        try {
+          const result = await pushPendingHours(getServiceClient())
+          if (result.pushed) revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
+        } catch (err) {
+          console.error(
+            '[API/AdminOperatingHours] Push after save failed:',
+            err instanceof Error ? err.message : err
+          )
+        }
+      })
       return NextResponse.json(
         { success: true, applied: false, source, pending: hours },
         { headers: NO_STORE }

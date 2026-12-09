@@ -23,10 +23,26 @@ vi.mock('@/lib/grabfood/guard', () => ({
 const stageHoursUpdateMock = vi.fn()
 const discardStagedHoursMock = vi.fn()
 const readSyncStatusMock = vi.fn()
+const ensureFreshStoreHoursMock = vi.fn()
+const pushPendingHoursMock = vi.fn()
 vi.mock('@/lib/grabfood/store-hours-sync', () => ({
   stageHoursUpdate: (...args: unknown[]) => stageHoursUpdateMock(...args),
   discardStagedHours: (...args: unknown[]) => discardStagedHoursMock(...args),
   readSyncStatus: (...args: unknown[]) => readSyncStatusMock(...args),
+  ensureFreshStoreHours: (...args: unknown[]) =>
+    ensureFreshStoreHoursMock(...args),
+  pushPendingHours: (...args: unknown[]) => pushPendingHoursMock(...args),
+}))
+
+// Deferred work runs after the response; collect it so tests can await it.
+const deferred = vi.hoisted(() => ({ tasks: [] as Array<() => Promise<void>> }))
+vi.mock('@/lib/grabfood/schedule', () => ({
+  scheduleAfterResponse: (task: () => Promise<void>) => {
+    deferred.tasks.push(task)
+  },
+}))
+vi.mock('@/lib/supabase/server', () => ({
+  getServiceClient: () => ({ kind: 'service' }),
 }))
 
 import { GET, PATCH } from '../route'
@@ -150,10 +166,19 @@ beforeEach(() => {
   stageHoursUpdateMock.mockReset()
   discardStagedHoursMock.mockReset()
   readSyncStatusMock.mockReset()
+  ensureFreshStoreHoursMock.mockReset()
+  pushPendingHoursMock.mockReset()
+  deferred.tasks.length = 0
   grabState.enabled = false
   grabState.mock = false
   grabState.merchantId = 'merchant-1'
   readSyncStatusMock.mockResolvedValue(SYNC_STATUS)
+  ensureFreshStoreHoursMock.mockResolvedValue({
+    pulled: false,
+    changed: false,
+    skippedReason: 'fresh',
+  })
+  pushPendingHoursMock.mockResolvedValue({ pushed: true, errorReasons: [] })
 })
 
 describe('GET /api/admin/operating-hours', () => {
@@ -199,6 +224,31 @@ describe('GET /api/admin/operating-hours', () => {
     expect(data.source).toBe('grabfood')
     expect(data.sync).toEqual(SYNC_STATUS)
     expect(readSyncStatusMock).toHaveBeenCalledWith(auth.supabase)
+  })
+
+  it('refreshes a stale Grab mirror before answering', async () => {
+    // The scheduled sync runs only a few times a day, so the editor must not
+    // show hours Grab changed an hour ago.
+    grabState.enabled = true
+    const auth = makeAuth()
+    requireRoleMock.mockResolvedValue(auth)
+    ensureFreshStoreHoursMock.mockResolvedValue({ pulled: true, changed: true })
+
+    const res = await GET(makeRequest() as never)
+
+    expect(res.status).toBe(200)
+    expect(ensureFreshStoreHoursMock).toHaveBeenCalledWith(auth.supabase)
+    expect(revalidateTagMock).toHaveBeenCalledWith('store-settings', {
+      expire: 0,
+    })
+  })
+
+  it('never asks Grab for hours while the store owns them', async () => {
+    requireRoleMock.mockResolvedValue(makeAuth())
+
+    await GET(makeRequest() as never)
+
+    expect(ensureFreshStoreHoursMock).not.toHaveBeenCalled()
   })
 
   it('treats mock mode as local, since a mock Grab has no schedule', async () => {
@@ -340,6 +390,37 @@ describe('PATCH /api/admin/operating-hours (Grab wins)', () => {
     )
     // Nothing customer-facing changed, so the mirror and its cache stay put.
     expect(auth.updates).toEqual([])
+    expect(revalidateTagMock).not.toHaveBeenCalled()
+  })
+
+  it('pushes the edit to Grab straight after the save', async () => {
+    // The scheduled sync is a backstop, not the primary path: a save must reach
+    // Grab without waiting for the next tick, and refresh the cache when it does.
+    grabState.enabled = true
+    requireRoleMock.mockResolvedValue(makeAuth())
+
+    await PATCH(makeRequest({ hours: HOURS }, { method: 'PATCH' }) as never)
+
+    expect(deferred.tasks).toHaveLength(1)
+    await deferred.tasks[0]()
+
+    expect(pushPendingHoursMock).toHaveBeenCalledWith({ kind: 'service' })
+    expect(revalidateTagMock).toHaveBeenCalledWith('store-settings', {
+      expire: 0,
+    })
+  })
+
+  it('leaves a failed push to the scheduled sync', async () => {
+    grabState.enabled = true
+    requireRoleMock.mockResolvedValue(makeAuth())
+    pushPendingHoursMock.mockRejectedValue(new Error('grab is down'))
+
+    await PATCH(makeRequest({ hours: HOURS }, { method: 'PATCH' }) as never)
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(deferred.tasks[0]()).resolves.toBeUndefined()
+    errorSpy.mockRestore()
+
     expect(revalidateTagMock).not.toHaveBeenCalled()
   })
 

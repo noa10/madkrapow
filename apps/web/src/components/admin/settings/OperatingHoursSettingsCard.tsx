@@ -202,7 +202,7 @@ export function OperatingHoursSettingsCard() {
     void send(
       { hours },
       source === "grabfood"
-        ? "Saved. Grab will apply these hours on the next sync."
+        ? "Saved. Sending these hours to Grab now; customers keep Grab's hours until it accepts them."
         : "Operating hours saved"
     );
   };

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import { env } from '@/lib/validators/env'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { ensureFreshStoreHours } from '@/lib/grabfood/store-hours-sync'
+import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 import {
   createBill,
   getBillplzConfigIssue,
@@ -398,6 +401,13 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
         validatedModifiers,
       }
     })
+
+    // ── Refresh the working hours from Grab when the mirror is stale ──
+    // Grab owns these hours and the scheduled sync runs only a few times a day,
+    // so check at the moment of ordering. Bounded and fail-open: a Grab outage
+    // must never block a customer, and checkout then uses the hours last synced.
+    const freshHours = await ensureFreshStoreHours(supabase)
+    if (freshHours.changed) revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
 
     // ── Fetch store settings for scheduling validation ─────────────
     const { data: storeSettings } = await supabase

@@ -117,6 +117,15 @@ describe('fromGrabOpeningHour', () => {
     expect(fromGrabOpeningHour({ startTime: '11:00' })).toBeNull()
   })
 
+  it('refuses a schedule with no open day', () => {
+    // An outlet Grab holds no hours for reports every day empty. Mirroring that
+    // would close our storefront and checkout over a Grab-side gap.
+    expect(
+      fromGrabOpeningHour({ mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [] })
+    ).toBeNull()
+    expect(fromGrabOpeningHour({ mon: [], tue: [] })).toBeNull()
+  })
+
   it('surfaces a split day as a warning on the result', () => {
     const result = fromGrabOpeningHour({
       mon: [

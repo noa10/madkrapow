@@ -150,6 +150,11 @@ export function fromGrabOpeningHour(raw: unknown): GrabHoursMapping | null {
 
   // An empty object (or one with no day keys at all) is not a schedule.
   if (!seenKnownDay) return null
+  // Nor is a schedule with no open day at all. Grab also reports an outlet it
+  // has no hours for as every day empty; mirroring that would close our own
+  // storefront and checkout over a Grab-side gap, so the mirror is left alone
+  // and the caller reports the schedule as unusable.
+  if (!listDayKeys().some((day) => hours[day])) return null
 
   return { hours, warnings }
 }

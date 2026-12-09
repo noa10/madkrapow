@@ -122,11 +122,10 @@ export function HeroView({ deliveryEnabled = true, pickupEnabled = true }: HeroV
           >
             Explore menu
           </a>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] font-semibold text-muted-foreground">
-          <span>Prefer GrabFood?</span>
-          <GrabOrderLink url={process.env.NEXT_PUBLIC_GRABFOOD_URL} />
+          <GrabOrderLink
+            url={process.env.NEXT_PUBLIC_GRABFOOD_URL}
+            className="min-h-12"
+          />
         </div>
       </div>
     </section>

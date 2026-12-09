@@ -305,6 +305,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the sale sheet handle resizes between half and full height', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+        posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
+        posBoardProvider.overrideWith(
+          (ref) async => const PosBoardData(tables: [_table], openOrders: []),
+        ),
+        posMenuProvider.overrideWith(
+          (ref) async => const PosMenuData(
+            categories: [],
+            menuItems: [],
+            modifierGroupsByItem: {},
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: PosScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    container.read(posSaleProvider.notifier)
+      ..setOrderType(PosOrderType.takeAway)
+      ..addItem(_item);
+    await tester.pump();
+
+    await tester.tap(find.text('Review 1 item'));
+    await tester.pumpAndSettle();
+    final handle = find.byKey(const Key('pos-sale-sheet-handle'));
+    expect(handle, findsOneWidget);
+    final initialHeight = tester.getSize(find.byType(PosSalePanel)).height;
+
+    await tester.drag(handle, const Offset(0, 700));
+    await tester.pumpAndSettle();
+    final halfHeight = tester.getSize(find.byType(PosSalePanel)).height;
+    expect(halfHeight, lessThan(initialHeight));
+
+    await tester.drag(handle, const Offset(0, -1000));
+    await tester.pumpAndSettle();
+    final fullHeight = tester.getSize(find.byType(PosSalePanel)).height;
+    expect(fullHeight, greaterThan(initialHeight));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a previous cashier response cannot clear the new sale', (
     tester,
   ) async {

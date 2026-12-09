@@ -17,6 +17,7 @@ import '../widgets/pos_item_options_sheet.dart';
 import '../widgets/pos_menu_panel.dart';
 import '../widgets/pos_pay_now_sheet.dart';
 import '../widgets/pos_sale_panel.dart';
+import '../widgets/pos_sale_sheet.dart';
 import '../widgets/pos_settle_sheet.dart';
 import '../widgets/pos_table_board.dart';
 import '../widgets/pos_ui.dart';
@@ -861,38 +862,28 @@ class _PosScreenState extends ConsumerState<PosScreen>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      enableDrag: false,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
       ),
       builder: (sheetContext) {
-        final media = MediaQuery.of(sheetContext);
-        final keyboard = media.viewInsets.bottom;
-        // Lift the sheet above the keyboard and shrink it to the space that is
-        // left, so the Charge footer (outside the scrollable body) stays
-        // reachable while the cashier types a take-away name.
-        return AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.only(bottom: keyboard),
-          child: SizedBox(
-            height: (media.size.height - keyboard) * 0.85,
-            child: PosSalePanel(
-              tables: board.tables,
-              summaries: summariesById,
-              customerNameController: _customerNameController,
-              onCollectUnpaid: (target) {
+        return PosSaleSheet(
+          child: PosSalePanel(
+            tables: board.tables,
+            summaries: summariesById,
+            customerNameController: _customerNameController,
+            onCollectUnpaid: (target) {
+              Navigator.of(sheetContext).pop();
+              _openSettle(target);
+            },
+            onSubmit: () async {
+              final submitted = await _handleSubmit();
+              if (submitted && sheetContext.mounted) {
                 Navigator.of(sheetContext).pop();
-                _openSettle(target);
-              },
-              onSubmit: () async {
-                final submitted = await _handleSubmit();
-                if (submitted && sheetContext.mounted) {
-                  Navigator.of(sheetContext).pop();
-                }
-              },
-              onClear: _clearSale,
-            ),
+              }
+            },
+            onClear: _clearSale,
           ),
         );
       },

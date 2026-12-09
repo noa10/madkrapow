@@ -16,7 +16,8 @@ describe('GrabOrderLink', () => {
     expect(html).toContain('href="https://r.grab.com/o/iIVba6Nf"')
     expect(html).toContain('target="_blank"')
     expect(html).toContain('rel="noopener noreferrer"')
-    expect(html).toContain('Order on GrabFood')
+    expect(html).toContain('Order on')
+    expect(html).toContain('alt="GrabFood"')
   })
 
   it('falls back to the store link when the env value is a placeholder', () => {
@@ -25,10 +26,12 @@ describe('GrabOrderLink', () => {
     expect(html).not.toContain('href="#"')
   })
 
-  it('renders the Grab-green button with the wordmark and merges classes', () => {
+  it('renders the Grab-green button with the official logo and merges classes', () => {
     const html = render({ className: 'w-fit' })
     expect(html).toContain('bg-[#00B14F]')
-    expect(html).toContain('>grab<')
+    expect(html).toContain('grabfood-logo-white')
+    expect(html).toContain('alt="GrabFood"')
+    expect(html).toContain('Order on')
     expect(html).toContain('rounded-full')
     expect(html).toContain('w-fit')
     expect(html).toContain('data-testid="grab-order-link"')

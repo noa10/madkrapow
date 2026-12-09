@@ -143,26 +143,7 @@ class HomeHero extends ConsumerWidget {
                             ),
                             child: const Text('Explore menu'),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            'Prefer GrabFood?',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          GrabOrderPill(
-                            large: true,
-                            onTap: onGrabFoodTap,
-                          ),
+                          GrabOrderPill(large: true, onTap: onGrabFoodTap),
                         ],
                       ),
                     ],

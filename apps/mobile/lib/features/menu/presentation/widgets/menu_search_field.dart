@@ -70,15 +70,6 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
         border: Border.all(
           color: _focused ? AppColors.borderStrong : AppColors.border,
         ),
-        boxShadow: _focused
-            ? [
-                BoxShadow(
-                  color: AppColors.accent.withValues(alpha: 0.20),
-                  blurRadius: 0,
-                  spreadRadius: 2,
-                ),
-              ]
-            : null,
       ),
       child: Row(
         children: [
@@ -97,13 +88,19 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
               enableSuggestions: false,
               cursorColor: AppColors.accent,
               style: textStyle,
-              decoration: InputDecoration.collapsed(
-                hintText: 'Search the menu',
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: AppColors.muted,
-                  fontSize: 14,
-                ),
-              ),
+              decoration:
+                  InputDecoration.collapsed(
+                    hintText: 'Search the menu',
+                    hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.muted,
+                      fontSize: 14,
+                    ),
+                  ).copyWith(
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                  ),
             ),
           ),
           ValueListenableBuilder<TextEditingValue>(

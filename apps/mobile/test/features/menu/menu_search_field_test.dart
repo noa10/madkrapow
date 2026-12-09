@@ -32,6 +32,11 @@ void main() {
     expect(find.text('Search the menu'), findsOneWidget);
     expect(find.byTooltip('Clear search'), findsNothing);
 
+    final textField = tester.widget<TextField>(find.byType(TextField));
+    expect(textField.decoration?.border, InputBorder.none);
+    expect(textField.decoration?.enabledBorder, InputBorder.none);
+    expect(textField.decoration?.focusedBorder, InputBorder.none);
+
     await tester.enterText(find.byType(TextField), 'kra');
     await tester.pump();
 

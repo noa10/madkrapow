@@ -33,17 +33,20 @@ export function StoreClosedBanner({ operatingHours }: StoreClosedBannerProps) {
     return null;
   }
 
+  const nextOpen = storeStatus.nextOpen
+    ? formatNextOpenTime(storeStatus.nextOpen)
+    : null;
+  const detail = nextOpen
+    ? `Opens ${nextOpen.charAt(0).toLowerCase()}${nextOpen.slice(1)}. You can still browse the menu.`
+    : 'You can still browse the menu. Checkout will be available when we open.';
+
   return (
-    <div className="border-b border-border bg-surface-sunk px-4 py-3">
-      <div className="mx-auto flex max-w-md items-center gap-2.5">
-        <Clock className="h-4 w-4 flex-none text-ember-text" aria-hidden />
-        <div>
-          <p className="text-[13px] font-bold text-foreground">Currently closed</p>
-          {storeStatus.nextOpen && (
-            <p className="text-xs text-muted-foreground">
-              Opens {formatNextOpenTime(storeStatus.nextOpen)}
-            </p>
-          )}
+    <div className="px-4 py-2 sm:px-6 lg:px-8">
+      <div className="mx-auto flex max-w-[1280px] items-start gap-3 rounded-xl border border-sesame/40 bg-sesame/14 p-4">
+        <Clock className="mt-0.5 h-5 w-5 flex-none text-sesame" aria-hidden />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-sesame">Currently Closed</p>
+          <p className="mt-0.5 text-[13px] leading-5 text-sesame/80">{detail}</p>
         </div>
       </div>
     </div>

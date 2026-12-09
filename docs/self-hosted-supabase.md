@@ -102,6 +102,11 @@ functions, so the restore prints errors for those objects; it still restores all
 `public` data (exit status stays 0). The `select count(*) from orders` line is
 the real check — compare it with production.
 
+`--no-privileges` also drops every function's `GRANT`s, so a `--no-privileges`
+restore leaves all RPCs executable by `PUBLIC` (that is harmless inside a
+throwaway drill database). Any restore that becomes production must run step 3
+of [Disaster restore](#disaster-restore-host-lost) afterwards.
+
 ## Disaster restore (host lost)
 
 The nightly dump is a **cluster-level** backup. Restore it into a fresh
@@ -119,17 +124,34 @@ existing database:
    docker exec supabase-db pg_restore -U supabase_admin --no-owner \
      --no-privileges -d postgres /tmp/restore.dump
    ```
-3. Re-create the Vault secrets — they are encrypted with the source stack's key
+3. Restore the function ACLs. `pg_restore --no-privileges` does not carry
+   `GRANT`s, so every function comes back with the Postgres default — `EXECUTE`
+   for `PUBLIC`, which makes every RPC (including the `SECURITY DEFINER` ones
+   that bypass RLS) callable with the anon key. Apply
+   `supabase/migrations/20261209190000_restore_function_execute_acls.sql`, then
+   check it took:
+   ```bash
+   docker exec supabase-db psql -U postgres -d postgres -tAc "
+     select count(*),
+            count(*) filter (where has_function_privilege('anon', p.oid, 'EXECUTE'))
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prokind = 'f';"
+   # 78|12 on 2026-12-09 — the second number is the shared trigger/helper
+   # functions only (update_updated_at_column, kl_today, is_admin_or_manager,
+   # validate_admin_write, menu_items_slugify, ...). If it is anywhere near the
+   # first number the ACLs were lost.
+   ```
+4. Re-create the Vault secrets — they are encrypted with the source stack's key
    and do not survive a restore: `merchant_notification_worker_url` and
    `merchant_notification_worker_secret`.
-4. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
+5. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
    idempotent), then confirm `select jobname, schedule from cron.job;`.
-5. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
+6. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
    the only way to keep already-installed apps working — every installed build
    has `https://api.madkrapow.com` baked in and ignores GitHub secrets. Editing
    `SUPABASE_URL_MOBILE`/`SUPABASE_URL_MERCHANT` only affects future builds;
    `NEXT_PUBLIC_SUPABASE_URL` on Vercel only takes effect after a redeploy.
-6. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
+7. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
    before calling it done.
 
 The hosted project can act as a target only for a `public`-schema restore; it

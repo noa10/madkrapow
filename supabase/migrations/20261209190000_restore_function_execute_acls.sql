@@ -93,8 +93,16 @@ REVOKE ALL ON FUNCTION public.finish_grabfood_menu_refresh(p_token uuid, p_revis
 GRANT EXECUTE ON FUNCTION public.finish_grabfood_menu_refresh(p_token uuid, p_revision bigint, p_error text) TO service_role;
 REVOKE ALL ON FUNCTION public.finish_grabfood_store_hours_push(p_token uuid, p_desired_at timestamp with time zone, p_success boolean, p_pushed jsonb, p_error text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.finish_grabfood_store_hours_push(p_token uuid, p_desired_at timestamp with time zone, p_success boolean, p_pushed jsonb, p_error text) TO service_role;
-REVOKE ALL ON FUNCTION public.get_enum_types() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.get_enum_types() TO service_role;
+-- get_enum_types / get_schema_info exist only in the hosted project (and
+-- therefore in production), not in a fresh database. Guard both so the
+-- migration replays cleanly on a local Supabase instance.
+DO $$
+BEGIN
+  IF to_regprocedure('public.get_enum_types()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.get_enum_types() FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.get_enum_types() TO service_role';
+  END IF;
+END $$;
 REVOKE ALL ON FUNCTION public.get_order_detail(p_order_id uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_order_detail(p_order_id uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.get_order_detail(p_order_id uuid) TO service_role;
@@ -105,8 +113,13 @@ REVOKE ALL ON FUNCTION public.get_print_job_metrics(p_since timestamp with time 
 GRANT EXECUTE ON FUNCTION public.get_print_job_metrics(p_since timestamp with time zone) TO service_role;
 REVOKE ALL ON FUNCTION public.get_print_jobs(p_order_id uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_print_jobs(p_order_id uuid) TO service_role;
-REVOKE ALL ON FUNCTION public.get_schema_info() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.get_schema_info() TO service_role;
+DO $$
+BEGIN
+  IF to_regprocedure('public.get_schema_info()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.get_schema_info() FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.get_schema_info() TO service_role';
+  END IF;
+END $$;
 REVOKE ALL ON FUNCTION public.grab_review_stats() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.grab_review_stats() TO PUBLIC;
 GRANT EXECUTE ON FUNCTION public.grab_review_stats() TO anon;

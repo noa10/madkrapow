@@ -116,6 +116,10 @@ class SettingsRepository {
           final Map value => {
             'open': value['open'] as String,
             'close': value['close'] as String,
+            // Split days carry a second (dinner) window; dropping it here
+            // would make the editor save a single window and close dinner.
+            if (value['open2'] is String) 'open2': value['open2'] as String,
+            if (value['close2'] is String) 'close2': value['close2'] as String,
           },
           _ => null,
         },

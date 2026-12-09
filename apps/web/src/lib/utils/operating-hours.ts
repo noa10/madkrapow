@@ -6,15 +6,32 @@
  * local dev and staff devices may not, and an order must close at the same
  * minute everywhere.
  *
- * A day is either missing/`null` (closed all day) or a window with
- * `open < close`. Overnight windows (`close <= open`) are not supported and
- * read as closed; the admin API rejects them so they are never stored.
+ * A day is either missing/`null` (closed all day) or one or two service
+ * windows. The first window is `open`/`close`; a split day (lunch, a break,
+ * then dinner) adds an optional `open2`/`close2` after `close`. Every window
+ * must have `open < close`, and the second must start at or after the first
+ * closes. Overnight windows (`close <= open`) are not supported and read as
+ * closed; the admin API rejects them so they are never stored.
+ *
+ * Release compatibility: the extra keys are additive, so a client that only
+ * knows `open`/`close` still reads the first window and never crashes on the
+ * second. Readers that do understand them must use `dayWindows`, which ignores
+ * a malformed second window instead of closing a day that is still open.
  */
 export const STORE_TIME_ZONE = 'Asia/Kuala_Lumpur'
 
 export type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun'
 
 export interface DayHours {
+  open: string
+  close: string
+  /** Second service window, e.g. dinner after a lunch break. */
+  open2?: string
+  close2?: string
+}
+
+/** One contiguous service window. */
+export interface DayWindow {
   open: string
   close: string
 }
@@ -89,6 +106,57 @@ export function isValidDayHours(value: unknown): value is DayHours {
   return timeToMinutes(open)! < timeToMinutes(close)!
 }
 
+/**
+ * A second window is only usable when both times parse, it does not overlap
+ * the first window and `open2 < close2`. A day with one window is valid too.
+ */
+/**
+ * True when a day carries a second window that can be used as-is.
+ *
+ * A day with no second window returns false, so callers can spread the result
+ * into a `DayHours` without writing `undefined` keys into stored JSONB.
+ */
+export function isValidSecondWindow(value: unknown): value is DayHours {
+  if (!isValidDayHours(value)) return false
+  const { close, open2, close2 } = value
+  if (!isValidTimeString(open2) || !isValidTimeString(close2)) return false
+  const secondOpen = timeToMinutes(open2)!
+  return secondOpen >= timeToMinutes(close)! && secondOpen < timeToMinutes(close2)!
+}
+
+/**
+ * Every usable service window for a day, in order: lunch then dinner for a
+ * split day. A malformed second window is dropped rather than closing a day
+ * whose first window is still valid.
+ */
+export function dayWindows(day: DayHours | null | undefined): DayWindow[] {
+  if (!isValidDayHours(day)) return []
+  const windows: DayWindow[] = [{ open: day.open, close: day.close }]
+  if (isValidSecondWindow(day)) {
+    windows.push({ open: day.open2!, close: day.close2! })
+  }
+  return windows
+}
+
+/** True when the store-wall-clock minute falls inside one of the windows. */
+export function isOpenAtMinutes(
+  windows: DayWindow[],
+  minutes: number
+): boolean {
+  return windows.some(
+    (window) =>
+      minutes >= timeToMinutes(window.open)! &&
+      minutes < timeToMinutes(window.close)!
+  )
+}
+
+/** "11:00 - 15:00, 17:00 - 22:00" for a day, one entry per window. */
+export function formatWindows(day: DayHours): string {
+  return dayWindows(day)
+    .map((window) => `${window.open} - ${window.close}`)
+    .join(', ')
+}
+
 export interface StoreTime {
   day: DayKey
   /** 0-based, like `Date#getMonth`. */
@@ -138,13 +206,16 @@ function getNextOpen(
   today: DayHours | null,
   currentMinutes: number
 ): NextOpen | undefined {
-  // Later today is the nearest next open when the window has not started.
-  if (today && isValidDayHours(today)) {
-    const openMinutes = timeToMinutes(today.open)!
-    if (currentMinutes < openMinutes) {
+  // Later today is the nearest next open when no window has started yet, or
+  // when the store is on the break between a lunch and a dinner window.
+  if (today) {
+    const upcoming = dayWindows(today).find(
+      (window) => timeToMinutes(window.open)! > currentMinutes
+    )
+    if (upcoming) {
       return {
         day: DAY_NAMES[getStoreTime(now).day],
-        time: today.open,
+        time: upcoming.open,
         date: now,
         daysAway: 0,
       }
@@ -155,11 +226,11 @@ function getNextOpen(
   for (let i = 1; i <= 7; i++) {
     const candidate = new Date(now.getTime() + i * 24 * 60 * 60 * 1000)
     const { day } = getStoreTime(candidate)
-    const dayHours = operatingHours[day]
-    if (isValidDayHours(dayHours)) {
+    const [first] = dayWindows(operatingHours[day])
+    if (first) {
       return {
         day: DAY_NAMES[day],
-        time: dayHours.open,
+        time: first.open,
         date: candidate,
         daysAway: i,
       }
@@ -185,12 +256,8 @@ export function getStoreStatus(
   const today = operatingHours[day] ?? null
   const validToday = isValidDayHours(today) ? today : null
 
-  if (validToday) {
-    const openMinutes = timeToMinutes(validToday.open)!
-    const closeMinutes = timeToMinutes(validToday.close)!
-    if (minutes >= openMinutes && minutes < closeMinutes) {
-      return { isOpen: true, today: validToday }
-    }
+  if (isOpenAtMinutes(dayWindows(validToday), minutes)) {
+    return { isOpen: true, today: validToday }
   }
 
   return {
@@ -208,13 +275,13 @@ export function isStoreOpen(
   return getStoreStatus(operatingHours, now)
 }
 
-/** "11:00 - 22:00" for today in store time, or null when closed today. */
+/** "11:00 - 15:00, 17:00 - 22:00" for today, or null when closed today. */
 export function formatTodayHours(
   operatingHours: OperatingHours | null | undefined,
   now: Date = new Date()
 ): string | null {
   const status = getStoreStatus(operatingHours, now)
-  return status.today ? `${status.today.open} - ${status.today.close}` : null
+  return status.today ? formatWindows(status.today) : null
 }
 
 export function formatNextOpenTime(nextOpen: NextOpen | undefined): string {
@@ -238,7 +305,8 @@ export function listDayKeys(): DayKey[] {
 /**
  * Normalize a JSONB `operating_hours` value into all seven days. A missing
  * or invalid day (including an open >= close overnight window) becomes `null`,
- * which the storefront reads as closed.
+ * which the storefront reads as closed. A valid second window is kept, so
+ * re-saving hours never drops a lunch/dinner split.
  */
 export function normalizeOperatingHours(value: unknown): OperatingHours {
   const raw =
@@ -250,7 +318,13 @@ export function normalizeOperatingHours(value: unknown): OperatingHours {
   for (const day of DAY_ORDER) {
     const dayHours = raw[day]
     normalized[day] = isValidDayHours(dayHours)
-      ? { open: dayHours.open, close: dayHours.close }
+      ? {
+          open: dayHours.open,
+          close: dayHours.close,
+          ...(isValidSecondWindow(dayHours)
+            ? { open2: dayHours.open2, close2: dayHours.close2 }
+            : {}),
+        }
       : null
   }
 

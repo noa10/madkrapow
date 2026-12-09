@@ -18,12 +18,13 @@ import { MAX_ITEM_QUANTITY } from '@/lib/menu/quantity'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isEmailConfirmed } from '@/lib/supabase/email-confirmation'
 import {
+  dayWindows,
   formatNextOpenTime,
   formatTodayHours,
   getStoreStatus,
   getStoreTime,
+  isOpenAtMinutes,
   isValidDayHours,
-  timeToMinutes,
   type OperatingHours,
 } from '@/lib/utils/operating-hours'
 
@@ -499,7 +500,8 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       }
 
       // Check operating hours in store time (Asia/Kuala_Lumpur), not the
-      // server's local time. A missing day reads as closed.
+      // server's local time. A missing day reads as closed; a split day (lunch
+      // then dinner) accepts a slot inside either window.
       if (operatingHours) {
         const { day, minutes } = getStoreTime(scheduledDate)
         const dayHours = operatingHours[day]
@@ -511,10 +513,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
           )
         }
 
-        const openMinutes = timeToMinutes(dayHours.open)!
-        const closeMinutes = timeToMinutes(dayHours.close)!
-
-        if (minutes < openMinutes || minutes >= closeMinutes) {
+        if (!isOpenAtMinutes(dayWindows(dayHours), minutes)) {
           return NextResponse.json(
             { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
             { status: 400 }

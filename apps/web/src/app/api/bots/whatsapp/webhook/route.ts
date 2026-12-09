@@ -1056,8 +1056,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (!hours.isOpen) {
       const hoursMsg = hours.nextOpenLabel
         ? `We are currently closed. We open ${hours.nextOpenLabel}.`
-        : hours.open && hours.close
-          ? `We are currently closed. Our hours today are ${hours.open} - ${hours.close}.`
+        : hours.hoursLabel
+          ? `We are currently closed. Our hours today are ${hours.hoursLabel}.`
           : 'We are currently closed. Please check our operating hours.'
       await sendWhatsAppTextMessage(phone, hoursMsg)
       return NextResponse.json({ status: 'ok' }, { status: 200 })

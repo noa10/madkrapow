@@ -24,12 +24,36 @@ const DaySchema = z
   .object({
     open: TimeSchema,
     close: TimeSchema,
+    /** Optional second service window: lunch first, then dinner. */
+    open2: TimeSchema.optional(),
+    close2: TimeSchema.optional(),
   })
   .strict()
   .refine((day) => timeToMinutes(day.open)! < timeToMinutes(day.close)!, {
     message: 'Closing time must be after opening time',
     path: ['close'],
   })
+  .refine((day) => (day.open2 === undefined) === (day.close2 === undefined), {
+    message: 'Set both times of the second window, or neither',
+    path: ['open2'],
+  })
+  .refine(
+    (day) => day.open2 === undefined || day.open2 >= day.close,
+    {
+      message: 'The second window cannot start before the first one closes',
+      path: ['open2'],
+    }
+  )
+  .refine(
+    (day) =>
+      // HH:MM strings compare correctly for zero-padded 24-hour times.
+      day.open2 === undefined ||
+      (day.close2 !== undefined && day.open2 < day.close2),
+    {
+      message: 'Closing time must be after opening time',
+      path: ['close2'],
+    }
+  )
   .nullable()
 
 const HoursSchema = z

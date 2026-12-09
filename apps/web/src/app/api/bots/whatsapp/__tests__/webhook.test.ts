@@ -33,7 +33,7 @@ vi.mock('@/lib/bots/settings', () => ({
     store_name: 'Mad Krapow',
   }),
   isBotEnabled: vi.fn().mockReturnValue(true),
-  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, open: null, close: null }),
+  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, hoursLabel: null, nextOpenLabel: null }),
 }))
 
 vi.mock('@/lib/bots/conversation', () => ({
@@ -303,8 +303,7 @@ describe('POST /api/bots/whatsapp/webhook', () => {
     const { getOperatingHoursForBot } = await import('@/lib/bots/settings')
     vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({
       isOpen: false,
-      open: '09:00',
-      close: '17:00',
+      hoursLabel: '09:00 - 17:00',
       nextOpenLabel: null,
     })
 

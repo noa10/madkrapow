@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock } from "lucide-react";
+import { Clock, Plus } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -25,9 +25,59 @@ import {
 /** Used when a closed day is switched back on, before any saved values. */
 const DEFAULT_DAY: DayHours = { open: "11:00", close: "22:00" };
 
-function isValidDay(day: DayHours | null): boolean {
+function formatMinutes(total: number): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+/**
+ * A sensible second window: the dinner hour when the day already closes before
+ * it, otherwise straight after the first window. Never before `close` (the
+ * windows may not overlap) and never after 22:00 so it still ends by 23:00.
+ */
+function defaultSecondWindow(day: DayHours): Pick<DayHours, "open2" | "close2"> {
+  const [hours, minutes] = day.close.split(":").map(Number);
+  const closeMinutes = hours * 60 + minutes;
+  const start = Math.min(Math.max(closeMinutes, 17 * 60), 22 * 60);
+  return { open2: formatMinutes(start), close2: formatMinutes(start + 60) };
+}
+
+/**
+ * True when a second window still fits: it must start at or after the first
+ * one closes and end before midnight, so a day closing at 23:00 cannot have
+ * one. HH:MM strings compare correctly for zero-padded 24-hour times.
+ */
+function canAddSecondWindow(day: DayHours): boolean {
+  return day.close <= "22:59";
+}
+
+/**
+ * Validation message for one day, or null when it is usable.
+ *
+ * A split day is valid when the second window starts at or after the first one
+ * closes and still ends before midnight — the same rules the API enforces.
+ */
+function dayError(day: DayHours): string | null {
+  // A cleared time input comes through as an empty string.
+  if (!day.open || !day.close) {
+    return "needs an opening and a closing time";
+  }
   // HH:MM compares correctly as a string for zero-padded 24-hour times.
-  return day !== null && day.open < day.close;
+  if (day.open >= day.close) {
+    return "closes before it opens — set a closing time after the opening time";
+  }
+  const hasSecond = day.open2 !== undefined || day.close2 !== undefined;
+  if (!hasSecond) return null;
+  if (!day.open2 || !day.close2) {
+    return "needs a start and an end for the second window";
+  }
+  if (day.open2 < day.close) {
+    return "starts its second window before the first one closes";
+  }
+  if (day.open2 >= day.close2) {
+    return "closes its second window before it opens";
+  }
+  return null;
 }
 
 /** Sync state reported by the API while GrabFood owns the schedule. */
@@ -151,7 +201,7 @@ export function OperatingHoursSettingsCard() {
   const invalidDay = hours
     ? days.find((day) => {
         const dayHours = hours[day] ?? null;
-        return dayHours !== null && !isValidDay(dayHours);
+        return dayHours !== null && dayError(dayHours) !== null;
       })
     : undefined;
   const noOpenDays = hours !== null && openDays === 0;
@@ -256,8 +306,9 @@ export function OperatingHoursSettingsCard() {
         </CardTitle>
         <CardDescription>
           Times use store time (Kuala Lumpur). Orders are only accepted inside
-          these hours — the website, mobile app, merchant app and bots all check
-          the same window. Switch a day off to close it all day.
+          these windows — the website, mobile app, merchant app and bots all
+          check the same ones. Switch a day off to close it all day, or add a
+          second window when the kitchen closes between lunch and dinner.
           {source === "grabfood"
             ? " GrabFood owns this schedule: changes are sent to Grab and only take effect once Grab accepts them."
             : ""}
@@ -289,11 +340,13 @@ export function OperatingHoursSettingsCard() {
 
         {days.map((day) => {
           const dayHours = hours[day] ?? null;
+          const hasSecondWindow =
+            dayHours?.open2 !== undefined || dayHours?.close2 !== undefined;
 
           return (
             <div
               key={day}
-              className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="flex items-center gap-3">
                 <Switch
@@ -309,29 +362,98 @@ export function OperatingHoursSettingsCard() {
               </div>
 
               {dayHours ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="time"
-                    aria-label={`${formatDayName(day)} opening time`}
-                    value={dayHours.open}
-                    onChange={(event) =>
-                      updateDay(day, { ...dayHours, open: event.target.value })
-                    }
-                    className="w-32"
-                  />
-                  <span className="text-sm text-muted-foreground">to</span>
-                  <Input
-                    type="time"
-                    aria-label={`${formatDayName(day)} closing time`}
-                    value={dayHours.close}
-                    onChange={(event) =>
-                      updateDay(day, {
-                        ...dayHours,
-                        close: event.target.value,
-                      })
-                    }
-                    className="w-32"
-                  />
+                <div className="flex flex-col gap-1.5 sm:items-end">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="time"
+                      aria-label={`${formatDayName(day)} opening time`}
+                      value={dayHours.open}
+                      onChange={(event) =>
+                        updateDay(day, {
+                          ...dayHours,
+                          open: event.target.value,
+                        })
+                      }
+                      className="w-32"
+                    />
+                    <span className="text-sm text-muted-foreground">to</span>
+                    <Input
+                      type="time"
+                      aria-label={`${formatDayName(day)} closing time`}
+                      value={dayHours.close}
+                      onChange={(event) =>
+                        updateDay(day, {
+                          ...dayHours,
+                          close: event.target.value,
+                        })
+                      }
+                      className="w-32"
+                    />
+                  </div>
+
+                  {hasSecondWindow ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        and again
+                      </span>
+                      <Input
+                        type="time"
+                        aria-label={`${formatDayName(day)} second opening time`}
+                        value={dayHours.open2 ?? ""}
+                        onChange={(event) =>
+                          updateDay(day, {
+                            ...dayHours,
+                            open2: event.target.value,
+                          })
+                        }
+                        className="w-32"
+                      />
+                      <span className="text-sm text-muted-foreground">to</span>
+                      <Input
+                        type="time"
+                        aria-label={`${formatDayName(day)} second closing time`}
+                        value={dayHours.close2 ?? ""}
+                        onChange={(event) =>
+                          updateDay(day, {
+                            ...dayHours,
+                            close2: event.target.value,
+                          })
+                        }
+                        className="w-32"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          updateDay(day, {
+                            open: dayHours.open,
+                            close: dayHours.close,
+                          })
+                        }
+                        aria-label={`Remove ${formatDayName(day)} second window`}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="self-start text-muted-foreground"
+                      disabled={!canAddSecondWindow(dayHours)}
+                      onClick={() =>
+                        updateDay(day, {
+                          ...dayHours,
+                          ...defaultSecondWindow(dayHours),
+                        })
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {canAddSecondWindow(dayHours)
+                        ? "Add second window"
+                        : "Closes too late for a second window"}
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">Closed all day</p>
@@ -347,8 +469,8 @@ export function OperatingHoursSettingsCard() {
         )}
         {invalidDay && (
           <p className="text-sm text-amber-500">
-            {formatDayName(invalidDay)} closes before it opens — set a closing
-            time after the opening time.
+            {formatDayName(invalidDay)}{" "}
+            {dayError(hours[invalidDay] as DayHours)}
           </p>
         )}
         {error && <p className="text-sm text-red-500">{error}</p>}

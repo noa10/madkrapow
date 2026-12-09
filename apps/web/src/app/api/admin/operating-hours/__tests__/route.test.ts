@@ -351,6 +351,80 @@ describe('PATCH /api/admin/operating-hours (store is its own source)', () => {
     expect(res.status).toBe(400)
   })
 
+  it('saves a lunch and dinner split', async () => {
+    const auth = makeAuth()
+    requireRoleMock.mockResolvedValue(auth)
+    const split = {
+      open: '11:00',
+      close: '15:00',
+      open2: '17:00',
+      close2: '22:00',
+    }
+
+    const res = await PATCH(
+      makeRequest(
+        { hours: { ...HOURS, mon: split } },
+        { method: 'PATCH' }
+      ) as never
+    )
+
+    expect(res.status).toBe(200)
+    expect(auth.updates[0]).toEqual({
+      operating_hours: expect.objectContaining({
+        mon: split,
+      }),
+    })
+  })
+
+  it('rejects a second window that starts before the first one closes', async () => {
+    requireRoleMock.mockResolvedValue(makeAuth())
+
+    const res = await PATCH(
+      makeRequest(
+        {
+          hours: {
+            ...HOURS,
+            mon: {
+              open: '11:00',
+              close: '15:00',
+              open2: '14:00',
+              close2: '18:00',
+            },
+          },
+        },
+        { method: 'PATCH' }
+      ) as never
+    )
+    const data = await res.json()
+
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(data.details)).toContain(
+      'The second window cannot start before the first one closes'
+    )
+  })
+
+  it('rejects half a second window', async () => {
+    requireRoleMock.mockResolvedValue(makeAuth())
+
+    const res = await PATCH(
+      makeRequest(
+        {
+          hours: {
+            ...HOURS,
+            mon: { open: '11:00', close: '15:00', open2: '17:00' },
+          },
+        },
+        { method: 'PATCH' }
+      ) as never
+    )
+    const data = await res.json()
+
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(data.details)).toContain(
+      'Set both times of the second window, or neither'
+    )
+  })
+
   it('does not revalidate when the update fails', async () => {
     requireRoleMock.mockResolvedValue(
       makeAuth({ updateError: new Error('boom') })

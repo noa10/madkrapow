@@ -1,24 +1,25 @@
 /**
- * Bridge between the store's single-window operating hours and GrabFood's
- * `openingHour` schedule.
+ * Bridge between the store's operating hours and GrabFood's `openingHour`
+ * schedule.
  *
  * Grab is the source of truth, so this module has to translate in both
  * directions without ever making the store look more open than Grab allows:
  *
  *  - Grab allows up to three periods per day and windows that cross midnight.
- *  - `store_settings.operating_hours` holds one window per day that must close
- *    before midnight (see `isValidDayHours`).
+ *  - `store_settings.operating_hours` holds up to two windows per day — lunch
+ *    and dinner, see `DayHours` — that must close before midnight.
  *
- * Anything Grab expresses beyond that model is collapsed to the safe subset —
+ * Anything Grab expresses beyond that model is reduced to the safe subset —
  * contiguous periods merge, an overnight window is clipped at 23:59, and a
- * genuinely split day keeps its first period — and reported as a warning so the
- * admin card can say the mirror is partial instead of silently diverging.
+ * genuinely split day keeps its first two periods — and reported as a warning so
+ * the admin card can say the mirror is partial instead of silently diverging.
  */
 
 import {
   type DayHours,
   type DayKey,
   type OperatingHours,
+  dayWindows,
   isValidTimeString,
   listDayKeys,
   timeToMinutes,
@@ -89,12 +90,12 @@ function mergeContiguous(periods: ParsedPeriod[]): ParsedPeriod[] {
 }
 
 /**
- * Collapse one day of Grab periods into our single window.
+ * Map one day of Grab periods onto our windows.
  *
  * Returns null for a closed day. Pushes a warning whenever information is lost
  * so the difference is visible rather than silent.
  */
-export function collapseGrabDay(
+export function mapGrabDay(
   day: DayKey,
   raw: unknown
 ): { day: DayHours | null; warnings: string[] } {
@@ -104,16 +105,22 @@ export function collapseGrabDay(
 
   const warnings: string[] = []
   const merged = mergeContiguous(periods)
-  if (merged.length > 1) {
+  const [first, second] = merged
+  const mapped: DayHours = { open: first.startTime, close: first.endTime }
+  if (second) {
+    mapped.open2 = second.startTime
+    mapped.close2 = second.endTime
+  }
+  if (merged.length > 2) {
+    const covered = merged
+      .slice(0, 2)
+      .map((period) => `${period.startTime}-${period.endTime}`)
+      .join(' and ')
     warnings.push(
-      `${label} has ${merged.length} separate Grab windows; the mirror only covers ${merged[0].startTime}-${merged[0].endTime}.`
+      `${label} has ${merged.length} separate Grab windows; the mirror only covers ${covered}.`
     )
   }
-  const window = merged[0]
-  return {
-    day: { open: window.startTime, close: window.endTime },
-    warnings,
-  }
+  return { day: mapped, warnings }
 }
 
 export interface GrabHoursMapping {
@@ -143,9 +150,9 @@ export function fromGrabOpeningHour(raw: unknown): GrabHoursMapping | null {
       continue
     }
     seenKnownDay = true
-    const collapsed = collapseGrabDay(day, value)
-    hours[day] = collapsed.day
-    warnings.push(...collapsed.warnings)
+    const mapped = mapGrabDay(day, value)
+    hours[day] = mapped.day
+    warnings.push(...mapped.warnings)
   }
 
   // An empty object (or one with no day keys at all) is not a schedule.
@@ -165,10 +172,10 @@ export function toGrabOpeningHour(
 ): Record<DayKey, GrabStoreHourPeriod[]> {
   const schedule = {} as Record<DayKey, GrabStoreHourPeriod[]>
   for (const day of listDayKeys()) {
-    const window = hours[day]
-    schedule[day] = window
-      ? [{ startTime: window.open, endTime: window.close }]
-      : []
+    schedule[day] = dayWindows(hours[day]).map((window) => ({
+      startTime: window.open,
+      endTime: window.close,
+    }))
   }
   return schedule
 }
@@ -180,13 +187,13 @@ export function grabHoursEqual(
 ): boolean {
   if (!a || !b) return a === b
   for (const day of listDayKeys()) {
-    const left = a[day]
-    const right = b[day]
-    if (!left || !right) {
-      if (left !== right) return false
-      continue
+    const left = dayWindows(a[day])
+    const right = dayWindows(b[day])
+    if (left.length !== right.length) return false
+    for (let i = 0; i < left.length; i++) {
+      if (left[i].open !== right[i].open) return false
+      if (left[i].close !== right[i].close) return false
     }
-    if (left.open !== right.open || left.close !== right.close) return false
   }
   return true
 }

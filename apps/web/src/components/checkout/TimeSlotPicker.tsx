@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useCheckoutStore } from '@/stores/checkout'
 import {
+  dayWindows,
   getStoreTime,
   isValidDayHours,
   storeWallClockToInstant,
@@ -83,31 +84,35 @@ function generateTimeSlots(
   if (!isValidDayHours(dayHours)) return []
 
   const minTime = new Date(Date.now() + kitchenLeadMinutes * 60 * 1000)
-  const openMinutes = timeToMinutes(dayHours.open)!
-  const closeMinutes = timeToMinutes(dayHours.close)!
 
   const slots: Array<{ start: string; end: string; label: string }> = []
 
-  // Keep the slot grid anchored to the configured opening minute, so hours
-  // like 11:30-22:00 do not offer a slot before the store opens.
-  for (let start = openMinutes; start + 60 <= closeMinutes; start += 60) {
-    const end = start + 60
-    const slotStart = storeWallClockToInstant(
-      storeDate,
-      `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`
-    )
-    const slotEnd = storeWallClockToInstant(
-      storeDate,
-      `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
-    )
+  // Each service window gets its own hourly grid anchored to its opening
+  // minute, so a lunch/dinner split offers dinner slots too (11:30-22:00 still
+  // never offers a slot before the store opens).
+  for (const window of dayWindows(dayHours)) {
+    const openMinutes = timeToMinutes(window.open)!
+    const closeMinutes = timeToMinutes(window.close)!
 
-    if (slotStart < minTime) continue
+    for (let start = openMinutes; start + 60 <= closeMinutes; start += 60) {
+      const end = start + 60
+      const slotStart = storeWallClockToInstant(
+        storeDate,
+        `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`
+      )
+      const slotEnd = storeWallClockToInstant(
+        storeDate,
+        `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
+      )
 
-    slots.push({
-      start: slotStart.toISOString(),
-      end: slotEnd.toISOString(),
-      label: `${formatClock(start)} - ${formatClock(end)}`,
-    })
+      if (slotStart < minTime) continue
+
+      slots.push({
+        start: slotStart.toISOString(),
+        end: slotEnd.toISOString(),
+        label: `${formatClock(start)} - ${formatClock(end)}`,
+      })
+    }
   }
 
   return slots

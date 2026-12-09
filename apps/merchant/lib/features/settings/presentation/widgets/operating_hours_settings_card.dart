@@ -69,6 +69,10 @@ class _OperatingHoursSettingsCardState
           final Map value => {
             'open': value['open'] ?? _defaultOpen,
             'close': value['close'] ?? _defaultClose,
+            // A split day (lunch then dinner) keeps both windows; dropping
+            // them here would silently close the dinner service on save.
+            if (value['open2'] is String) 'open2': value['open2'] as String,
+            if (value['close2'] is String) 'close2': value['close2'] as String,
           },
           _ => null,
         },
@@ -82,7 +86,9 @@ class _OperatingHoursSettingsCardState
       if ((left == null) != (right == null)) return false;
       if (left != null &&
           (left['open'] != right?['open'] ||
-              left['close'] != right?['close'])) {
+              left['close'] != right?['close'] ||
+              left['open2'] != right?['open2'] ||
+              left['close2'] != right?['close2'])) {
         return false;
       }
     }
@@ -109,6 +115,19 @@ class _OperatingHoursSettingsCardState
       }
       if (_minutes(open) >= _minutes(close)) {
         return 'Closing time must be after opening time on ${day.$2}.';
+      }
+
+      final open2 = hours['open2'];
+      final close2 = hours['close2'];
+      if (open2 != null || close2 != null) {
+        if (open2 == null || close2 == null || !_isTime(open2) || !_isTime(close2)) {
+          return 'Enter both times for the second window on ${day.$2}.';
+        }
+        if (_minutes(open2) < _minutes(close) ||
+            _minutes(open2) >= _minutes(close2)) {
+          return 'The second window on ${day.$2} must start after the first '
+              'one closes and end before midnight.';
+        }
       }
     }
 
@@ -192,6 +211,47 @@ class _OperatingHoursSettingsCardState
     });
   }
 
+  /// Adds an evening window starting when the first one closes, so the
+  /// suggested times are already valid.
+  /// A second window must start at or after the first one closes and finish
+  /// before midnight, so a day that closes at 23:00 cannot carry one.
+  bool _canAddSecondWindow(Map<String, String> hours) =>
+      _minutes(hours['close'] ?? _defaultClose) <= 22 * 60;
+
+  void _addSecondWindow(String day) {
+    final hours = _hours[day];
+    if (hours == null || !_canAddSecondWindow(hours)) return;
+    final close = _minutes(hours['close'] ?? _defaultClose);
+    // Prefer the dinner hour when the day already closes before it, otherwise
+    // start straight after the first window (they may not overlap).
+    final start = close < 17 * 60 ? 17 * 60 : close;
+    final end = start + 60;
+    setState(() {
+      _hours = {
+        ..._hours,
+        day: {
+          ...hours,
+          'open2': _formatMinutes(start),
+          'close2': _formatMinutes(end),
+        },
+      };
+    });
+  }
+
+  void _removeSecondWindow(String day) {
+    final hours = _hours[day];
+    if (hours == null) return;
+    setState(() {
+      _hours = {
+        ..._hours,
+        day: {
+          'open': hours['open'] ?? _defaultOpen,
+          'close': hours['close'] ?? _defaultClose,
+        },
+      };
+    });
+  }
+
   TimeOfDay? _parseTime(String? value) {
     if (value == null || !_isTime(value)) return null;
     final parts = value.split(':');
@@ -207,7 +267,17 @@ class _OperatingHoursSettingsCardState
     return '$hour:$minute';
   }
 
+  String _formatMinutes(int total) {
+    final hour = (total ~/ 60).toString().padLeft(2, '0');
+    final minute = (total % 60).toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
   bool _isTime(String value) => RegExp(_timePattern).hasMatch(value);
+
+  /// True when the day has a second (dinner) window.
+  bool _isSplit(Map<String, String> hours) =>
+      hours['open2'] is String && hours['close2'] is String;
 
   int _minutes(String value) {
     final parts = value.split(':');
@@ -244,8 +314,9 @@ class _OperatingHoursSettingsCardState
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Checkout is blocked while the store is closed. '
-                        'Times are Kuala Lumpur time.',
+                        'Checkout is blocked while the store is closed. Add a '
+                        'second window for a lunch and dinner split. Times are '
+                        'Kuala Lumpur time.',
                         style: theme.textTheme.bodySmall,
                       ),
                       if (_snapshot?.grabOwned ?? false) ...[
@@ -339,27 +410,75 @@ class _OperatingHoursSettingsCardState
           if (hours != null)
             Padding(
               padding: const EdgeInsets.only(left: 4, right: 4),
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      key: Key('operating-hours-$day-open'),
-                      onPressed: _saving
-                          ? null
-                          : () => _pickTime(day, 'open'),
-                      child: Text('Opens ${hours['open']}'),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          key: Key('operating-hours-$day-open'),
+                          onPressed: _saving
+                              ? null
+                              : () => _pickTime(day, 'open'),
+                          child: Text('Opens ${hours['open']}'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: Key('operating-hours-$day-close'),
+                          onPressed: _saving
+                              ? null
+                              : () => _pickTime(day, 'close'),
+                          child: Text('Closes ${hours['close']}'),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      key: Key('operating-hours-$day-close'),
-                      onPressed: _saving
-                          ? null
-                          : () => _pickTime(day, 'close'),
-                      child: Text('Closes ${hours['close']}'),
+                  const SizedBox(height: 4),
+                  if (_isSplit(hours))
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            key: Key('operating-hours-$day-open2'),
+                            onPressed: _saving
+                                ? null
+                                : () => _pickTime(day, 'open2'),
+                            child: Text('Reopens ${hours['open2']}'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            key: Key('operating-hours-$day-close2'),
+                            onPressed: _saving
+                                ? null
+                                : () => _pickTime(day, 'close2'),
+                            child: Text('Closes ${hours['close2']}'),
+                          ),
+                        ),
+                        IconButton(
+                          key: Key('operating-hours-$day-remove-second'),
+                          tooltip: 'Remove second window',
+                          onPressed: _saving
+                              ? null
+                              : () => _removeSecondWindow(day),
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    )
+                  else if (_canAddSecondWindow(hours))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: Key('operating-hours-$day-add-second'),
+                        onPressed:
+                            _saving ? null : () => _addSecondWindow(day),
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add second window'),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

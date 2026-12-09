@@ -2,9 +2,10 @@ import { createServerClient } from '@supabase/ssr'
 import { type SupabaseClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
 import {
-  formatNextOpenTime,
-  getStoreStatus,
   type OperatingHours,
+  formatNextOpenTime,
+  formatWindows,
+  getStoreStatus,
 } from '@/lib/utils/operating-hours'
 
 export type BotPlatform = 'telegram' | 'whatsapp'
@@ -14,7 +15,7 @@ export interface BotSettings {
   whatsapp_bot_enabled: boolean
   telegram_kitchen_group_chat_id: string | null
   delivery_geofence_json: GeoJSONPolygon | null
-  operating_hours: Record<string, { open: string; close: string }> | null
+  operating_hours: OperatingHours | null
   min_order_amount: number
   store_name: string
 }
@@ -68,7 +69,7 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
     whatsapp_bot_enabled: data.whatsapp_bot_enabled ?? false,
     telegram_kitchen_group_chat_id: data.telegram_kitchen_group_chat_id ?? null,
     delivery_geofence_json: data.delivery_geofence_json as GeoJSONPolygon | null,
-    operating_hours: data.operating_hours as Record<string, { open: string; close: string }> | null,
+    operating_hours: data.operating_hours as OperatingHours | null,
     min_order_amount: data.min_order_amount ?? 2000,
     store_name: data.store_name ?? 'Mad Krapow',
   }
@@ -93,8 +94,8 @@ export function isBotEnabled(settings: BotSettings | null, platform: BotPlatform
 
 export interface OperatingHoursResult {
   isOpen: boolean
-  open: string | null
-  close: string | null
+  /** Today's windows, e.g. "11:00 - 15:00, 17:00 - 22:00", null when closed. */
+  hoursLabel: string | null
   /** "Today at 11:00" / "Tomorrow at 11:00" when the store is closed. */
   nextOpenLabel: string | null
 }
@@ -108,18 +109,14 @@ export function getOperatingHoursForBot(
   date: Date = new Date()
 ): OperatingHoursResult {
   if (!settings?.operating_hours) {
-    return { isOpen: true, open: null, close: null, nextOpenLabel: null }
+    return { isOpen: true, hoursLabel: null, nextOpenLabel: null }
   }
 
-  const status = getStoreStatus(
-    settings.operating_hours as OperatingHours,
-    date
-  )
+  const status = getStoreStatus(settings.operating_hours, date)
 
   return {
     isOpen: status.isOpen,
-    open: status.today?.open ?? null,
-    close: status.today?.close ?? null,
+    hoursLabel: status.today ? formatWindows(status.today) : null,
     nextOpenLabel: status.nextOpen
       ? formatNextOpenTime(status.nextOpen)
       : null,

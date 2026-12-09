@@ -26,7 +26,7 @@ vi.mock('@/lib/bots/settings', () => ({
     store_name: 'Mad Krapow',
   }),
   isBotEnabled: vi.fn().mockReturnValue(true),
-  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, open: null, close: null }),
+  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, hoursLabel: null, nextOpenLabel: null }),
 }))
 
 vi.mock('@/lib/bots/conversation', () => ({

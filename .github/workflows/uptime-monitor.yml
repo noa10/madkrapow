@@ -1,0 +1,122 @@
+name: Database Uptime Monitor
+
+# The December 2026 outages were data-plane stalls: the site shell, Vercel and
+# the Supabase gateway all answered while every Postgres query hung until
+# statement timeout. A page check cannot see that, so this workflow probes a
+# route that performs a real (tiny) database read.
+#
+# Since the 2026-12-09 cutover the database is self-hosted on the OCI box
+# (api.madkrapow.com, `ssh bakaris`); the hosted Supabase project is now a
+# cold standby and must NOT be restarted by this workflow.
+#
+# This workflow also checks that the latest nightly backup reached the off-site
+# bucket (newest object in `db-backups` must be < 30 h old), so a broken backup
+# timer cannot fail silently. It needs:
+#   CLOUD_SUPABASE_URL + CLOUD_SUPABASE_SERVICE_ROLE_KEY
+#
+# Optional hardening — add the repository secret to turn it on:
+#   TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID
+#                          sends a Telegram alert on failure.
+# GitHub also emails the repository owner when a scheduled workflow fails.
+#
+# Manual recovery when this alerts:
+#   ssh bakaris 'cd ~/supabase/docker && docker compose ps'
+#   ssh bakaris 'cd ~/supabase/docker && docker compose restart db rest auth'
+#   curl -sS https://api.madkrapow.com/rest/v1/ -H "apikey: $ANON"
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe database health
+        run: |
+          base="${NEXT_PUBLIC_URL:-https://madkrapow.com}"
+          base="${base%/}"
+          for attempt in 1 2 3; do
+            code=$(curl --silent --show-error --output /tmp/health.json \
+              --write-out '%{http_code}' --max-time 12 "${base}/api/health/db" || true)
+            body=$(cat /tmp/health.json 2>/dev/null || true)
+            echo "attempt ${attempt}: HTTP ${code} ${body}"
+            if [ "${code}" = "200" ]; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              sleep 20
+            fi
+          done
+          echo "::error::Database health probe failed 3 times (last HTTP ${code})"
+          exit 1
+        env:
+          NEXT_PUBLIC_URL: ${{ secrets.NEXT_PUBLIC_URL }}
+
+      - name: Check backup freshness
+        if: always()
+        run: |
+          if [ -z "${CLOUD_SUPABASE_URL:-}" ] || [ -z "${CLOUD_SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "::warning::Backup freshness check skipped: CLOUD_SUPABASE_URL / CLOUD_SUPABASE_SERVICE_ROLE_KEY are not set."
+            exit 0
+          fi
+          list=$(curl --silent --show-error --fail-with-body --max-time 30 \
+            -X POST "${CLOUD_SUPABASE_URL%/}/storage/v1/object/list/db-backups" \
+            -H "Authorization: Bearer ${CLOUD_SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${CLOUD_SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"prefix":"","limit":100}')
+          age_hours=$(printf '%s' "$list" | python3 -c '
+          import datetime, json, re, sys
+          stamps = []
+          for row in json.load(sys.stdin):
+              m = re.search(r"(\d{8})-(\d{6})", row.get("name", ""))
+              if not m:
+                  continue
+              t = datetime.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S")
+              stamps.append(t.replace(tzinfo=datetime.timezone.utc))
+          if stamps:
+              now = datetime.datetime.now(datetime.timezone.utc)
+              print(int((now - max(stamps)).total_seconds() // 3600))
+          ')
+          if [ -z "$age_hours" ]; then
+            echo "::error::No backup dumps found in the off-site db-backups bucket."
+            exit 1
+          fi
+          echo "newest off-site backup is ${age_hours}h old"
+          if [ "$age_hours" -gt 30 ]; then
+            echo "::error::Newest off-site backup is ${age_hours}h old (> 30h). Check ssh bakaris: systemctl status mk-pg-backup.timer && tail -20 ~/backups/supabase/backup.log"
+            exit 1
+          fi
+        env:
+          CLOUD_SUPABASE_URL: ${{ secrets.CLOUD_SUPABASE_URL }}
+          CLOUD_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.CLOUD_SUPABASE_SERVICE_ROLE_KEY }}
+
+      - name: Prepare alert text
+        if: failure()
+        run: |
+          echo "ALERT_TEXT=Mad Krapow database health check failed at $(date -u +'%Y-%m-%d %H:%M UTC'). The website shell may look fine while every query hangs. Self-hosted DB is on the OCI box: ssh bakaris 'cd ~/supabase/docker && docker compose ps' then restart db/rest/auth. Cloud standby dashboard: https://supabase.com/dashboard/project/oxtauhhixztusjlxcipo" >> "$GITHUB_ENV"
+
+      - name: Send Telegram alert (when configured)
+        if: failure()
+        run: |
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "Telegram secrets are not set; skipping alert."
+            exit 0
+          fi
+          curl --silent --show-error --max-time 30 \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${ALERT_TEXT}"
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

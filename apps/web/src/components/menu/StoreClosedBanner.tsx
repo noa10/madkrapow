@@ -12,8 +12,13 @@ export function StoreClosedBanner({ operatingHours }: StoreClosedBannerProps) {
   const [storeStatus, setStoreStatus] = useState<StoreStatus>({ isOpen: true });
 
   useEffect(() => {
+    if (!operatingHours) {
+      setStoreStatus({ isOpen: true });
+      return;
+    }
+
     function checkStatus() {
-      setStoreStatus(isStoreOpen(operatingHours, new Date()));
+      setStoreStatus(isStoreOpen(operatingHours!, new Date()));
     }
 
     checkStatus();
@@ -22,7 +27,9 @@ export function StoreClosedBanner({ operatingHours }: StoreClosedBannerProps) {
     return () => clearInterval(interval);
   }, [operatingHours]);
 
-  if (storeStatus.isOpen) {
+  // A store that never configured hours stays open (fail-open, matching the
+  // create route and the site default).
+  if (!operatingHours || storeStatus.isOpen) {
     return null;
   }
 

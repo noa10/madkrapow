@@ -47,7 +47,7 @@ vi.mock('@/lib/bots/settings', () => ({
     store_name: 'Mad Krapow',
   }),
   isBotEnabled: vi.fn().mockReturnValue(true),
-  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, open: null, close: null }),
+  getOperatingHoursForBot: vi.fn().mockReturnValue({ isOpen: true, hoursLabel: null, nextOpenLabel: null }),
 }))
 
 vi.mock('@/lib/bots/address', () => ({
@@ -306,7 +306,11 @@ describe('POST /api/bots/checkout', () => {
 
   it('returns error when store is closed', async () => {
     const { getOperatingHoursForBot } = await import('@/lib/bots/settings')
-    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({ isOpen: false, open: '09:00', close: '17:00' })
+    vi.mocked(getOperatingHoursForBot).mockReturnValueOnce({
+      isOpen: false,
+      hoursLabel: '09:00 - 17:00',
+      nextOpenLabel: null,
+    })
 
     const req = createRequest({
       platform: 'telegram',

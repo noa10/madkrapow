@@ -9,17 +9,28 @@ import '../data/menu_repository.dart';
 // ── Re-export models from data layer ──────────────────────────────
 export '../data/menu_repository.dart';
 
+/// Re-emits once a minute so the open/closed banner flips at the store's
+/// opening and closing time without needing a rebuild from settings.
+final _storeClockProvider = StreamProvider<DateTime>((ref) async* {
+  yield DateTime.now();
+  yield* Stream<DateTime>.periodic(
+    const Duration(minutes: 1),
+    (_) => DateTime.now(),
+  );
+});
+
 /// Whether the store is currently open.
 /// Returns null while loading.
 final storeOpenProvider = Provider<bool?>((ref) {
   final settingsAsync = ref.watch(storeSettingsProvider);
+  final clock = ref.watch(_storeClockProvider).valueOrNull ?? DateTime.now();
   return settingsAsync.when(
     data: (settings) {
       try {
         final hours = parseOperatingHours(
           Map<String, dynamic>.from(settings.operatingHours),
         );
-        return isStoreOpen(hours);
+        return isStoreOpen(hours, clock);
       } catch (_) {
         return true;
       }

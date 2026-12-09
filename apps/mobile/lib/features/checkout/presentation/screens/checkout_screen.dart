@@ -9,11 +9,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../config/routes.dart';
 import '../../../../core/providers/supabase_provider.dart';
 import '../../../../core/utils/auth_exceptions.dart';
+import '../../../../core/utils/operating_hours.dart';
 import '../../../../generated/tables/customer_addresses.dart';
 import '../../../../generated/tables/customer_contacts.dart';
 import '../../../profile/data/profile_repository.dart';
 import '../../../cart/providers/cart_provider.dart';
-import '../../../menu/data/menu_repository.dart';
+import '../../../menu/providers/menu_providers.dart';
 import '../../../menu/providers/promo_preview_provider.dart';
 import '../../data/checkout_models.dart';
 import '../../providers/checkout_providers.dart';
@@ -554,11 +555,41 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         !isDelivery ||
         (checkout.deliveryQuote != null && !checkout.isQuoteExpired());
     final isFulfilmentEnabled = isDelivery ? deliveryEnabled : pickupEnabled;
+
+    // ASAP orders are blocked outside the store's working hours, matching the
+    // web checkout and the /api/checkout/create guard. Scheduled orders are
+    // validated against the chosen slot by the server instead.
+    final storeOpen = ref.watch(storeOpenProvider);
+    final storeClosed =
+        storeOpen == false && checkout.fulfillmentType == FulfillmentType.asap;
+    final storeHours = storeSettingsAsync.value == null
+        ? null
+        : parseOperatingHours(
+            Map<String, dynamic>.from(
+              storeSettingsAsync.value!.operatingHours,
+            ),
+          );
+    String? storeClosedDetail;
+    if (storeClosed) {
+      final todayHours = storeHours == null
+          ? null
+          : formatTodayHours(storeHours);
+      final nextOpen = storeHours == null
+          ? null
+          : formatNextOpenTime(storeHours);
+      storeClosedDetail = nextOpen != null && nextOpen != 'Currently closed'
+          ? nextOpen
+          : todayHours != null
+          ? 'Our hours today are $todayHours.'
+          : 'Please order during our working hours.';
+    }
+
     final canCheckout =
         !_isLoading &&
         hasDeliveryAddress &&
         isQuoteReady &&
-        isFulfilmentEnabled;
+        isFulfilmentEnabled &&
+        !storeClosed;
 
     // Mirror the server-side fulfilment switches: if the selected method was
     // disabled while the cart was open, fall back to the available one
@@ -597,6 +628,32 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (storeClosed) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'We are currently closed',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        storeClosedDetail ?? '',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
               // Delivery type selector
               _SectionTitle('Delivery Method'),
               const SizedBox(height: 8),
@@ -914,7 +971,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        isDelivery && !isQuoteReady
+                        storeClosed
+                            ? 'Closed — ordering is unavailable'
+                            : isDelivery && !isQuoteReady
                             ? 'Calculating delivery fee...'
                             : 'Pay ${formatPrice(total)}',
                       ),

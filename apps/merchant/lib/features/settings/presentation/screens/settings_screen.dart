@@ -8,6 +8,7 @@ import '../../../printing/data/printer_settings.dart';
 import '../../../printing/data/receipt_print_service.dart';
 import '../../../printing/providers/printer_providers.dart';
 import '../widgets/notice_bar_settings_card.dart';
+import '../widgets/operating_hours_settings_card.dart';
 
 /// Settings screen matching the web admin at apps/web/src/app/admin/settings/page.tsx.
 ///
@@ -29,6 +30,10 @@ class SettingsScreen extends ConsumerWidget {
 
           // ── Storefront Notice Bar ──
           const NoticeBarSettingsCard(),
+          const SizedBox(height: 16),
+
+          // ── Store Working Hours (blocks checkout when closed) ──
+          const OperatingHoursSettingsCard(),
           const SizedBox(height: 16),
 
           // ── Receipt Printer (direct ESC/POS over TCP) ──

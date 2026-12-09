@@ -105,6 +105,23 @@ class MerchantApiClient {
     return _handleResponse(response) as Map<String, dynamic>;
   }
 
+  /// Generic PATCH request to an admin API endpoint.
+  /// PATCH /api/admin/{path}
+  Future<Map<String, dynamic>> patch(
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final response = await _send(
+      (headers) => _http.patch(
+        Uri.parse('$_baseUrl/api$path'),
+        headers: headers,
+        body: body != null ? jsonEncode(body) : null,
+      ),
+    );
+
+    return _handleResponse(response) as Map<String, dynamic>;
+  }
+
   /// Test HubboPOS connection via the web API.
   /// POST /api/admin/hubbopos/test-connection
   Future<void> testHubboPosConnection() async {

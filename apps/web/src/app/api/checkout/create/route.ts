@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidateTag } from 'next/cache'
 import Stripe from 'stripe'
 import { z } from 'zod'
 import { env } from '@/lib/validators/env'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { ensureFreshStoreHours } from '@/lib/grabfood/store-hours-sync'
+import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 import {
   createBill,
   getBillplzConfigIssue,
@@ -14,6 +17,16 @@ import { validateModifierSelections } from '@/lib/menu/checkout-modifiers'
 import { MAX_ITEM_QUANTITY } from '@/lib/menu/quantity'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isEmailConfirmed } from '@/lib/supabase/email-confirmation'
+import {
+  dayWindows,
+  formatNextOpenTime,
+  formatTodayHours,
+  getStoreStatus,
+  getStoreTime,
+  isOpenAtMinutes,
+  isValidDayHours,
+  type OperatingHours,
+} from '@/lib/utils/operating-hours'
 
 export const runtime = 'nodejs'
 
@@ -390,6 +403,13 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       }
     })
 
+    // ── Refresh the working hours from Grab when the mirror is stale ──
+    // Grab owns these hours and the scheduled sync runs only a few times a day,
+    // so check at the moment of ordering. Bounded and fail-open: a Grab outage
+    // must never block a customer, and checkout then uses the hours last synced.
+    const freshHours = await ensureFreshStoreHours(supabase)
+    if (freshHours.changed) revalidateTag(STORE_SETTINGS_CACHE_TAG, { expire: 0 })
+
     // ── Fetch store settings for scheduling validation ─────────────
     const { data: storeSettings } = await supabase
       .from('store_settings')
@@ -424,6 +444,32 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       )
     }
 
+    // Reject ASAP orders outside the store's working hours. Hours are
+    // evaluated in store time (Asia/Kuala_Lumpur), so previews, local dev and
+    // staff devices close at the same minute. A missing map keeps the store
+    // open, matching the admin default.
+    const operatingHours = (storeSettings?.operating_hours ??
+      null) as OperatingHours | null
+
+    if (operatingHours && fulfillmentType === 'asap') {
+      const status = getStoreStatus(operatingHours)
+      if (!status.isOpen) {
+        const todayHours = formatTodayHours(operatingHours)
+        return NextResponse.json(
+          {
+            success: false,
+            error: status.nextOpen
+              ? `We are currently closed. We open ${formatNextOpenTime(status.nextOpen)}.`
+              : todayHours
+                ? `We are currently closed. Our hours today are ${todayHours}.`
+                : 'We are currently closed. Please check our operating hours.',
+            code: 'STORE_CLOSED',
+          },
+          { status: 400 }
+        )
+      }
+    }
+
     // Validate scheduled orders
     let dispatchAfter: string | null = null
     if (fulfillmentType === 'scheduled') {
@@ -453,27 +499,25 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
         )
       }
 
-      // Check operating hours
-      if (storeSettings?.operating_hours) {
-        const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-        const dayOfWeek = dayNames[scheduledDate.getDay()]
-        const dayHours = storeSettings.operating_hours[dayOfWeek]
+      // Check operating hours in store time (Asia/Kuala_Lumpur), not the
+      // server's local time. A missing day reads as closed; a split day (lunch
+      // then dinner) accepts a slot inside either window.
+      if (operatingHours) {
+        const { day, minutes } = getStoreTime(scheduledDate)
+        const dayHours = operatingHours[day]
 
-        if (dayHours) {
-          const [openH, openM] = dayHours.open.split(':').map(Number)
-          const [closeH, closeM] = dayHours.close.split(':').map(Number)
-          const scheduledH = scheduledDate.getHours()
-          const scheduledM = scheduledDate.getMinutes()
-          const scheduledMinutes = scheduledH * 60 + scheduledM
-          const openMinutes = openH * 60 + openM
-          const closeMinutes = closeH * 60 + closeM
+        if (!isValidDayHours(dayHours)) {
+          return NextResponse.json(
+            { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
+            { status: 400 }
+          )
+        }
 
-          if (scheduledMinutes < openMinutes || scheduledMinutes >= closeMinutes) {
-            return NextResponse.json(
-              { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
-              { status: 400 }
-            )
-          }
+        if (!isOpenAtMinutes(dayWindows(dayHours), minutes)) {
+          return NextResponse.json(
+            { success: false, error: 'Selected time is outside operating hours', code: 'OUTSIDE_HOURS' },
+            { status: 400 }
+          )
         }
       }
 

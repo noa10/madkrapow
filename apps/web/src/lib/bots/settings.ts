@@ -1,6 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { type SupabaseClient } from '@supabase/supabase-js'
 import { unstable_cache } from 'next/cache'
+import {
+  type OperatingHours,
+  formatNextOpenTime,
+  formatWindows,
+  getStoreStatus,
+} from '@/lib/utils/operating-hours'
 
 export type BotPlatform = 'telegram' | 'whatsapp'
 
@@ -9,7 +15,7 @@ export interface BotSettings {
   whatsapp_bot_enabled: boolean
   telegram_kitchen_group_chat_id: string | null
   delivery_geofence_json: GeoJSONPolygon | null
-  operating_hours: Record<string, { open: string; close: string }> | null
+  operating_hours: OperatingHours | null
   min_order_amount: number
   store_name: string
 }
@@ -47,6 +53,9 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
     .select(
       'telegram_bot_enabled, whatsapp_bot_enabled, telegram_kitchen_group_chat_id, delivery_geofence_json, operating_hours, min_order_amount, store_name'
     )
+    // Oldest row = the real profile; production also carries a demo row and
+    // an unordered LIMIT 1 is not stable after an UPDATE.
+    .order('created_at', { ascending: true })
     .limit(1)
     .single()
 
@@ -60,7 +69,7 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
     whatsapp_bot_enabled: data.whatsapp_bot_enabled ?? false,
     telegram_kitchen_group_chat_id: data.telegram_kitchen_group_chat_id ?? null,
     delivery_geofence_json: data.delivery_geofence_json as GeoJSONPolygon | null,
-    operating_hours: data.operating_hours as Record<string, { open: string; close: string }> | null,
+    operating_hours: data.operating_hours as OperatingHours | null,
     min_order_amount: data.min_order_amount ?? 2000,
     store_name: data.store_name ?? 'Mad Krapow',
   }
@@ -85,41 +94,32 @@ export function isBotEnabled(settings: BotSettings | null, platform: BotPlatform
 
 export interface OperatingHoursResult {
   isOpen: boolean
-  open: string | null
-  close: string | null
+  /** Today's windows, e.g. "11:00 - 15:00, 17:00 - 22:00", null when closed. */
+  hoursLabel: string | null
+  /** "Today at 11:00" / "Tomorrow at 11:00" when the store is closed. */
+  nextOpenLabel: string | null
 }
 
+/**
+ * Reads the same store-time window the storefront and checkout enforce.
+ * Hours are evaluated in Asia/Kuala_Lumpur, not server or device time.
+ */
 export function getOperatingHoursForBot(
   settings: BotSettings | null,
   date: Date = new Date()
 ): OperatingHoursResult {
   if (!settings?.operating_hours) {
-    return { isOpen: true, open: null, close: null }
+    return { isOpen: true, hoursLabel: null, nextOpenLabel: null }
   }
 
-  const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
-  const dayOfWeek = dayNames[date.getDay()]
-  const dayHours = settings.operating_hours[dayOfWeek]
-
-  if (!dayHours?.open || !dayHours?.close) {
-    return { isOpen: false, open: null, close: null }
-  }
-
-  const [openH, openM] = dayHours.open.split(':').map(Number)
-  const [closeH, closeM] = dayHours.close.split(':').map(Number)
-  const currentH = date.getHours()
-  const currentM = date.getMinutes()
-
-  const currentMinutes = currentH * 60 + currentM
-  const openMinutes = openH * 60 + openM
-  const closeMinutes = closeH * 60 + closeM
-
-  const isOpen = currentMinutes >= openMinutes && currentMinutes < closeMinutes
+  const status = getStoreStatus(settings.operating_hours, date)
 
   return {
-    isOpen,
-    open: dayHours.open,
-    close: dayHours.close,
+    isOpen: status.isOpen,
+    hoursLabel: status.today ? formatWindows(status.today) : null,
+    nextOpenLabel: status.nextOpen
+      ? formatNextOpenTime(status.nextOpen)
+      : null,
   }
 }
 

@@ -1,0 +1,10 @@
+[Unit]
+Description=Mad Krapow nightly Supabase Postgres backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/home/ubuntu/backups/supabase/pg_backup.sh
+TimeoutStartSec=600

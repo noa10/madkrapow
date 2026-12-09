@@ -1,0 +1,206 @@
+# Self-hosted Supabase (production)
+
+Since 2026-12-09 the production database, auth, storage and realtime run on a
+self-hosted Supabase stack on an OCI box instead of the hosted project
+(`oxtauhhixztusjlxcipo`, free micro), which stalled three times — the last one
+for ~8 hours — because its data plane ran out of memory/disk-IO budget.
+
+The hosted project is a **restore target only, not a live standby**. Its
+database last matched production at the cutover; it may still receive writes
+from app builds installed before the cutover (see [App wiring](#app-wiring)),
+so its data is stale and must never be treated as current. To fail back, restore
+the latest nightly dump into a fresh stack — never point clients at the hosted
+database as it stands.
+
+## Topology
+
+| Piece | Where |
+|---|---|
+| Host | OCI A1.Flex, Ubuntu 26.04, 2 OCPU / 12 GB RAM / 145 GB disk, `ssh bakaris` |
+| Stack | `~/supabase/docker` (official Supabase self-host compose) |
+| Public API | `https://api.madkrapow.com` via Cloudflare Tunnel `3b8705d0-…` |
+| Studio | `https://studio.madkrapow.com/project/default` |
+| Backups | `~/backups/supabase/pg_backup.sh` + systemd timer `mk-pg-backup.timer` (copies in `scripts/backups/`) |
+
+Only the Cloudflare tunnel is exposed; Postgres/pooler/Envoy ports are closed in
+the OCI security list (verified unreachable from the internet).
+
+Pinned images: db `supabase/postgres:17.6.1.136`, auth `v2.199.0`, rest
+`v14.18`, realtime `v2.177.1`, storage `v1.98.7`, imgproxy `v4.0.25`, meta
+`v0.100.1`, studio `2026.11.30`, edge-runtime `v1.79.2`, supavisor `2.10.2`,
+envoy `v1.39.6`.
+
+## Access
+
+Studio is protected by **HTTP Basic auth enforced by Envoy**, not by Studio
+itself. Credentials are `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD` in
+`~/supabase/docker/.env` (also saved in the password manager — never in this
+repo).
+
+To rotate the password:
+
+```bash
+ssh bakaris
+cd ~/supabase/docker
+# edit DASHBOARD_PASSWORD in .env
+docker compose up -d api-gw     # recreates Envoy and applies the new password
+```
+
+Recreating only the `studio` container is not enough — Envoy holds the
+credentials and will keep accepting the old password.
+
+## Daily backups
+
+`mk-pg-backup.timer` runs `pg_backup.sh` daily at 19:00 UTC (03:00 MYT):
+
+1. `pg_dump -Fc` inside `supabase-db`, copied out and validated with
+   `pg_restore --list`.
+2. 14 daily dumps + 8 weekly (Friday) snapshots kept locally.
+3. Each daily dump is uploaded to the hosted project's private Storage bucket
+   `db-backups` (`~/backups/.cloud.env`, mode 600, holds the URL + service key),
+   and cloud copies older than 14 days are pruned.
+
+The script and its systemd units are versioned in `scripts/backups/`; the box
+copies under `~/backups/supabase/` and `/etc/systemd/system/` are what actually
+run. If you change one, change both (`scp scripts/backups/pg_backup.sh
+bakaris:backups/supabase/pg_backup.sh`). This way a lost host does not lose the
+backup tooling.
+
+**Backups are monitored.** The nightly job alone used to fail silently, and the
+off-site bucket lives in the free-tier hosted project, which can go dormant and
+become unreachable if nothing touches it. `.github/workflows/uptime-monitor.yml`
+therefore also lists `db-backups` every 5 minutes and fails (GitHub annotation +
+optional Telegram, same channel as the DB probe) when the newest dump is older
+than 30 hours. A user `systemd` timer is not enough on its own — check the
+workflow's last run after any host change.
+
+Restoring a cloud copy (idempotent; safe to re-run):
+
+```bash
+ssh bakaris
+set -a && . ~/backups/.cloud.env && set +a
+LATEST=$(basename "$(ls -t ~/backups/supabase/madkrapow-*.dump | head -1)")
+curl -sS -o /tmp/restore.dump \
+  "$CLOUD_SUPABASE_URL/storage/v1/object/db-backups/$LATEST" \
+  -H "Authorization: Bearer $CLOUD_SERVICE_KEY" -H "apikey: $CLOUD_SERVICE_KEY"
+pg_restore --list /tmp/restore.dump >/dev/null   # integrity check
+
+# Drill: restore into a scratch database, never straight over production.
+docker exec supabase-db dropdb -U postgres --if-exists restore_check
+docker exec supabase-db createdb -U postgres restore_check
+docker exec supabase-db psql -U postgres -d restore_check -q \
+  -c 'create schema if not exists auth; create publication supabase_realtime;'
+docker cp /tmp/restore.dump supabase-db:/tmp/restore.dump
+docker exec supabase-db pg_restore -U postgres --schema=public \
+  --no-owner --no-privileges -d restore_check /tmp/restore.dump
+docker exec supabase-db psql -U postgres -d restore_check -tAc 'select count(*) from orders'
+docker exec supabase-db dropdb -U postgres restore_check
+```
+
+A bare scratch database has no `auth.users` table or `auth.jwt()`/`auth.uid()`
+functions, so the restore prints errors for those objects; it still restores all
+`public` data (exit status stays 0). The `select count(*) from orders` line is
+the real check — compare it with production.
+
+## Disaster restore (host lost)
+
+The nightly dump is a **cluster-level** backup. Restore it into a fresh
+self-hosted stack, not into a bare scratch DB and not into the hosted project's
+existing database:
+
+1. Stand up the same compose stack on new hardware (`docker compose up -d` runs
+   the image's init, creating extensions, roles and the `auth`/`storage`
+   schemas). Do not change `JWT_SECRET`, the JWT keys, or the anon/service keys
+   — every installed app and session depends on them.
+2. Restore as the superuser role `supabase_admin` (the `postgres` role cannot
+   restore realtime functions or `vault` rows):
+   ```bash
+   docker cp <dump> supabase-db:/tmp/restore.dump
+   docker exec supabase-db pg_restore -U supabase_admin --no-owner \
+     --no-privileges -d postgres /tmp/restore.dump
+   ```
+3. Re-create the Vault secrets — they are encrypted with the source stack's key
+   and do not survive a restore: `merchant_notification_worker_url` and
+   `merchant_notification_worker_secret`.
+4. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
+   idempotent), then confirm `select jobname, schedule from cron.job;`.
+5. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
+   the only way to keep already-installed apps working — every installed build
+   has `https://api.madkrapow.com` baked in and ignores GitHub secrets. Editing
+   `SUPABASE_URL_MOBILE`/`SUPABASE_URL_MERCHANT` only affects future builds;
+   `NEXT_PUBLIC_SUPABASE_URL` on Vercel only takes effect after a redeploy.
+6. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
+   before calling it done.
+
+The hosted project can act as a target only for a `public`-schema restore; it
+cannot receive this stack's `auth` schema or extensions, and restoring it
+overwrites the stale snapshot kept for reference. Prefer a fresh stack, and
+leave the hosted database untouched until the new stack is verified.
+
+## Incident runbook
+
+Symptoms: `/api/health/db` returns 503, app requests hang, `cron.job_run_details`
+fills with `job startup timeout`. Confirm:
+
+```bash
+docker exec supabase-db psql -U postgres -d postgres -c \
+  "select status, count(*) from cron.job_run_details \
+   where start_time > now() - interval '1 hour' group by 1;"
+```
+
+```bash
+ssh bakaris
+cd ~/supabase/docker
+docker compose ps
+docker compose restart db rest auth
+curl -s https://madkrapow.com/api/health/db
+```
+
+If the box itself is the problem, follow [Disaster restore](#disaster-restore-host-lost).
+
+## Updating
+
+1. Take a backup (or wait for the nightly run).
+2. Bump pinned image tags in `docker-compose.yml`, or refresh the compose files
+   from `supabase/supabase` → `docker/`.
+3. `docker compose pull && docker compose up -d`.
+
+Postgres image bumps are the risky ones — the DB image only runs its migrations
+on a fresh volume, so follow the release notes and rehearse on a scratch stack
+first. Never change `JWT_SECRET`, the JWT keys, or the anon/service keys: every
+session and every installed app build depends on them.
+
+## Monitoring
+
+- `apps/web/src/app/api/health/db/route.ts` — 5 s DB probe with a 5 s timeout,
+  used by `.github/workflows/uptime-monitor.yml` every 5 minutes. The workflow is
+  alert-only (GitHub annotations, optional Telegram); it must not restart the
+  hosted project any more.
+- The same workflow checks backup freshness (newest object in `db-backups` must
+  be < 30 h old) using the `CLOUD_SUPABASE_URL` and
+  `CLOUD_SUPABASE_SERVICE_ROLE_KEY` repository secrets.
+
+## App wiring
+
+- Vercel `apps/web`: `NEXT_PUBLIC_SUPABASE_URL=https://api.madkrapow.com`
+  (Production + Preview); anon/service keys unchanged.
+- GitHub secrets `SUPABASE_URL_MERCHANT` and `SUPABASE_URL_MOBILE` point at
+  `https://api.madkrapow.com`; merchant v0.7.0+ and mobile v0.6.0+ are built
+  against it.
+
+### Auth configuration
+
+Self-hosted GoTrue keeps its configuration in `~/supabase/docker/.env`, not in
+the database — a rebuild or a restore from a dump does not bring it back:
+
+- `SITE_URL`, `ADDITIONAL_REDIRECT_URLS`, `MAILER_URLPATHS_*` — redirect
+  allowlist for email confirmation, magic links and OAuth.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL`,
+  `SMTP_SENDER_NAME` — Resend (`smtp.resend.com:587`). A missing or invalid
+  password silently stops confirmation and recovery emails.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_SECRET`, `GOOGLE_ENABLED` — Google OAuth.
+- `ENABLE_EMAIL_SIGNUP`, `ENABLE_EMAIL_AUTOCONFIRM`.
+
+These values live in the password manager alongside `DASHBOARD_PASSWORD`. After
+any auth container rebuild, confirm a signup email actually delivers before
+assuming auth is healthy.

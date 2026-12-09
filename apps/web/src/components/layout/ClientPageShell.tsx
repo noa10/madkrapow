@@ -109,6 +109,7 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
               className="h-12 w-auto shrink-0 object-contain md:h-14"
               sizes="112px"
               priority
+              unoptimized={!!logoUrl}
             />
           </Link>
 

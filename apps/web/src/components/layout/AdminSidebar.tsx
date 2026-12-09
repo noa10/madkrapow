@@ -4,6 +4,7 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Store } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { groupNavItems } from "@/lib/admin/nav-groups"
 import { ResponsiveSidebar } from "@/components/layout/ResponsiveSidebar"
 import { SidebarHeader } from "@/components/layout/SidebarHeader"
 import { Tooltip } from "@/components/ui/Tooltip"
@@ -39,53 +40,67 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
   return (
     <ResponsiveSidebar mobileOpen={mobileOpen} onMobileClose={onMobileClose} desktopWidth={desktopWidth}>
       <div className="flex h-full flex-col">
-        <SidebarHeader
-          collapsed={collapsed}
-          onToggleCollapsed={onToggleCollapsed ?? (() => {})}
-          logoHref="/admin"
-          logoTooltip="Dashboard"
-        />
+        <div className="shrink-0">
+          <SidebarHeader
+            collapsed={collapsed}
+            onToggleCollapsed={onToggleCollapsed ?? (() => {})}
+            logoHref="/admin"
+            logoTooltip="Dashboard"
+          />
+        </div>
 
         {/* Navigation */}
-        <nav className="space-y-1 px-3">
-          {navItems.map((item) => {
-            const isActive = activeItem?.key === item.key
-            const link = (
-              <Link
-                key={item.key}
-                href={item.href}
-                onClick={() => onMobileClose()}
-                aria-label={item.label}
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
+          {groupNavItems(navItems).map((group, index) => (
+            <div key={group.key} role="group" aria-label={group.label} className="space-y-1">
+              {index > 0 && collapsed && (
+                <div className="hidden lg:block border-t border-white/8 pt-2" />
+              )}
+              <p
                 className={cn(
-                  collapsed
-                    ? "flex justify-center p-3 rounded-lg transition-all duration-200"
-                    : "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200",
-                  isActive
-                    ? "bg-gold/15 text-gold font-medium"
-                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                  "px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
+                  collapsed && "lg:hidden"
                 )}
               >
-                <item.icon className="h-5 w-5 shrink-0" />
-                <span className={cn("transition-opacity", collapsed && "lg:hidden")}>
-                  {item.label}
-                </span>
-              </Link>
-            )
-            return collapsed ? (
-              <Tooltip key={item.key} content={item.label}>
-                {link}
-              </Tooltip>
-            ) : (
-              link
-            )
-          })}
+                {group.label}
+              </p>
+              {group.items.map((item) => {
+                const isActive = activeItem?.key === item.key
+                const link = (
+                  <Link
+                    key={item.key}
+                    href={item.href}
+                    onClick={() => onMobileClose()}
+                    aria-label={item.label}
+                    className={cn(
+                      collapsed
+                        ? "flex justify-center p-3 rounded-lg transition-all duration-200"
+                        : "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200",
+                      isActive
+                        ? "bg-gold/15 text-gold font-medium"
+                        : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                    )}
+                  >
+                    <item.icon className="h-5 w-5 shrink-0" />
+                    <span className={cn("transition-opacity", collapsed && "lg:hidden")}>
+                      {item.label}
+                    </span>
+                  </Link>
+                )
+                return collapsed ? (
+                  <Tooltip key={item.key} content={item.label}>
+                    {link}
+                  </Tooltip>
+                ) : (
+                  link
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
-        {/* Spacer */}
-        <div className="flex-1" />
-
-        {/* Bottom section */}
-        <div className="p-4 border-t border-white/8">
+        {/* Bottom section — pinned; the nav above it scrolls instead */}
+        <div className="shrink-0 border-t border-white/8 p-4">
           {collapsed ? (
             <Tooltip content="Back to Store">
               <Link

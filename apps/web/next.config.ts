@@ -13,6 +13,10 @@ let nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "api.madkrapow.com",
+      },
+      {
+        protocol: "https",
         hostname: "*.cloudfront.net",
       },
       {

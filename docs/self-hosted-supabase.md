@@ -159,6 +159,51 @@ cannot receive this stack's `auth` schema or extensions, and restoring it
 overwrites the stale snapshot kept for reference. Prefer a fresh stack, and
 leave the hosted database untouched until the new stack is verified.
 
+## Storage objects
+
+The storage-api file backend keeps each object's content type and cache control
+in filesystem **xattrs** on the data file, not in `storage.objects`:
+
+```
+user.supabase.content-type
+user.supabase.cache-control
+user.supabase.content-encoding
+```
+
+with the layout
+`volumes/storage/stub/stub/<bucket>/<object-name>/<version-uuid>` under
+`/home/ubuntu/supabase/docker`. A byte-only copy (rsync without `-X`, `scp`,
+`docker cp`, or downloading from the hosted project and re-uploading the files)
+drops the xattrs. The API then falls back to `application/octet-stream`, and
+anything that validates content types chokes — Next.js's `/_next/image`
+returns `400 INVALID_IMAGE_OPTIMIZE_REQUEST`, so remote logos and images render
+broken even though the bytes are a perfectly valid PNG/JPEG.
+
+Repair, after any storage migration (idempotent, reads `storage.objects` and
+re-applies the metadata):
+
+```bash
+scp scripts/ops/backfill-storage-xattrs.py bakaris:/tmp/
+ssh bakaris 'sudo python3 /tmp/backfill-storage-xattrs.py --dry-run'  # check paths
+ssh bakaris 'sudo python3 /tmp/backfill-storage-xattrs.py'
+```
+
+Then purge the Cloudflare cache for the affected object URLs. Edge entries keep
+serving the old `content-type`: the ETag is the content md5, which xattr edits
+do not change, so revalidation answers `304` and Cloudflare refreshes the stale
+entry indefinitely. Verify the origin first:
+
+```bash
+ssh bakaris "docker exec supabase-storage wget -qO- --server-response \
+  http://127.0.0.1:5000/object/public/store-images/store/<file> 2>&1 >/dev/null \
+  | grep -i content-type"   # must be image/png, not application/octet-stream
+```
+
+`next/image` also only fetches remote hosts listed in
+`apps/web/next.config.ts` under `images.remotePatterns`. The cutover moved
+storage to `api.madkrapow.com`, which has to be listed there or every optimized
+storefront image fails with `400 INVALID_IMAGE_OPTIMIZE_REQUEST`.
+
 ## Incident runbook
 
 Symptoms: `/api/health/db` returns 503, app requests hang, `cron.job_run_details`
@@ -226,3 +271,54 @@ the database — a rebuild or a restore from a dump does not bring it back:
 These values live in the password manager alongside `DASHBOARD_PASSWORD`. After
 any auth container rebuild, confirm a signup email actually delivers before
 assuming auth is healthy.
+
+## Local database access (MCP / psql)
+
+The hosted project (`oxtauhhixztusjlxcipo`) is a cold standby. Agents and local
+tooling must query production through `bakaris`, not through the hosted
+management API — the self-hosted compose stack exposes no Management API, so
+`mcp.supabase.com` tools cannot see this database.
+
+- `~/.local/bin/bakaris-pg-tunnel` (launchd label
+  `com.madkrapow.pg-tunnel`) resolves the `supabase-db` container IP over SSH
+  and forwards `127.0.0.1:5433` to it. It re-resolves every 60 s, so a
+  `docker compose up -d` that changes the container IP recovers on its own.
+  Logs: `~/Library/Logs/bakaris-pg-tunnel.log`.
+- Do not point the tunnel at Supavisor (`5432`/`6543`): the transaction pooler
+  requires tenant-suffixed usernames (`<user>.<tenant-id>`) and has no session
+  state, which breaks migrations and sessions. Use the direct container port.
+- Roles (create as `supabase_admin`; passwords live only in the local Magpie
+  config, not in this repo):
+
+  ```sql
+  create role mcp_ro login password '<password>' bypassrls;
+  alter role mcp_ro set default_transaction_read_only = on;
+  grant pg_read_all_data, pg_monitor to mcp_ro;
+  grant connect on database postgres to mcp_ro;
+
+  create role mcp_rw login password '<password>' bypassrls;
+  grant pg_read_all_data, pg_write_all_data, pg_monitor to mcp_rw;
+  grant postgres to mcp_rw;   -- migrations alter objects owned by postgres
+  grant connect on database postgres to mcp_rw;
+  ```
+
+  `BYPASSRLS` is deliberate: support/debug queries need to see every row, and
+  the roles are only reachable through the SSH tunnel.
+- Magpie entries (`~/.config/magpie/library.json`, stdio, `agents: ["claude"]`):
+  `postgres-madkrapow` (restricted) runs as `mcp_ro`; `postgres-madkrapow-rw`
+  (unrestricted) runs as `mcp_rw`. Both execute
+  `~/.local/bin/postgres-mcp` against `127.0.0.1:5433`.
+- Install the server from the pinned commit, not PyPI: published releases pin
+  `pglast==7.2.0`, which does not exist, so `uvx postgres-mcp` silently falls
+  back to a 0.1.0 query-only server.
+
+  ```bash
+  uv tool install --python 3.13 \
+    'git+https://github.com/crystaldba/postgres-mcp@03c9b31684c178dff0a4139811626411083cebf6'
+  ```
+
+- Keep the hosted MCP entry with `read_only=true` so an agent cannot write to
+  the standby by mistake.
+- `apps/web/.env.local` uses
+  `NEXT_PUBLIC_SUPABASE_URL=https://api.madkrapow.com`; the existing
+  `sb_publishable_` key is accepted by the self-hosted gateway.

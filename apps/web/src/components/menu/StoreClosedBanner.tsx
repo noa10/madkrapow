@@ -8,6 +8,18 @@ interface StoreClosedBannerProps {
   operatingHours: OperatingHours | null;
 }
 
+export function formatStoreClosedDetail(nextOpen: string | null): string {
+  if (!nextOpen) {
+    return 'You can still browse the menu. Checkout will be available when we open.';
+  }
+
+  const opens = nextOpen.startsWith('Today') || nextOpen.startsWith('Tomorrow')
+    ? `${nextOpen.charAt(0).toLowerCase()}${nextOpen.slice(1)}`
+    : nextOpen;
+
+  return `Opens ${opens}. You can still browse the menu.`;
+}
+
 export function StoreClosedBanner({ operatingHours }: StoreClosedBannerProps) {
   const [storeStatus, setStoreStatus] = useState<StoreStatus>({ isOpen: true });
 
@@ -36,9 +48,7 @@ export function StoreClosedBanner({ operatingHours }: StoreClosedBannerProps) {
   const nextOpen = storeStatus.nextOpen
     ? formatNextOpenTime(storeStatus.nextOpen)
     : null;
-  const detail = nextOpen
-    ? `Opens ${nextOpen.charAt(0).toLowerCase()}${nextOpen.slice(1)}. You can still browse the menu.`
-    : 'You can still browse the menu. Checkout will be available when we open.';
+  const detail = formatStoreClosedDetail(nextOpen);
 
   return (
     <div className="px-4 py-2 sm:px-6 lg:px-8">

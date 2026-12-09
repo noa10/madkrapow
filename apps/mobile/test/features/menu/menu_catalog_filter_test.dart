@@ -151,5 +151,16 @@ void main() {
       expect(empty.isSearching, isTrue);
       expect(empty.isEmpty, isTrue);
     });
+
+    test('browse with only empty categories is empty', () {
+      final result = buildMenuCatalogViewData([
+        _withItems(mains, const []),
+        _withItems(drinks, const []),
+      ], '');
+
+      expect(result.isSearching, isFalse);
+      expect(result.categories, isEmpty);
+      expect(result.isEmpty, isTrue);
+    });
   });
 }

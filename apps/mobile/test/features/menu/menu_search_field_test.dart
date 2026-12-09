@@ -32,10 +32,29 @@ void main() {
     expect(find.text('Search the menu'), findsOneWidget);
     expect(find.byTooltip('Clear search'), findsNothing);
 
+    final containerFinder = find
+        .ancestor(
+          of: find.byType(TextField),
+          matching: find.byType(AnimatedContainer),
+        )
+        .first;
+    BoxDecoration decoration() =>
+        tester.widget<AnimatedContainer>(containerFinder).decoration!
+            as BoxDecoration;
+
     final textField = tester.widget<TextField>(find.byType(TextField));
     expect(textField.decoration?.border, InputBorder.none);
     expect(textField.decoration?.enabledBorder, InputBorder.none);
     expect(textField.decoration?.focusedBorder, InputBorder.none);
+    expect(decoration().border!.top.color, AppColors.border);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+
+    final focusedBorder = decoration().border!.top;
+    expect(focusedBorder.width, 1.5);
+    expect(focusedBorder.color, isNot(AppColors.accent));
+    expect(focusedBorder.color, AppColors.foreground.withValues(alpha: 0.35));
 
     await tester.enterText(find.byType(TextField), 'kra');
     await tester.pump();

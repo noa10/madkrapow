@@ -32,7 +32,6 @@ class GrabOrderPill extends StatelessWidget {
           'assets/images/grabfood-logo-white.png',
           height: large ? 18 : 16,
           fit: BoxFit.contain,
-          semanticLabel: 'GrabFood',
         ),
       ],
     );
@@ -51,13 +50,11 @@ class GrabOrderPill extends StatelessWidget {
         label: 'Order on GrabFood',
         excludeSemantics: true,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: padding,
           decoration: const BoxDecoration(
             color: AppColors.grabGreen,
             borderRadius: AppRadii.pillRadius,
           ),
-          child: Center(widthFactor: 1, heightFactor: 1, child: label),
+          child: content,
         ),
       );
     }

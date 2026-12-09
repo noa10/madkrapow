@@ -65,10 +65,13 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
       duration: const Duration(milliseconds: 150),
       height: 44,
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: _focused ? AppColors.surface2 : AppColors.surface,
         borderRadius: AppRadii.pillRadius,
         border: Border.all(
-          color: _focused ? AppColors.borderStrong : AppColors.border,
+          color: _focused
+              ? AppColors.foreground.withValues(alpha: 0.35)
+              : AppColors.border,
+          width: _focused ? 1.5 : 1,
         ),
       ),
       child: Row(

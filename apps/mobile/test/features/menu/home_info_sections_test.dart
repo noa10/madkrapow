@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madkrapow_mobile/features/menu/presentation/widgets/grab_order_pill.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/widgets/how_it_works_section.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/widgets/how_to_order_section.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
@@ -31,13 +32,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Two ways to order'), findsOneWidget);
-    // Card title + the Grab pill label.
-    expect(find.text('Order on GrabFood'), findsNWidgets(2));
-    expect(find.text('grab'), findsOneWidget);
+    expect(find.text('Order on GrabFood'), findsOneWidget);
+    expect(find.byType(GrabOrderPill), findsOneWidget);
     expect(find.text('Order direct'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('grab'));
-    await tester.tap(find.text('grab'));
+    await tester.ensureVisible(find.byType(GrabOrderPill));
+    await tester.tap(find.byType(GrabOrderPill));
     expect(grabbed, isTrue);
 
     await tester.ensureVisible(find.text('Browse the menu'));
@@ -71,10 +71,7 @@ void main() {
     expect(find.text('Order for pickup or Grab'), findsOneWidget);
     expect(find.text('Order for pickup'), findsOneWidget);
     expect(find.text('Order direct'), findsNothing);
-    expect(
-      find.textContaining('The Lalamove fee is calculated'),
-      findsNothing,
-    );
+    expect(find.textContaining('The Lalamove fee is calculated'), findsNothing);
   });
 
   testWidgets('HowToOrderSection shows a paused message when both are off', (
@@ -89,7 +86,10 @@ void main() {
       const MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: HowToOrderSection(deliveryEnabled: false, pickupEnabled: false),
+            child: HowToOrderSection(
+              deliveryEnabled: false,
+              pickupEnabled: false,
+            ),
           ),
         ),
       ),

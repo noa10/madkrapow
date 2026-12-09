@@ -858,35 +858,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
     required PosBoardData board,
     required Map<String, TableSummary> summariesById,
   }) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      enableDrag: false,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+    await showPosSaleSheet(
+      context,
+      builder: (sheetContext) => PosSalePanel(
+        tables: board.tables,
+        summaries: summariesById,
+        customerNameController: _customerNameController,
+        onCollectUnpaid: (target) {
+          Navigator.of(sheetContext).pop();
+          _openSettle(target);
+        },
+        onSubmit: () async {
+          final submitted = await _handleSubmit();
+          if (submitted && sheetContext.mounted) {
+            Navigator.of(sheetContext).pop();
+          }
+        },
+        onClear: _clearSale,
       ),
-      builder: (sheetContext) {
-        return PosSaleSheet(
-          child: PosSalePanel(
-            tables: board.tables,
-            summaries: summariesById,
-            customerNameController: _customerNameController,
-            onCollectUnpaid: (target) {
-              Navigator.of(sheetContext).pop();
-              _openSettle(target);
-            },
-            onSubmit: () async {
-              final submitted = await _handleSubmit();
-              if (submitted && sheetContext.mounted) {
-                Navigator.of(sheetContext).pop();
-              }
-            },
-            onClear: _clearSale,
-          ),
-        );
-      },
     );
   }
 }

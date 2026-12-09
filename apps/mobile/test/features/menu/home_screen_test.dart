@@ -89,7 +89,13 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -320));
     await tester.pumpAndSettle();
 
-    expect(find.text("CHEF'S PICKS", skipOffstage: false), findsNothing);
+    expect(
+      find.byKey(
+        const ValueKey('menu-category-category-mains'),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Phad Kra Phao'), findsOneWidget);
     expect(find.text('Thai Iced Tea'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -100,12 +106,32 @@ void main() {
     // The result sits just below the fold after the field scrolls into view.
     expect(find.text('Thai Iced Tea', skipOffstage: false), findsOneWidget);
     expect(find.text('Chicken Krapow Rice', skipOffstage: false), findsNothing);
-    expect(find.text("CHEF'S PICKS", skipOffstage: false), findsNothing);
+    expect(
+      find.byKey(
+        const ValueKey('menu-category-category-drinks'),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('menu-category-category-mains'),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
 
-    expect(find.text("CHEF'S PICKS", skipOffstage: false), findsNothing);
+    expect(
+      find.byKey(
+        const ValueKey('menu-category-category-mains'),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Phad Kra Phao', skipOffstage: false), findsOneWidget);
     expect(find.text('Thai Iced Tea', skipOffstage: false), findsOneWidget);
     expect(tester.takeException(), isNull);
 

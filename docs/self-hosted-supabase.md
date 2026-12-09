@@ -124,12 +124,27 @@ existing database:
    docker exec supabase-db pg_restore -U supabase_admin --no-owner \
      --no-privileges -d postgres /tmp/restore.dump
    ```
-3. Restore the function ACLs. `pg_restore --no-privileges` does not carry
-   `GRANT`s, so every function comes back with the Postgres default — `EXECUTE`
-   for `PUBLIC`, which makes every RPC (including the `SECURITY DEFINER` ones
-   that bypass RLS) callable with the anon key. Apply
-   `supabase/migrations/20261209190000_restore_function_execute_acls.sql`, then
-   check it took:
+3. Restore the ACLs — functions **and** tables. `pg_restore --no-privileges`
+   does not carry `GRANT`s, so everything comes back with the stack's defaults
+   instead of the least-privilege grants the migrations set:
+
+   - Functions fall back to the Postgres default `EXECUTE` for `PUBLIC`, which
+     makes every RPC (including the `SECURITY DEFINER` ones that bypass RLS)
+     callable with the anon key.
+   - Tables fall back to the image's default ACL — `GRANT ALL` to `anon`,
+     `authenticated` and `service_role` for every table the restore created.
+     RLS still gates rows, but `TRUNCATE` is a table privilege and is **not**
+     filtered by RLS, and staff-only/service-only tables are writable again.
+
+   Apply both files, then check them:
+   ```bash
+   for f in supabase/migrations/20261209190000_restore_function_execute_acls.sql \
+            supabase/migrations/20261209230000_restore_table_privileges.sql; do
+     ssh bakaris 'cd ~/supabase/docker && docker compose exec -T db sh -c \
+       "PGPASSWORD=\$POSTGRES_PASSWORD psql -U postgres -d postgres -q \
+        -v ON_ERROR_STOP=1 -f -"' < "$f"
+   done
+   ```
    ```bash
    docker exec supabase-db psql -U postgres -d postgres -tAc "
      select count(*),
@@ -140,18 +155,48 @@ existing database:
    # functions only (update_updated_at_column, kl_today, is_admin_or_manager,
    # validate_admin_write, menu_items_slugify, ...). If it is anywhere near the
    # first number the ACLs were lost.
+
+   docker exec supabase-db psql -U postgres -d postgres -tAc "
+     select r,
+            count(*) filter (where has_table_privilege(r, c.oid, 'SELECT')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'INSERT')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'UPDATE')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'DELETE')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'TRUNCATE'))
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['anon','authenticated']) as r
+      where n.nspname = 'public' and c.relkind = 'r'
+      group by r order by r;"
+   # anon|42|41|41|41|33 and authenticated|44|42|42|42|33 on 2026-12-09
+   # (54 public tables). Anything near 54 across the board means the default
+   # ACL came back.
    ```
-4. Re-create the Vault secrets — they are encrypted with the source stack's key
+   Quick end-to-end probe: an anon PostgREST read of `menu_items` must return
+   rows and of `print_jobs` must answer `42501 permission denied`.
+4. Rebuild the migration ledger. `pg_restore` cannot restore
+   `supabase_migrations.schema_migrations` either (the CLI's own schema), so the
+   stack comes up with no migration history at all — `supabase migration list`
+   shows everything as unapplied and a later `db push` would re-run 100+ files.
+   Rebuild it from the repo, which is the source of truth:
+   ```bash
+   ./scripts/ops/sync-migration-ledger.sh --apply   # 125 versions on 2026-12-09
+   ./scripts/ops/sync-migration-ledger.sh --check   # exits 0 when repo == ledger
+   ```
+   The script creates the schema/table with the CLI's column shape and inserts
+   one row per `supabase/migrations/*.sql` file (`on conflict do nothing`, so it
+   is idempotent), and it refuses to run on duplicate or non-numeric versions.
+5. Re-create the Vault secrets — they are encrypted with the source stack's key
    and do not survive a restore: `merchant_notification_worker_url` and
    `merchant_notification_worker_secret`.
-5. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
+6. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
    idempotent), then confirm `select jobname, schedule from cron.job;`.
-6. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
+7. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
    the only way to keep already-installed apps working — every installed build
    has `https://api.madkrapow.com` baked in and ignores GitHub secrets. Editing
    `SUPABASE_URL_MOBILE`/`SUPABASE_URL_MERCHANT` only affects future builds;
    `NEXT_PUBLIC_SUPABASE_URL` on Vercel only takes effect after a redeploy.
-7. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
+8. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
    before calling it done.
 
 The hosted project can act as a target only for a `public`-schema restore; it
@@ -231,6 +276,11 @@ If the box itself is the problem, follow [Disaster restore](#disaster-restore-ho
 2. Bump pinned image tags in `docker-compose.yml`, or refresh the compose files
    from `supabase/supabase` → `docker/`.
 3. `docker compose pull && docker compose up -d`.
+
+Migrations are applied by hand (`psql` over `ssh bakaris`), and a hand-applied
+migration never writes `supabase_migrations.schema_migrations`. Run
+`./scripts/ops/sync-migration-ledger.sh --apply` after each one so the ledger
+keeps matching the repo; `--check` exits non-zero when it has drifted.
 
 Postgres image bumps are the risky ones — the DB image only runs its migrations
 on a fresh volume, so follow the release notes and rehearse on a scratch stack

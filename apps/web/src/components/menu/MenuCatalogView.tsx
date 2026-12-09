@@ -15,7 +15,6 @@ import type {
   MenuItemWithModifiers,
   ModifierGroupsByMenuItem,
 } from "@/lib/queries/menu";
-import { SignatureHero } from "./SignatureHero";
 import { RichMenuGrid } from "./RichMenuGrid";
 import { MenuSearchInput } from "./MenuSearchInput";
 import { ItemQuickView } from "./ItemQuickView";
@@ -63,28 +62,14 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
   const normalizedQuery = normalizeMenuQuery(query);
   const isSearching = normalizedQuery.length > 0;
 
-  // Browse mode: the signature items live in the hero, not in the sections.
-  const { signatureItems, browseCategories } = useMemo(() => {
-    const allItems = categories.flatMap((c) => c.menu_items);
-    const featured = allItems.filter((item) => item.is_signature).slice(0, 2);
-    const signatureIds = new Set(featured.map((item) => item.id));
-    return {
-      signatureItems: featured,
-      browseCategories: categories.map((category) => ({
-        ...category,
-        menu_items: category.menu_items.filter((item) => !signatureIds.has(item.id)),
-      })),
-    };
-  }, [categories]);
-
-  // Search mode: match every item (signature ones included) by name and
-  // description, dropping categories that end up with no matches.
+  // Search mode: match every item by name and description, dropping
+  // categories that end up with no matches.
   const searchCategories = useMemo(
     () => (isSearching ? filterMenuCategories(categories, query) : []),
     [categories, isSearching, query]
   );
 
-  const visibleCategories = isSearching ? searchCategories : browseCategories;
+  const visibleCategories = isSearching ? searchCategories : categories;
   const navCategories = useMemo(
     () => visibleCategories.filter((category) => category.menu_items.length > 0),
     [visibleCategories]
@@ -325,8 +310,6 @@ export function MenuCatalogView({ categories, modifierGroupsByItem }: MenuCatalo
           )}
         </div>
       )}
-
-      {!isSearching && <SignatureHero items={signatureItems} onSelectItem={handleSelectItem} />}
 
       {categories.length > 0 ? (
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

@@ -14,14 +14,12 @@ MenuItemsRow _row(Map<String, dynamic> extra) {
 
 void main() {
   group('MenuItemVisuals', () {
-    test('reads signature, spice, and ingredients from the row data', () {
+    test('reads spice and ingredients from the row data', () {
       final item = _row({
-        'is_signature': true,
         'spice_level': 2,
         'ingredients': ['Holy basil', 'Bird eye chilli', 'Egg'],
       });
 
-      expect(item.isSignature, isTrue);
       expect(item.spiceLevel, 2);
       expect(item.ingredients, ['Holy basil', 'Bird eye chilli', 'Egg']);
     });
@@ -29,7 +27,6 @@ void main() {
     test('defaults visual fields when the columns are absent', () {
       final item = _row({});
 
-      expect(item.isSignature, isFalse);
       expect(item.spiceLevel, 0);
       expect(item.ingredients, isEmpty);
     });

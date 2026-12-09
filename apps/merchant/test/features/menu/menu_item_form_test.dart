@@ -17,7 +17,6 @@ class MenuFake extends Fake implements MenuRepository {
   int updates = 0;
   int priceAttempts = 0;
   int? sentPrice;
-  bool? sentSignature;
   Map<String, dynamic> grabItem = {'exists': false, 'price_cents': null};
   bool failGrabFetch = false;
   int? wantExpectedPrice;
@@ -43,7 +42,6 @@ class MenuFake extends Fake implements MenuRepository {
     bool isSignature = false,
   }) async {
     creates++;
-    sentSignature = isSignature;
     return MenuItemsRow(
       id: itemId,
       categoryId: item.categoryId,
@@ -65,7 +63,6 @@ class MenuFake extends Fake implements MenuRepository {
     bool? isSignature,
   }) async {
     updates++;
-    sentSignature = isSignature;
     return MenuItemsRow(
       id: itemId,
       categoryId: categoryId,
@@ -141,8 +138,6 @@ void main() {
         'Rice',
       );
       await tester.enterText(find.widgetWithText(TextFormField, 'Price'), '12');
-      await tester.ensureVisible(find.text('Signature item'));
-      await tester.tap(find.text('Signature item'));
       await tester.enterText(
         find.widgetWithText(TextFormField, 'GrabFood price (optional)'),
         '0',
@@ -156,7 +151,6 @@ void main() {
       expect(find.textContaining('later step failed'), findsOneWidget);
       expect(repo.creates, 1);
       expect(repo.sentPrice, 0);
-      expect(repo.sentSignature, true);
       tester.testTextInput.hide();
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Save'));
@@ -165,7 +159,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.creates, 1);
       expect(repo.updates, 1);
-      expect(repo.sentSignature, true);
       expect(repo.priceAttempts, 2);
       expect(find.text('Open'), findsOneWidget);
     },

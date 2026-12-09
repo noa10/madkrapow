@@ -34,7 +34,6 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
   bool _isSubmitting = false;
   late final TextEditingController _grabPriceController;
   late final TextEditingController _grabPickupPriceController;
-  late bool _isSignature;
   String? _savedItemId;
   int? _grabOriginalPrice;
   int? _grabOriginalPickupPrice;
@@ -72,7 +71,6 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
     _selectedCategoryId =
         widget.item?.categoryId ?? widget.initialCategoryId ?? '';
     _sortOrder = widget.item?.sortOrder ?? 0;
-    _isSignature = widget.item?.toJson()['is_signature'] == true;
     _savedItemId = widget.item?.id;
     _grabPriceController = TextEditingController();
     _grabPickupPriceController = TextEditingController();
@@ -321,7 +319,6 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
           isAvailable: _isAvailable,
           categoryId: _selectedCategoryId,
           sortOrder: _sortOrder,
-          isSignature: _isSignature,
         );
       } else {
         final newItem = MenuItemsRow(
@@ -335,10 +332,7 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
           isAvailable: _isAvailable,
           sortOrder: _sortOrder,
         );
-        final created = await repo.createMenuItem(
-          newItem,
-          isSignature: _isSignature,
-        );
+        final created = await repo.createMenuItem(newItem);
         _savedItemId = created.id;
       }
       primarySaved = true;
@@ -730,11 +724,6 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
                     (v == null || v.isEmpty) ? 'Category is required' : null,
               ),
               const SizedBox(height: 16),
-              SwitchListTile(
-                title: const Text('Signature item'),
-                value: _isSignature,
-                onChanged: (v) => setState(() => _isSignature = v),
-              ),
               TextFormField(
                 controller: _grabPriceController,
                 enabled: _grabLoaded,

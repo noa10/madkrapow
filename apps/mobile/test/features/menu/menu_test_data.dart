@@ -23,7 +23,6 @@ MenuItemsRow testMenuItem({
   String? description,
   int priceCents = 1250,
   bool isAvailable = true,
-  bool isSignature = false,
   int spiceLevel = 0,
   List<String> ingredients = const [],
   String? imageUrl,
@@ -37,7 +36,6 @@ MenuItemsRow testMenuItem({
     'image_url': imageUrl,
     'is_available': isAvailable,
     'sort_order': 0,
-    'is_signature': isSignature,
     'spice_level': spiceLevel,
     'ingredients': ingredients,
   });
@@ -75,7 +73,6 @@ List<CategoryWithMenuItems> testHomeCategories() {
       description:
           "Wok-fired holy basil, bird's eye chilli and a crisp-edged fried egg.",
       priceCents: 1450,
-      isSignature: true,
       spiceLevel: 3,
       ingredients: const ['Holy basil', "Bird's eye chilli", 'Fried egg'],
     ),
@@ -89,7 +86,6 @@ List<CategoryWithMenuItems> testHomeCategories() {
       name: 'Thai Iced Tea',
       description: 'Strong Thai tea with condensed milk, poured over ice.',
       priceCents: 650,
-      isSignature: true,
     ),
   );
 

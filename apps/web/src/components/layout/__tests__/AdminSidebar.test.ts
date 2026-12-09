@@ -58,13 +58,33 @@ describe("AdminSidebar grouping", () => {
     expect(linkTag(html, "/admin/menu")).not.toContain("bg-gold/15")
   })
 
+  it("makes the nav scrollable so grouped headings cannot clip the footer", () => {
+    const html = render()
+    const navTag = html.slice(html.indexOf("<nav"), html.indexOf(">", html.indexOf("<nav")) + 1)
+    expect(navTag).toContain("overflow-y-auto")
+    expect(navTag).toContain("min-h-0")
+    // The footer must not shrink away when the nav is long.
+    expect(html).toContain("shrink-0 border-t border-white/8 p-4")
+  })
+
+  it("exposes each section as a labeled group for assistive tech", () => {
+    const html = render()
+    expect(html.match(/role="group"/g)?.length).toBe(4)
+    for (const label of ["Overview", "Catalog", "Insights", "Admin"]) {
+      expect(html).toContain(`aria-label="${label}"`)
+    }
+  })
+
   it("hides group labels on collapsed desktop but keeps them for the mobile drawer", () => {
     expect(render(true)).toContain('class="hidden lg:block border-t border-white/8 pt-2"')
     // Group-label paragraphs carry lg:hidden only when collapsed; on mobile
     // (<lg) that class is inert, so the drawer still shows the labels.
-    const labelIdx = render(true).indexOf("Overview")
-    expect(render(true).slice(Math.max(0, labelIdx - 120), labelIdx)).toContain("lg:hidden")
-    const expandedIdx = render(false).indexOf("Overview")
-    expect(render(false).slice(Math.max(0, expandedIdx - 120), expandedIdx)).not.toContain("lg:hidden")
+    const labelTag = (html: string): string => {
+      const idx = html.indexOf(">Overview<")
+      expect(idx).toBeGreaterThan(-1)
+      return html.slice(Math.max(0, html.lastIndexOf("<p", idx)), idx)
+    }
+    expect(labelTag(render(true))).toContain("lg:hidden")
+    expect(labelTag(render(false))).not.toContain("lg:hidden")
   })
 })

@@ -40,23 +40,25 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
   return (
     <ResponsiveSidebar mobileOpen={mobileOpen} onMobileClose={onMobileClose} desktopWidth={desktopWidth}>
       <div className="flex h-full flex-col">
-        <SidebarHeader
-          collapsed={collapsed}
-          onToggleCollapsed={onToggleCollapsed ?? (() => {})}
-          logoHref="/admin"
-          logoTooltip="Dashboard"
-        />
+        <div className="shrink-0">
+          <SidebarHeader
+            collapsed={collapsed}
+            onToggleCollapsed={onToggleCollapsed ?? (() => {})}
+            logoHref="/admin"
+            logoTooltip="Dashboard"
+          />
+        </div>
 
         {/* Navigation */}
-        <nav className="space-y-1 px-3">
+        <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
           {groupNavItems(navItems).map((group, index) => (
-            <div key={group.key} className="space-y-1">
+            <div key={group.key} role="group" aria-label={group.label} className="space-y-1">
               {index > 0 && collapsed && (
                 <div className="hidden lg:block border-t border-white/8 pt-2" />
               )}
               <p
                 className={cn(
-                  "px-4 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70",
+                  "px-4 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground",
                   collapsed && "lg:hidden"
                 )}
               >
@@ -97,11 +99,8 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
           ))}
         </nav>
 
-        {/* Spacer */}
-        <div className="flex-1" />
-
-        {/* Bottom section */}
-        <div className="p-4 border-t border-white/8">
+        {/* Bottom section — pinned; the nav above it scrolls instead */}
+        <div className="shrink-0 border-t border-white/8 p-4">
           {collapsed ? (
             <Tooltip content="Back to Store">
               <Link

@@ -6,7 +6,7 @@ import 'package:madkrapow_merchant/features/auth/providers/admin_auth_providers.
 import 'package:madkrapow_merchant/features/promos/presentation/screens/placeholder_more_screen.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-Future<void> pumpMore(WidgetTester tester, {required bool admin}) async {
+Future<void> pumpMore(WidgetTester tester, {required StaffRole? role}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -14,9 +14,11 @@ Future<void> pumpMore(WidgetTester tester, {required bool admin}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        isAdminProvider.overrideWithValue(admin),
-        canManageStaffProvider.overrideWithValue(admin),
-        staffRoleProvider.overrideWithValue(admin ? StaffRole.admin : null),
+        // Derived from the role so the real permission boundary is expressed:
+        // a manager has canManageStaff == true but isAdmin == false.
+        staffRoleProvider.overrideWithValue(role),
+        isAdminProvider.overrideWithValue(role == StaffRole.admin),
+        canManageStaffProvider.overrideWithValue(role?.canManageStaff ?? false),
       ],
       child: const MaterialApp(home: Scaffold(body: PlaceholderMoreScreen())),
     ),
@@ -36,7 +38,7 @@ void main() {
   });
 
   testWidgets('admin sees the accurate settings description', (tester) async {
-    await pumpMore(tester, admin: true);
+    await pumpMore(tester, role: StaffRole.admin);
     expect(
       find.text('Store hours, notice bar and printer settings'),
       findsOneWidget,
@@ -44,8 +46,20 @@ void main() {
     expect(find.text('HubboPOS integration and store config'), findsNothing);
   });
 
-  testWidgets('non-admin does not see the settings tile', (tester) async {
-    await pumpMore(tester, admin: false);
+  testWidgets('manager sees staff management but not the settings tile',
+      (tester) async {
+    await pumpMore(tester, role: StaffRole.manager);
+    expect(find.text('Staff Management'), findsOneWidget);
     expect(find.text('Settings'), findsNothing);
+    // An always-present tile must still render, so a blank screen fails too.
+    expect(find.text('Sign Out'), findsOneWidget);
+  });
+
+  testWidgets('non-admin does not see the settings tile', (tester) async {
+    await pumpMore(tester, role: null);
+    expect(find.text('Settings'), findsNothing);
+    // Guard against a blank-screen regression passing the negative assertion.
+    expect(find.text('Sign Out'), findsOneWidget);
+    expect(find.text('Notification Settings'), findsOneWidget);
   });
 }

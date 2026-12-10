@@ -30,8 +30,9 @@ int itemUnitTotalCents(
   Map<String, List<ModifiersRow>> selectedModifiers, {
   PromoPreview? promo,
 }) {
-  final discount =
-      promo != null && promo.discountsCartItem ? promo.savingsCents : 0;
+  final discount = promo != null && promo.discountsCartItem
+      ? promo.savingsCents
+      : 0;
   final unit =
       item.item.priceCents -
       discount +
@@ -95,7 +96,12 @@ class ItemPriceText extends StatelessWidget {
   }
 }
 
-/// One modifier group with its radio/checkbox rows.
+/// One modifier group with its boxed radio/checkbox rows.
+///
+/// Mirrors the merchant POS options sheet
+/// (`pos_item_options_sheet.dart`): a compact header with an icon and a
+/// `Required · 1 choice` tag, followed by tight bordered rows instead of
+/// widely spaced plain radio rows, so more of the selection fits on screen.
 class ItemModifierGroupSection extends StatelessWidget {
   const ItemModifierGroupSection({
     super.key,
@@ -110,137 +116,56 @@ class ItemModifierGroupSection extends StatelessWidget {
   final ValueChanged<ModifiersRow> onToggle;
   final bool enabled;
 
+  bool get _isRequired => group.isRequired || group.group.minSelections > 0;
+
   @override
   Widget build(BuildContext context) {
     if (group.modifiers.isEmpty) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final isSingleSelect = group.group.maxSelections <= 1;
+    final isSingleSelect = group.group.maxSelections == 1;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Text(
-                group.group.name,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: enabled
-                      ? null
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                ),
-              ),
-              if (group.isRequired) ...[
-                const SizedBox(width: 4),
-                Text(
-                  '*Required',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: enabled
-                        ? theme.colorScheme.error
-                        : theme.colorScheme.error.withValues(alpha: 0.4),
-                  ),
-                ),
-              ],
-            ],
+          ModifierGroupHeader(
+            name: group.group.name,
+            tag: modifierGroupTagLabel(
+              required: _isRequired,
+              minSelections: group.group.minSelections,
+              maxSelections: group.group.maxSelections,
+            ),
+            enabled: enabled,
           ),
           if (group.group.description != null &&
               group.group.description!.isNotEmpty)
-            Text(
-              group.group.description!,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: enabled
-                    ? theme.colorScheme.onSurface.withValues(alpha: 0.6)
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.3),
-              ),
-            ),
-          const SizedBox(height: 8),
-          ...group.modifiers.map((modifier) {
-            final isSelected = selectedModifiers.any(
-              (m) => m.id == modifier.id,
-            );
-            return ItemModifierTile(
-              modifier: modifier,
-              isSelected: isSelected,
-              isSingleSelect: isSingleSelect,
-              enabled: enabled,
-              onTap: () => onToggle(modifier),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class ItemModifierTile extends StatelessWidget {
-  const ItemModifierTile({
-    super.key,
-    required this.modifier,
-    required this.isSelected,
-    required this.isSingleSelect,
-    required this.onTap,
-    this.enabled = true,
-  });
-
-  final ModifiersRow modifier;
-  final bool isSelected;
-  final bool isSingleSelect;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final disabledColor = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.4);
-
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            if (isSingleSelect)
-              RadioGroup<bool>(
-                groupValue: isSelected,
-                onChanged: enabled ? (_) => onTap() : (_) {},
-                child: Radio<bool>(value: true, enabled: enabled),
-              )
-            else
-              IgnorePointer(
-                ignoring: !enabled,
-                child: Checkbox(
-                  value: isSelected,
-                  onChanged: enabled ? (_) => onTap() : null,
-                ),
-              ),
-            const SizedBox(width: 8),
-            Expanded(
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
               child: Text(
-                modifier.name,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: enabled ? null : disabledColor,
+                group.group.description!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: enabled
+                      ? theme.colorScheme.onSurface.withValues(alpha: 0.6)
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.3),
                 ),
               ),
             ),
-            if (modifier.priceDeltaCents != 0)
-              Text(
-                modifier.priceDeltaCents > 0
-                    ? '+${formatPrice(modifier.priceDeltaCents)}'
-                    : '-${formatPrice(modifier.priceDeltaCents.abs())}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: enabled
-                      ? AppColors.emberText
-                      : Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withValues(alpha: 0.3),
-                ),
+          const SizedBox(height: 10),
+          for (final modifier in group.modifiers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ModifierOptionTile(
+                label: modifier.name,
+                selected: selectedModifiers.any((m) => m.id == modifier.id),
+                singleChoice: isSingleSelect,
+                priceDeltaCents: modifier.priceDeltaCents,
+                enabled: enabled,
+                onTap: () => onToggle(modifier),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -266,7 +191,7 @@ class ItemQuantitySelector extends StatelessWidget {
     final disabledColor = theme.colorScheme.onSurface.withValues(alpha: 0.4);
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
@@ -336,7 +261,7 @@ class ItemSpecialInstructionsField extends StatelessWidget {
     final remaining = maxLength - value.characters.length;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -439,18 +364,6 @@ class ItemImagePlaceholder extends StatelessWidget {
       child: Center(
         child: Icon(Icons.restaurant, size: 48, color: AppColors.muted),
       ),
-    );
-  }
-}
-
-class ItemSectionDivider extends StatelessWidget {
-  const ItemSectionDivider({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-      child: Divider(height: 1, color: AppColors.border),
     );
   }
 }

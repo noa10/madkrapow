@@ -307,152 +307,32 @@ class _ModifierGroupBlock extends StatelessWidget {
   final Set<String> selected;
   final ValueChanged<PosModifier> onToggle;
 
-  static IconData _iconFor(String name) {
-    final normalized = name.toLowerCase();
-    if (normalized.contains('pedas') || normalized.contains('spice')) {
-      return Icons.local_fire_department;
-    }
-    if (normalized.contains('minuman') || normalized.contains('drink')) {
-      return Icons.local_drink_outlined;
-    }
-    if (normalized.contains('basil') || normalized.contains('daun')) {
-      return Icons.eco_outlined;
-    }
-    if (normalized.contains('berat') || normalized.contains('portion')) {
-      return Icons.scale_outlined;
-    }
-    if (normalized.contains('bekas') || normalized.contains('container')) {
-      return Icons.takeout_dining_outlined;
-    }
-    return Icons.tune;
-  }
-
-  String get _tag {
-    final scope = group.isSingleChoice
-        ? '1 choice'
-        : group.maxSelections > 1
-        ? 'Up to ${group.maxSelections} choices'
-        : null;
-    return [
-      group.required ? 'Required' : 'Optional',
-      scope,
-    ].where((part) => part != null && part.isNotEmpty).join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(_iconFor(group.name), size: 16, color: AppColors.ember),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                group.name,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            Text(
-              _tag,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.muted,
-              ),
-            ),
-          ],
+        ModifierGroupHeader(
+          name: group.name,
+          tag: modifierGroupTagLabel(
+            required: group.required,
+            minSelections: group.minSelections,
+            maxSelections: group.maxSelections,
+          ),
         ),
         const SizedBox(height: 8),
         for (final modifier in group.modifiers)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _ModifierRow(
-              modifier: modifier,
+            child: ModifierOptionTile(
+              label: modifier.name,
               selected: selected.contains(modifier.id),
               singleChoice: group.isSingleChoice,
+              priceDeltaCents: modifier.priceDeltaCents,
               onTap: () => onToggle(modifier),
             ),
           ),
       ],
-    );
-  }
-}
-
-class _ModifierRow extends StatelessWidget {
-  const _ModifierRow({
-    required this.modifier,
-    required this.selected,
-    required this.singleChoice,
-    required this.onTap,
-  });
-
-  final PosModifier modifier;
-  final bool selected;
-  final bool singleChoice;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      checked: selected,
-      inMutuallyExclusiveGroup: singleChoice,
-      child: Material(
-        color: selected ? AppColors.accentSoft : AppColors.surface2,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadii.mdRadius,
-          side: BorderSide(
-            color: selected ? AppColors.accent : AppColors.border,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  singleChoice
-                      ? (selected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off)
-                      : (selected
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank),
-                  size: 19,
-                  color: selected ? AppColors.accent : AppColors.muted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    modifier.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.foreground,
-                    ),
-                  ),
-                ),
-                if (modifier.priceDeltaCents > 0)
-                  Text(
-                    '+${formatPrice(modifier.priceDeltaCents)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.sesame,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

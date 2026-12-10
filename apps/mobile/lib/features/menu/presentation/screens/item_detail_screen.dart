@@ -415,7 +415,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
             // Item info
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -439,12 +439,12 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                           ),
                     ),
                     if (isUnavailable) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       const ItemUnavailableNotice(),
                     ],
                     if (item.item.description != null &&
                         item.item.description!.isNotEmpty) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Text(
                         item.item.description!,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -454,7 +454,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                         ),
                       ),
                     ],
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 10),
                     ItemPriceText(
                       priceCents: item.item.priceCents,
                       promo: promo,

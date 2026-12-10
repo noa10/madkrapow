@@ -19,6 +19,7 @@ export 'src/widgets/app_empty_state.dart';
 export 'src/widgets/app_logo.dart';
 export 'src/widgets/app_price_text.dart';
 export 'src/widgets/gradient_cta.dart';
+export 'src/widgets/modifier_option_tile.dart';
 export 'src/widgets/notice_marquee.dart';
 export 'src/widgets/section_heading.dart';
 export 'src/widgets/status_pill.dart';

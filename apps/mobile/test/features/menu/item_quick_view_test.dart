@@ -465,33 +465,17 @@ void main() {
     expect(find.text('Select 1 more from Spice Level'), findsOneWidget);
   });
 
-  testWidgets('tapping the CTA scrolls an off-screen required group into view', (
-    tester,
-  ) async {
-    final extrasGroup = _group(id: 'group-filler', name: 'Extras');
+  testWidgets('modifier rows render POS-style compact boxes', (tester) async {
     final spiceGroup = _group(
-      id: 'group-below-fold',
+      id: 'group-pos-style',
       name: 'Spice Level',
       isRequired: true,
       maxSelections: 1,
     );
     final preview = _previewWithGroups(
-      id: 'scroll-krapow',
-      name: 'Scroll Krapow',
-      priceCents: 1450,
+      id: 'pos-style-krapow',
+      name: 'POS Style Krapow',
       groups: [
-        ModifierGroupWithModifiers(
-          group: extrasGroup,
-          isRequired: false,
-          modifiers: [
-            for (var i = 1; i <= 10; i++)
-              _modifier(
-                groupId: extrasGroup.id,
-                id: 'modifier-extra-$i',
-                name: 'Extra $i',
-              ),
-          ],
-        ),
         ModifierGroupWithModifiers(
           group: spiceGroup,
           isRequired: true,
@@ -502,52 +486,142 @@ void main() {
       ],
     );
 
-    final container = await _pumpHost(
+    final semantics = tester.ensureSemantics();
+
+    await _pumpHost(
       tester,
-      openLabel: 'Open scroll',
+      openLabel: 'Open pos style',
       onOpen: (context) =>
-          showItemQuickView(context, 'scroll-krapow', preview: preview),
+          showItemQuickView(context, 'pos-style-krapow', preview: preview),
       overrides: [
         menuItemDetailProvider(
-          'scroll-krapow',
+          'pos-style-krapow',
         ).overrideWith((ref) async => null),
         promoPreviewProvider(
-          'scroll-krapow',
+          'pos-style-krapow',
         ).overrideWith((ref) async => null),
       ],
     );
 
-    await tester.tap(find.text('Open scroll'));
+    await tester.tap(find.text('Open pos style'));
     await tester.pumpAndSettle();
 
-    // The sheet's viewport Scrollable — the multiline instructions TextField
-    // deeper inside the scroll view contributes its own vertical Scrollable,
-    // so take the first (the viewport itself) in tree order.
-    final scrollable = tester.state<ScrollableState>(
+    await tester.ensureVisible(find.text('Hot'));
+    // Group header mirrors the merchant POS tag instead of '*Required'.
+    expect(find.text('Required · 1 choice'), findsOneWidget);
+    expect(find.text('*Required'), findsNothing);
+    expect(
+      tester.getSemantics(find.text('Hot')),
+      isSemantics(label: 'Hot', hasCheckedState: true, isChecked: false),
+    );
+
+    // Compact rows: the old plain tile was ~64px tall.
+    final tile = tester.getSize(
       find
-          .descendant(
-            of: find.byType(CustomScrollView),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is Scrollable && widget.axis == Axis.vertical,
-            ),
-          )
+          .ancestor(of: find.text('Hot'), matching: find.byType(Material))
           .first,
     );
-    // The required group sits below the fold (sheet caps at 852*0.92 ≈ 784
-    // and the footer occupies ~76 of that); the sheet opens at the top.
-    expect(tester.getTopLeft(find.text('Spice Level')).dy, greaterThan(780));
-    expect(scrollable.position.pixels, 0);
+    expect(tile.height, lessThan(50));
 
-    await tester.tap(find.text('Select options (1)'));
+    await tester.tap(find.text('Hot'));
     await tester.pumpAndSettle();
 
-    // The reveal scrolls the sheet to the unsatisfied group instead of only
-    // showing the SnackBar.
-    expect(scrollable.position.pixels, greaterThan(0));
-    expect(find.text('Spice Level'), findsOneWidget);
-    expect(find.text('Select 1 more from Spice Level'), findsOneWidget);
-    expect(container.read(cartProvider).items, isEmpty);
+    expect(
+      tester.getSemantics(find.text('Hot')),
+      isSemantics(label: 'Hot', hasCheckedState: true, isChecked: true),
+    );
+    semantics.dispose();
   });
+
+  testWidgets(
+    'tapping the CTA scrolls an off-screen required group into view',
+    (tester) async {
+      final extrasGroup = _group(id: 'group-filler', name: 'Extras');
+      final spiceGroup = _group(
+        id: 'group-below-fold',
+        name: 'Spice Level',
+        isRequired: true,
+        maxSelections: 1,
+      );
+      final preview = _previewWithGroups(
+        id: 'scroll-krapow',
+        name: 'Scroll Krapow',
+        priceCents: 1450,
+        groups: [
+          ModifierGroupWithModifiers(
+            group: extrasGroup,
+            isRequired: false,
+            modifiers: [
+              for (var i = 1; i <= 10; i++)
+                _modifier(
+                  groupId: extrasGroup.id,
+                  id: 'modifier-extra-$i',
+                  name: 'Extra $i',
+                ),
+            ],
+          ),
+          ModifierGroupWithModifiers(
+            group: spiceGroup,
+            isRequired: true,
+            modifiers: [
+              _modifier(
+                groupId: spiceGroup.id,
+                id: 'modifier-hot',
+                name: 'Hot',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final container = await _pumpHost(
+        tester,
+        openLabel: 'Open scroll',
+        onOpen: (context) =>
+            showItemQuickView(context, 'scroll-krapow', preview: preview),
+        overrides: [
+          menuItemDetailProvider(
+            'scroll-krapow',
+          ).overrideWith((ref) async => null),
+          promoPreviewProvider(
+            'scroll-krapow',
+          ).overrideWith((ref) async => null),
+        ],
+      );
+
+      await tester.tap(find.text('Open scroll'));
+      await tester.pumpAndSettle();
+
+      // The sheet's viewport Scrollable — the multiline instructions TextField
+      // deeper inside the scroll view contributes its own vertical Scrollable,
+      // so take the first (the viewport itself) in tree order.
+      final scrollable = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Scrollable && widget.axis == Axis.vertical,
+              ),
+            )
+            .first,
+      );
+      // The required group sits below the fold (sheet caps at 852*0.92 ≈ 784
+      // and the footer occupies ~76 of that); the sheet opens at the top.
+      expect(tester.getTopLeft(find.text('Spice Level')).dy, greaterThan(780));
+      expect(scrollable.position.pixels, 0);
+
+      await tester.tap(find.text('Select options (1)'));
+      await tester.pumpAndSettle();
+
+      // The reveal scrolls the sheet to the unsatisfied group instead of only
+      // showing the SnackBar.
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(find.text('Spice Level'), findsOneWidget);
+      expect(find.text('Select 1 more from Spice Level'), findsOneWidget);
+      expect(container.read(cartProvider).items, isEmpty);
+    },
+  );
 }
 
 Future<ProviderContainer> _pumpHost(

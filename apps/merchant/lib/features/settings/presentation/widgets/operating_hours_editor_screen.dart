@@ -50,8 +50,9 @@ class _OperatingHoursEditorScreenState
   bool get _canSave => _dirty && !_saving && _problem == null;
 
   void _applyPreset(List<String> days) {
+    if (_saving) return;
     Map<String, String>? seed;
-    for (final day in storeOperatingDayKeys) {
+    for (final day in days) {
       final value = _draft[day];
       if (value != null) {
         seed = value;
@@ -70,6 +71,7 @@ class _OperatingHoursEditorScreenState
   }
 
   Future<void> _editDay(String day) async {
+    if (_saving) return;
     final update = await showOperatingHoursDaySheet(
       context,
       hours: _draft,
@@ -92,6 +94,7 @@ class _OperatingHoursEditorScreenState
   Future<void> _save() async {
     if (!_canSave) return;
     final next = cloneStoreOperatingHours(_draft);
+    final editorRoute = ModalRoute.of(context);
     setState(() {
       _saving = true;
       _saveError = null;
@@ -101,7 +104,11 @@ class _OperatingHoursEditorScreenState
       await ref.read(settingsRepositoryProvider).updateOperatingHours(next);
       if (!mounted) return;
       setState(() => _saving = false);
-      Navigator.of(context).pop(next);
+      final navigator = Navigator.of(context);
+      if (editorRoute != null && !editorRoute.isCurrent) {
+        navigator.popUntil((route) => route == editorRoute);
+      }
+      navigator.pop(next);
     } on AuthRequiredException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -194,18 +201,29 @@ class _OperatingHoursEditorScreenState
                 _PresetButton(
                   key: const Key('operating-hours-preset-all'),
                   label: 'All days',
-                  onPressed: () => _applyPreset(storeOperatingDayKeys),
+                  onPressed: _saving
+                      ? null
+                      : () => _applyPreset(storeOperatingDayKeys),
                 ),
                 _PresetButton(
                   key: const Key('operating-hours-preset-weekdays'),
                   label: 'Mon – Fri',
-                  onPressed: () =>
-                      _applyPreset(const ['mon', 'tue', 'wed', 'thu', 'fri']),
+                  onPressed: _saving
+                      ? null
+                      : () => _applyPreset(const [
+                          'mon',
+                          'tue',
+                          'wed',
+                          'thu',
+                          'fri',
+                        ]),
                 ),
                 _PresetButton(
                   key: const Key('operating-hours-preset-weekend'),
                   label: 'Sat – Sun',
-                  onPressed: () => _applyPreset(const ['sat', 'sun']),
+                  onPressed: _saving
+                      ? null
+                      : () => _applyPreset(const ['sat', 'sun']),
                 ),
               ],
             ),
@@ -243,7 +261,9 @@ class _OperatingHoursEditorScreenState
                       ),
                       day: storeOperatingDayKeys[index],
                       hours: _draft[storeOperatingDayKeys[index]],
-                      onTap: () => _editDay(storeOperatingDayKeys[index]),
+                      onTap: _saving
+                          ? null
+                          : () => _editDay(storeOperatingDayKeys[index]),
                     ),
                     if (index < storeOperatingDayKeys.length - 1)
                       const Divider(height: 1),
@@ -328,7 +348,7 @@ class _PresetButton extends StatelessWidget {
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -353,7 +373,7 @@ class _DayRow extends StatelessWidget {
 
   final String day;
   final Map<String, String>? hours;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -364,6 +384,7 @@ class _DayRow extends StatelessWidget {
       onTap: onTap,
       child: Semantics(
         button: true,
+        enabled: onTap != null,
         label: 'Edit ${storeDayLabels[day]} hours',
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

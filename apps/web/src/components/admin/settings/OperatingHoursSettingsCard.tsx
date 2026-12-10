@@ -48,6 +48,11 @@ interface HoursResponse {
   error?: string;
 }
 
+interface SaveResult {
+  ok: boolean;
+  error: string | null;
+}
+
 function formatMoment(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -143,7 +148,7 @@ export function OperatingHoursSettingsCard() {
   const send = async (
     body: Record<string, unknown>,
     successMessage: string
-  ): Promise<boolean> => {
+  ): Promise<SaveResult> => {
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -169,25 +174,27 @@ export function OperatingHoursSettingsCard() {
         | null;
       if (refresh.ok && refreshed?.hours) applyLoaded(refreshed);
       setSuccess(successMessage);
-      return true;
+      return { ok: true, error: null };
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Failed to save operating hours"
-      );
-      return false;
+      const message =
+        e instanceof Error ? e.message : "Failed to save operating hours";
+      setError(message);
+      return { ok: false, error: message };
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSaveDraft = async (draft: OperatingHours) => {
-    const ok = await send(
+  const handleSaveDraft = async (
+    draft: OperatingHours
+  ): Promise<string | null> => {
+    const result = await send(
       { hours: draft },
       source === "grabfood"
         ? "Saved. Sending these hours to Grab now; customers keep Grab's hours until it accepts them."
         : "Business hours saved"
     );
-    if (ok) setEditorOpen(false);
+    return result.ok ? null : result.error;
   };
 
   const handleUseGrabHours = () => {

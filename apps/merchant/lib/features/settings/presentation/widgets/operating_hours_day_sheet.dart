@@ -134,22 +134,17 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
 
   bool get _canAddPeriod {
     if (_closed || _periods.length >= 2) return false;
-    final close = storeTimeToMinutes(_periods.first.close);
-    return close != null && close <= 22 * 60;
+    return storeSecondWindowAfter(_periods.first.close) != null;
   }
 
   void _addPeriod() {
     if (!_canAddPeriod) return;
-    final close = storeTimeToMinutes(_periods.first.close)!;
-    final start = close < 17 * 60 ? 17 * 60 : close;
-    final end = start + 60;
+    final suggested = storeSecondWindowAfter(_periods.first.close);
+    if (suggested == null) return;
     setState(() {
       _periods = [
         ..._periods,
-        _PeriodDraft(
-          open: storeMinutesToTime(start),
-          close: storeMinutesToTime(end),
-        ),
+        _PeriodDraft(open: suggested['open2']!, close: suggested['close2']!),
       ];
       _error = null;
     });
@@ -277,7 +272,7 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                 children: [
                   for (final day in storeOperatingDayKeys)
                     _DayCircle(
-                      key: Key('operating-hours-day-$day'),
+                      key: Key('operating-hours-sheet-day-$day'),
                       letter: storeDayLetters[day]!,
                       label: storeDayLabels[day]!,
                       selected: _selectedDays.contains(day),
@@ -338,7 +333,8 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                 ),
                 if (!_canAddPeriod && _periods.length < 2)
                   Text(
-                    'The first period must close by 10:00 PM to add another.',
+                    'The first period must close before 11:00 PM to add '
+                    'another.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppColors.muted,
                     ),

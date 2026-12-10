@@ -119,6 +119,16 @@ void main() {
     expect(storeDayKeyForWeekday(DateTime.sunday), 'sun');
   });
 
+  test('handles the UTC to Kuala Lumpur midnight boundary', () {
+    final beforeMidnight = storeWallClock(DateTime.utc(2026, 12, 9, 15, 59));
+    expect(beforeMidnight.weekday, DateTime.wednesday);
+    expect(beforeMidnight.minutes, 23 * 60 + 59);
+
+    final afterMidnight = storeWallClock(DateTime.utc(2026, 12, 9, 16, 0));
+    expect(afterMidnight.weekday, DateTime.thursday);
+    expect(afterMidnight.minutes, 0);
+  });
+
   test('finds the next open day after a closed day', () {
     final hours = _week({'mon': null});
     final next = nextStoreOpen(
@@ -156,13 +166,14 @@ void main() {
   });
 
   test('suggests a valid second window only when there is room', () {
-    expect(defaultStoreSecondWindow(_plain), {
+    expect(storeSecondWindowAfter(_plain['close']!), {
       'open2': '22:00',
       'close2': '23:00',
     });
-    expect(
-      defaultStoreSecondWindow({'open': '11:00', 'close': '23:00'}),
-      isNull,
-    );
+    expect(storeSecondWindowAfter('23:00'), isNull);
+    expect(storeSecondWindowAfter('22:30'), {
+      'open2': '22:30',
+      'close2': '23:30',
+    });
   });
 }

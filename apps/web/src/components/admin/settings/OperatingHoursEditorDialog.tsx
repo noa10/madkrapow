@@ -57,7 +57,7 @@ interface OperatingHoursEditorDialogProps {
   syncMessage: string | null;
   saving: boolean;
   onClose: () => void;
-  onSave: (hours: OperatingHours) => void;
+  onSave: (hours: OperatingHours) => Promise<string | null>;
 }
 
 function minutesToTime(total: number): string {
@@ -151,14 +151,24 @@ export function OperatingHoursEditorDialog({
   );
   const [dayError, setDayError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const savePendingRef = useRef(false);
+  const dirty = !operatingHoursEqual(draft, initialHours);
+  const problem = validateHours(draft);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
 
-  const close = () => {
-    if (!saving) dialogRef.current?.close();
+  const requestClose = () => {
+    if (saving || savePendingRef.current) return;
+    if (
+      dirty &&
+      !window.confirm("Discard unsaved changes to business hours?")
+    ) {
+      return;
+    }
+    dialogRef.current?.close();
   };
 
   const openDayForm = (days: DayKey[]) => {
@@ -255,17 +265,28 @@ export function OperatingHoursEditorDialog({
     setSaveError(null);
   };
 
-  const dirty = !operatingHoursEqual(draft, initialHours);
-  const problem = validateHours(draft);
-
-  const handleSave = () => {
-    if (saving || !dirty) return;
+  const handleSave = async () => {
+    if (saving || savePendingRef.current || !dirty) return;
     if (problem) {
       setSaveError(problem);
       return;
     }
     setSaveError(null);
-    onSave(cloneOperatingHours(draft));
+    savePendingRef.current = true;
+    try {
+      const failure = await onSave(cloneOperatingHours(draft));
+      if (!failure) {
+        dialogRef.current?.close();
+        return;
+      }
+      setSaveError(failure);
+    } catch (e) {
+      setSaveError(
+        e instanceof Error ? e.message : "Failed to save business hours"
+      );
+    } finally {
+      savePendingRef.current = false;
+    }
   };
 
   return (
@@ -274,10 +295,11 @@ export function OperatingHoursEditorDialog({
       aria-labelledby="operating-hours-dialog-title"
       onClose={onClose}
       onCancel={(event) => {
-        if (saving) event.preventDefault();
+        event.preventDefault();
+        requestClose();
       }}
       onClick={(event) => {
-        if (event.target === dialogRef.current) close();
+        if (event.target === dialogRef.current) requestClose();
       }}
       className={cn(
         "m-auto w-[calc(100%-2rem)] max-w-2xl border-none bg-transparent p-0",
@@ -319,7 +341,7 @@ export function OperatingHoursEditorDialog({
           </div>
           <button
             type="button"
-            onClick={close}
+            onClick={requestClose}
             disabled={saving}
             className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground disabled:opacity-50"
             aria-label="Close dialog"
@@ -426,9 +448,6 @@ export function OperatingHoursEditorDialog({
                 <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-300">
                   {problem}
                 </p>
-              )}
-              {saveError && (
-                <p className="text-sm text-red-400">{saveError}</p>
               )}
             </div>
           ) : (
@@ -576,45 +595,52 @@ export function OperatingHoursEditorDialog({
           )}
         </div>
 
-        <footer className="flex items-center justify-end gap-3 border-t border-border p-4 sm:p-5">
-          {view === "week" ? (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={close}
-                disabled={saving}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSave}
-                disabled={saving || !dirty || Boolean(problem)}
-              >
-                {saving ? "Saving..." : "Save changes"}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setView("week");
-                  setDayError(null);
-                }}
-                disabled={saving}
-              >
-                Cancel
-              </Button>
-              <Button type="button" onClick={applyDayForm} disabled={saving}>
-                {selectedDays.length === 1
-                  ? `Apply to ${formatDayName(selectedDays[0])}`
-                  : `Apply to ${selectedDays.length} days`}
-              </Button>
-            </>
+        <footer className="border-t border-border p-4 sm:p-5">
+          {saveError && (
+            <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-400">
+              {saveError}
+            </p>
           )}
+          <div className="flex items-center justify-end gap-3">
+            {view === "week" ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={requestClose}
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSave}
+                  disabled={saving || !dirty || Boolean(problem)}
+                >
+                  {saving ? "Saving..." : "Save changes"}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setView("week");
+                    setDayError(null);
+                  }}
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button type="button" onClick={applyDayForm} disabled={saving}>
+                  {selectedDays.length === 1
+                    ? `Apply to ${formatDayName(selectedDays[0])}`
+                    : `Apply to ${selectedDays.length} days`}
+                </Button>
+              </>
+            )}
+          </div>
         </footer>
       </div>
     </dialog>

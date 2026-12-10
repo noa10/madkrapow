@@ -35,6 +35,9 @@ const storeDayLetters = {
 
 const storeDefaultOpen = '11:00';
 const storeDefaultClose = '22:00';
+const storeUtcOffset = Duration(hours: 8);
+const storeLatestFirstCloseMinutes = 23 * 60;
+const storeLatestCloseMinutes = 23 * 60 + 59;
 
 final _timePattern = RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$');
 
@@ -268,7 +271,7 @@ String storeDayKeyForWeekday(int weekday) {
 
 /// Store wall-clock time, independent of the staff device's timezone.
 StoreWallClock storeWallClock([DateTime? now]) {
-  final store = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 8));
+  final store = (now ?? DateTime.now()).toUtc().add(storeUtcOffset);
   return StoreWallClock(
     weekday: store.weekday,
     minutes: store.hour * 60 + store.minute,
@@ -309,12 +312,14 @@ StoreOpenStatus storeOpenStatus(StoreOperatingHours hours, StoreWallClock now) {
   );
 }
 
-/// Suggested dinner window for a day that currently has one window.
-Map<String, String>? defaultStoreSecondWindow(Map<String, String> hours) {
-  final close = storeTimeToMinutes(hours['close'] ?? storeDefaultClose);
-  if (close == null || close > 22 * 60) return null;
+/// Suggested dinner window after [firstClose], or null when there is no room.
+Map<String, String>? storeSecondWindowAfter(String firstClose) {
+  final close = storeTimeToMinutes(firstClose);
+  if (close == null || close >= storeLatestFirstCloseMinutes) return null;
   final start = close < 17 * 60 ? 17 * 60 : close;
-  final end = start + 60;
+  final end = start + 60 > storeLatestCloseMinutes
+      ? storeLatestCloseMinutes
+      : start + 60;
   return {
     'open2': storeMinutesToTime(start),
     'close2': storeMinutesToTime(end),

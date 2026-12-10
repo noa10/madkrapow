@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +48,7 @@ void main() {
   Future<void> pumpCard(
     WidgetTester tester, {
     StoreHoursSnapshot? snapshot,
+    Future<StoreHoursSnapshot> Function()? load,
   }) async {
     final value =
         snapshot ??
@@ -55,7 +58,9 @@ void main() {
       ProviderScope(
         overrides: [
           settingsRepositoryProvider.overrideWithValue(repository),
-          operatingHoursProvider.overrideWith((ref) async => value),
+          operatingHoursProvider.overrideWith(
+            (ref) async => load == null ? value : await load(),
+          ),
         ],
         child: MaterialApp(
           theme: ThemeData.dark(useMaterial3: true),
@@ -201,5 +206,145 @@ void main() {
       find.textContaining('A change is already waiting for Grab to accept it.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('keeps Grab live hours while staging a saved schedule', (
+    tester,
+  ) async {
+    final initial = StoreHoursSnapshot(
+      hours: {for (final day in _days) day: _plain},
+      source: 'grabfood',
+    );
+    final refresh = Completer<StoreHoursSnapshot>();
+    var loads = 0;
+    await pumpCard(
+      tester,
+      load: () {
+        loads++;
+        return loads == 1 ? Future.value(initial) : refresh.future;
+      },
+    );
+    await openEditor(tester);
+
+    await tester.tap(find.byKey(const Key('operating-hours-day-mon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-closed')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('operating-hours-apply')));
+    await tester.tap(find.byKey(const Key('operating-hours-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-save')));
+    await tester.pumpAndSettle();
+
+    final saved =
+        verify(
+              () => repository.updateOperatingHours(captureAny()),
+            ).captured.single
+            as StoreOperatingHours;
+    expect(saved['mon'], isNull);
+    expect(find.text('Every day'), findsOneWidget);
+    expect(find.text('11:00 AM – 10:00 PM'), findsOneWidget);
+    expect(
+      find.textContaining('A change is waiting for Grab to accept it.'),
+      findsOneWidget,
+    );
+
+    refresh.complete(initial);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('keeps the saved snapshot visible while refetching', (
+    tester,
+  ) async {
+    final initial = StoreHoursSnapshot(
+      hours: {for (final day in _days) day: _plain},
+      source: 'store_settings',
+    );
+    final refresh = Completer<StoreHoursSnapshot>();
+    var loads = 0;
+    await pumpCard(
+      tester,
+      load: () {
+        loads++;
+        return loads == 1 ? Future.value(initial) : refresh.future;
+      },
+    );
+    await openEditor(tester);
+
+    await tester.tap(find.byKey(const Key('operating-hours-day-mon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-closed')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('operating-hours-apply')));
+    await tester.tap(find.byKey(const Key('operating-hours-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mon'), findsOneWidget);
+    expect(find.text('Closed'), findsOneWidget);
+    expect(find.text('Tue – Sun'), findsOneWidget);
+    expect(find.text('Every day'), findsNothing);
+
+    refresh.complete(initial);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('falls back to the default weekend preset when closed', (
+    tester,
+  ) async {
+    final snapshot = StoreHoursSnapshot(
+      hours: {
+        for (final day in _days)
+          day: day == 'mon'
+              ? _split
+              : (day == 'sat' || day == 'sun' ? null : _plain),
+      },
+      source: 'store_settings',
+    );
+    await pumpCard(tester, snapshot: snapshot);
+    await openEditor(tester);
+
+    await tester.tap(find.byKey(const Key('operating-hours-preset-weekend')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-save')));
+    await tester.pumpAndSettle();
+
+    final saved =
+        verify(
+              () => repository.updateOperatingHours(captureAny()),
+            ).captured.single
+            as StoreOperatingHours;
+    expect(saved['sat'], _plain);
+    expect(saved['sun'], _plain);
+    expect(saved['mon'], _split);
+  });
+
+  testWidgets('applies one day sheet edit to multiple selected days', (
+    tester,
+  ) async {
+    await pumpCard(tester);
+    await openEditor(tester);
+
+    await tester.tap(find.byKey(const Key('operating-hours-day-mon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-sheet-day-tue')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-closed')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('operating-hours-apply')));
+    await tester.tap(find.byKey(const Key('operating-hours-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('operating-hours-save')));
+    await tester.pumpAndSettle();
+
+    final saved =
+        verify(
+              () => repository.updateOperatingHours(captureAny()),
+            ).captured.single
+            as StoreOperatingHours;
+    expect(saved['mon'], isNull);
+    expect(saved['tue'], isNull);
+    expect(saved['wed'], _plain);
   });
 }

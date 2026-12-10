@@ -35,7 +35,7 @@ class _OperatingHoursSettingsCardState
     });
     ref.listenManual(operatingHoursProvider, (_, next) {
       final value = next.valueOrNull;
-      if (value != null && mounted) {
+      if (value != null && !next.isLoading && !next.hasError && mounted) {
         setState(() => _snapshot = value);
       }
     });
@@ -62,7 +62,7 @@ class _OperatingHoursSettingsCardState
 
     setState(() {
       _snapshot = StoreHoursSnapshot(
-        hours: saved,
+        hours: current.grabOwned ? current.hours : saved,
         source: current.source,
         pending: current.grabOwned ? saved : null,
       );
@@ -85,7 +85,9 @@ class _OperatingHoursSettingsCardState
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(operatingHoursProvider);
-    final snapshot = async.valueOrNull ?? _snapshot;
+    final snapshot = async.isLoading || async.hasError
+        ? _snapshot ?? async.valueOrNull
+        : async.valueOrNull ?? _snapshot;
 
     if (snapshot == null) {
       if (async.hasError) {

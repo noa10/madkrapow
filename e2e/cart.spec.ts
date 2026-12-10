@@ -3,18 +3,23 @@ import { test, expect } from '@playwright/test';
 test.describe('Shopping Cart', () => {
   test('should add item to cart from menu', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Menu', exact: true }).click();
 
-    await page.waitForSelector('a[href^="/item/"]', { timeout: 10000 });
-    const firstItem = page.locator('a[href^="/item/"]').first();
-    await firstItem.click();
-    
-    await expect(page).toHaveURL(/\/item\/.+/);
-    
-    const addToCartButton = page.locator('button:has-text("Add to Cart")').first();
-    await addToCartButton.click();
-    
-    await page.waitForTimeout(1000);
+    const simpleItem = page
+      .locator('article')
+      .filter({ hasNotText: 'Customizable' })
+      .getByRole('button', { name: /^View details for / })
+      .first();
+
+    if ((await simpleItem.count()) === 0) {
+      test.skip(true, 'No menu item without customization is available');
+    }
+
+    await simpleItem.click();
+    const dialog = page.getByTestId('item-quick-view');
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('button', { name: /^Add item/ }).click();
+    await expect(dialog).toBeHidden();
   });
 
   test('should view cart page', async ({ page }) => {

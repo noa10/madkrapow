@@ -156,6 +156,7 @@ describe('Stripe checkout amounts', () => {
     const response = await POST(request(promos))
     expect(response.status).toBe(200)
     expect(mocks.insertOrder).toHaveBeenCalledWith(expect.objectContaining({ subtotal_cents: 1001, delivery_fee_cents: 501, discount_cents: discount, total_cents: expectedTotal }))
+    expect(mocks.insertOrder).toHaveBeenCalledWith(expect.objectContaining({ customer_email: 'user@example.test' }))
     const session = mocks.createSession.mock.calls[0][0]
     const gross = session.line_items.reduce((sum: number, item: { price_data: { unit_amount: number }, quantity: number }) => sum + item.price_data.unit_amount * item.quantity, 0)
     const couponAmount = session.discounts ? mocks.createCoupon.mock.calls[0][0].amount_off : 0

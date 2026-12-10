@@ -322,6 +322,56 @@ These values live in the password manager alongside `DASHBOARD_PASSWORD`. After
 any auth container rebuild, confirm a signup email actually delivers before
 assuming auth is healthy.
 
+### Transactional email
+
+The repo owns the branding for both email paths:
+
+- **App mail** (order confirmations, delivery updates, admin alerts) is sent by
+  `apps/web/src/lib/notifications/shipping-emails.ts` through the Resend HTTP
+  API. It needs `RESEND_API_KEY` (and optionally `ADMIN_EMAIL`) in Vercel;
+  `ADMIN_EMAIL` defaults to skipping admin alerts when unset.
+- **Auth mail** (signup confirmation, recovery, invite, email change) is sent
+  by the GoTrue container over Resend SMTP. The HTML is served from
+  `apps/web/public/email-templates/` at `/email-templates/*.html` and is
+  rendered by GoTrue with `{{ .ConfirmationURL }}`.
+
+Self-hosted GoTrue does not read `supabase/config.toml`, and it fetches
+templates over HTTP rather than from a mounted file — a path that does not
+start with `http` is resolved against `SITE_URL`. Deploy the web app first and
+confirm the files are live, then point auth at them with a compose override:
+
+```bash
+curl -fsS https://madkrapow.com/email-templates/confirmation.html >/dev/null
+
+# on the box: ~/supabase/docker/docker-compose.override.yml
+services:
+  auth:
+    environment:
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: /email-templates/confirmation.html
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirm your email — Mad Krapow"
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: /email-templates/recovery.html
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Reset your password — Mad Krapow"
+      GOTRUE_MAILER_TEMPLATES_INVITE: /email-templates/invite.html
+      GOTRUE_MAILER_SUBJECTS_INVITE: "You're invited to Mad Krapow"
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: /email-templates/email_change.html
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirm your new email — Mad Krapow"
+
+docker compose up -d auth
+```
+
+GoTrue re-fetches each template every ten minutes, so a later copy change only
+needs a web deploy — no auth restart. An unreachable template URL makes GoTrue
+fall back to its built-in plain-text email, so verify the URLs before
+restarting auth. `supabase/config.toml` keeps the same files wired for local
+`supabase start` development.
+
+Smoke test after deploying: request a password reset from the sign-in page and
+confirm the message arrives branded in both a light and a dark client. Then
+place a test order and pay with a Stripe test card; the confirmation email is
+sent from the payment finaliser on the `pending -> preparing` transition only,
+so a webhook retry never duplicates it. Resend API keys in this stack are
+send-only, so delivery history has to be checked in the Resend dashboard.
+
 ## Local database access (MCP / psql)
 
 The hosted project (`oxtauhhixztusjlxcipo`) is a cold standby. Agents and local

@@ -318,8 +318,10 @@ jobs:
         run: |
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
+          RESOURCES="$RUNNER_TEMP/resources.arsc"
+          unzip -p "$APK" resources.arsc > "$RESOURCES"
           for name in krapow_mallet service_bell light_chime ic_order_notification; do
-            if ! unzip -p "$APK" resources.arsc | grep -a -q "$name"; then
+            if ! grep -a -q "$name" "$RESOURCES"; then
               echo "::error::Missing notification resource '$name' in the release APK."
               exit 1
             fi

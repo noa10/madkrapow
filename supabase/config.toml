@@ -215,10 +215,24 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Uncomment to customize email template
-# [auth.email.template.invite]
-# subject = "You have been invited"
-# content_path = "./supabase/templates/invite.html"
+# Branded transactional templates. Self-hosted GoTrue fetches the deployed
+# copies via GOTRUE_MAILER_TEMPLATES_* (see docs/self-hosted-supabase.md);
+# these entries point local `supabase start` at the same files.
+[auth.email.template.confirmation]
+subject = "Confirm your email — Mad Krapow"
+content_path = "./apps/web/public/email-templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your password — Mad Krapow"
+content_path = "./apps/web/public/email-templates/recovery.html"
+
+[auth.email.template.invite]
+subject = "You're invited to Mad Krapow"
+content_path = "./apps/web/public/email-templates/invite.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new email — Mad Krapow"
+content_path = "./apps/web/public/email-templates/email_change.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

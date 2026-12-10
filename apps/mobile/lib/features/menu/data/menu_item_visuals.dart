@@ -22,9 +22,6 @@ String menuSpiceLevelLabel(int level) {
 /// the repository selects all columns. These accessors keep the visual layer
 /// honest until the Dart models are regenerated.
 extension MenuItemVisuals on MenuItemsRow {
-  /// Whether this item is featured in the Chef's Picks spotlight.
-  bool get isSignature => data['is_signature'] as bool? ?? false;
-
   /// 0 = mild, 1 = medium, 2 = hot, 3 = Thai-hot.
   int get spiceLevel {
     final raw = data['spice_level'];

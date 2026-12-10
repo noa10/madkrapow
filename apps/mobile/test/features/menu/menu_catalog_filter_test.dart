@@ -19,7 +19,6 @@ MenuItemsRow _item({
   required String categoryId,
   required String name,
   String? description,
-  bool isSignature = false,
   bool isAvailable = true,
 }) {
   return MenuItemsRow.fromJson({
@@ -30,7 +29,6 @@ MenuItemsRow _item({
     'price_cents': 1250,
     'is_available': isAvailable,
     'sort_order': 0,
-    'is_signature': isSignature,
     'spice_level': 0,
     'ingredients': const <String>[],
   });
@@ -52,7 +50,7 @@ void main() {
   final drinks = _category('drinks', 'Drinks');
 
   group('buildMenuCatalogViewData', () {
-    test('takes the first two signature items and removes them from browse', () {
+    test('browse keeps every item and drops empty categories', () {
       final categories = [
         _withItems(mains, [
           _withModifiers(
@@ -60,47 +58,23 @@ void main() {
               id: 'signature-1',
               categoryId: 'mains',
               name: 'Signature One',
-              isSignature: true,
             ),
           ),
           _withModifiers(
             _item(id: 'regular-1', categoryId: 'mains', name: 'Regular One'),
           ),
         ]),
-        _withItems(drinks, [
-          _withModifiers(
-            _item(
-              id: 'signature-2',
-              categoryId: 'drinks',
-              name: 'Signature Two',
-              isSignature: true,
-            ),
-          ),
-          _withModifiers(
-            _item(
-              id: 'signature-3',
-              categoryId: 'drinks',
-              name: 'Signature Three',
-              isSignature: true,
-            ),
-          ),
-        ]),
+        _withItems(drinks, const []),
       ];
 
       final result = buildMenuCatalogViewData(categories, '');
 
       expect(result.isSearching, isFalse);
-      expect(result.signatureItems.map((item) => item.item.id), [
+      expect(result.categories, hasLength(1));
+      expect(result.categories.single.category.id, 'mains');
+      expect(result.categories.single.menuItems.map((item) => item.item.id), [
         'signature-1',
-        'signature-2',
-      ]);
-      expect(result.categories, hasLength(2));
-      expect(result.categories.first.menuItems.map((item) => item.item.id), [
         'regular-1',
-      ]);
-      // Only featured signatures are removed; a third signature stays browseable.
-      expect(result.categories.last.menuItems.map((item) => item.item.id), [
-        'signature-3',
       ]);
     });
 
@@ -113,7 +87,6 @@ void main() {
               categoryId: 'mains',
               name: 'Pad Kra Pao',
               description: 'Holy basil and chilli',
-              isSignature: true,
             ),
           ),
           _withModifiers(
@@ -139,7 +112,6 @@ void main() {
 
       final byName = buildMenuCatalogViewData(categories, '  KRA  ');
       expect(byName.isSearching, isTrue);
-      expect(byName.signatureItems, isEmpty);
       expect(byName.categories, hasLength(1));
       expect(byName.categories.single.menuItems.single.item.id, 'kra-pao');
 
@@ -151,7 +123,7 @@ void main() {
       );
     });
 
-    test('search includes signature items and drops empty categories', () {
+    test('search drops empty categories and returns empty for no matches', () {
       final categories = [
         _withItems(mains, [
           _withModifiers(
@@ -159,7 +131,6 @@ void main() {
               id: 'signature-1',
               categoryId: 'mains',
               name: 'Signature One',
-              isSignature: true,
             ),
           ),
         ]),
@@ -172,68 +143,24 @@ void main() {
 
       final result = buildMenuCatalogViewData(categories, 'signature');
 
-      expect(result.signatureItems, isEmpty);
       expect(result.categories, hasLength(1));
       expect(result.categories.single.category.id, 'mains');
       expect(result.categories.single.menuItems.single.item.id, 'signature-1');
+
+      final empty = buildMenuCatalogViewData(categories, 'pizza');
+      expect(empty.isSearching, isTrue);
+      expect(empty.isEmpty, isTrue);
     });
 
-    test('drops categories with no browseable items', () {
-      final categories = [
-        _withItems(mains, [
-          _withModifiers(
-            _item(
-              id: 'signature-1',
-              categoryId: 'mains',
-              name: 'Signature One',
-              isSignature: true,
-            ),
-          ),
-        ]),
-        _withItems(drinks, const []),
-      ];
-
-      final result = buildMenuCatalogViewData(categories, '');
-
-      expect(result.signatureItems, hasLength(1));
-      expect(result.categories, isEmpty);
-    });
-
-    test('returns an empty catalog for an unmatched query', () {
+    test('browse with only empty categories is empty', () {
       final result = buildMenuCatalogViewData([
-        _withItems(mains, [
-          _withModifiers(
-            _item(id: 'kra-pao', categoryId: 'mains', name: 'Pad Kra Pao'),
-          ),
-        ]),
-      ], 'pizza');
+        _withItems(mains, const []),
+        _withItems(drinks, const []),
+      ], '');
 
-      expect(result.isSearching, isTrue);
+      expect(result.isSearching, isFalse);
+      expect(result.categories, isEmpty);
       expect(result.isEmpty, isTrue);
-    });
-
-    test('supports a zero signature limit', () {
-      final categories = [
-        _withItems(mains, [
-          _withModifiers(
-            _item(
-              id: 'signature-1',
-              categoryId: 'mains',
-              name: 'Signature One',
-              isSignature: true,
-            ),
-          ),
-        ]),
-      ];
-
-      final result = buildMenuCatalogViewData(
-        categories,
-        '',
-        signatureLimit: 0,
-      );
-
-      expect(result.signatureItems, isEmpty);
-      expect(result.categories.single.menuItems.single.item.id, 'signature-1');
     });
   });
 }

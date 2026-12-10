@@ -45,7 +45,6 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
   const [categoryId, setCategoryId] = useState('')
   const [imageUrl, setImageUrl] = useState('')
   const [isAvailable, setIsAvailable] = useState(true)
-  const [isSignature, setIsSignature] = useState(false)
   
   const [imageUploading, setImageUploading] = useState(false)
 
@@ -80,7 +79,6 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
       setCategoryId(menuItem.category_id)
       setImageUrl(menuItem.image_url || '')
       setIsAvailable(menuItem.is_available)
-      setIsSignature(menuItem.is_signature ?? false)
     }
   }, [menuItem])
 
@@ -204,7 +202,6 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
             image_url: imageUrl || null,
             is_available: isAvailable,
             sort_order: newSortOrder,
-            is_signature: isSignature,
           }).select('id').single()
 
         if (insertError) throw insertError
@@ -222,7 +219,6 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
             image_url: imageUrl || null,
             is_available: isAvailable,
             updated_at: new Date().toISOString(),
-            is_signature: isSignature,
           })
           .eq('id', itemId).select('id').maybeSingle()
 
@@ -466,19 +462,6 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
         </label>
       </div>
 
-      <div className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          id="isSignature"
-          checked={isSignature}
-          onChange={(e) => setIsSignature(e.target.checked)}
-          className="h-4 w-4 rounded border-gray-300"
-        />
-        <label htmlFor="isSignature" className="text-sm font-medium">
-          Featured as a Chef&apos;s pick (max 2 items)
-        </label>
-      </div>
-      
       <div className="flex gap-3 pt-4">
         <Button
           type="button"

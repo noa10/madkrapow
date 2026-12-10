@@ -124,12 +124,27 @@ existing database:
    docker exec supabase-db pg_restore -U supabase_admin --no-owner \
      --no-privileges -d postgres /tmp/restore.dump
    ```
-3. Restore the function ACLs. `pg_restore --no-privileges` does not carry
-   `GRANT`s, so every function comes back with the Postgres default — `EXECUTE`
-   for `PUBLIC`, which makes every RPC (including the `SECURITY DEFINER` ones
-   that bypass RLS) callable with the anon key. Apply
-   `supabase/migrations/20261209190000_restore_function_execute_acls.sql`, then
-   check it took:
+3. Restore the ACLs — functions **and** tables. `pg_restore --no-privileges`
+   does not carry `GRANT`s, so everything comes back with the stack's defaults
+   instead of the least-privilege grants the migrations set:
+
+   - Functions fall back to the Postgres default `EXECUTE` for `PUBLIC`, which
+     makes every RPC (including the `SECURITY DEFINER` ones that bypass RLS)
+     callable with the anon key.
+   - Tables fall back to the image's default ACL — `GRANT ALL` to `anon`,
+     `authenticated` and `service_role` for every table the restore created.
+     RLS still gates rows, but `TRUNCATE` is a table privilege and is **not**
+     filtered by RLS, and staff-only/service-only tables are writable again.
+
+   Apply both files, then check them:
+   ```bash
+   for f in supabase/migrations/20261209190000_restore_function_execute_acls.sql \
+            supabase/migrations/20261209230000_restore_table_privileges.sql; do
+     ssh bakaris 'cd ~/supabase/docker && docker compose exec -T db sh -c \
+       "PGPASSWORD=\$POSTGRES_PASSWORD psql -U postgres -d postgres -q \
+        -v ON_ERROR_STOP=1 -f -"' < "$f"
+   done
+   ```
    ```bash
    docker exec supabase-db psql -U postgres -d postgres -tAc "
      select count(*),
@@ -140,24 +155,99 @@ existing database:
    # functions only (update_updated_at_column, kl_today, is_admin_or_manager,
    # validate_admin_write, menu_items_slugify, ...). If it is anywhere near the
    # first number the ACLs were lost.
+
+   docker exec supabase-db psql -U postgres -d postgres -tAc "
+     select r,
+            count(*) filter (where has_table_privilege(r, c.oid, 'SELECT')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'INSERT')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'UPDATE')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'DELETE')),
+            count(*) filter (where has_table_privilege(r, c.oid, 'TRUNCATE'))
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['anon','authenticated']) as r
+      where n.nspname = 'public' and c.relkind = 'r'
+      group by r order by r;"
+   # anon|42|41|41|41|33 and authenticated|44|42|42|42|33 on 2026-12-09
+   # (54 public tables). Anything near 54 across the board means the default
+   # ACL came back.
    ```
-4. Re-create the Vault secrets — they are encrypted with the source stack's key
+   Quick end-to-end probe: an anon PostgREST read of `menu_items` must return
+   rows and of `print_jobs` must answer `42501 permission denied`.
+4. Rebuild the migration ledger. `pg_restore` cannot restore
+   `supabase_migrations.schema_migrations` either (the CLI's own schema), so the
+   stack comes up with no migration history at all — `supabase migration list`
+   shows everything as unapplied and a later `db push` would re-run 100+ files.
+   Rebuild it from the repo, which is the source of truth:
+   ```bash
+   ./scripts/ops/sync-migration-ledger.sh --apply   # 125 versions on 2026-12-09
+   ./scripts/ops/sync-migration-ledger.sh --check   # exits 0 when repo == ledger
+   ```
+   The script creates the schema/table with the CLI's column shape and inserts
+   one row per `supabase/migrations/*.sql` file (`on conflict do nothing`, so it
+   is idempotent), and it refuses to run on duplicate or non-numeric versions.
+5. Re-create the Vault secrets — they are encrypted with the source stack's key
    and do not survive a restore: `merchant_notification_worker_url` and
    `merchant_notification_worker_secret`.
-5. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
+6. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
    idempotent), then confirm `select jobname, schedule from cron.job;`.
-6. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
+7. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
    the only way to keep already-installed apps working — every installed build
    has `https://api.madkrapow.com` baked in and ignores GitHub secrets. Editing
    `SUPABASE_URL_MOBILE`/`SUPABASE_URL_MERCHANT` only affects future builds;
    `NEXT_PUBLIC_SUPABASE_URL` on Vercel only takes effect after a redeploy.
-7. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
+8. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
    before calling it done.
 
 The hosted project can act as a target only for a `public`-schema restore; it
 cannot receive this stack's `auth` schema or extensions, and restoring it
 overwrites the stale snapshot kept for reference. Prefer a fresh stack, and
 leave the hosted database untouched until the new stack is verified.
+
+## Storage objects
+
+The storage-api file backend keeps each object's content type and cache control
+in filesystem **xattrs** on the data file, not in `storage.objects`:
+
+```
+user.supabase.content-type
+user.supabase.cache-control
+user.supabase.content-encoding
+```
+
+with the layout
+`volumes/storage/stub/stub/<bucket>/<object-name>/<version-uuid>` under
+`/home/ubuntu/supabase/docker`. A byte-only copy (rsync without `-X`, `scp`,
+`docker cp`, or downloading from the hosted project and re-uploading the files)
+drops the xattrs. The API then falls back to `application/octet-stream`, and
+anything that validates content types chokes — Next.js's `/_next/image`
+returns `400 INVALID_IMAGE_OPTIMIZE_REQUEST`, so remote logos and images render
+broken even though the bytes are a perfectly valid PNG/JPEG.
+
+Repair, after any storage migration (idempotent, reads `storage.objects` and
+re-applies the metadata):
+
+```bash
+scp scripts/ops/backfill-storage-xattrs.py bakaris:/tmp/
+ssh bakaris 'sudo python3 /tmp/backfill-storage-xattrs.py --dry-run'  # check paths
+ssh bakaris 'sudo python3 /tmp/backfill-storage-xattrs.py'
+```
+
+Then purge the Cloudflare cache for the affected object URLs. Edge entries keep
+serving the old `content-type`: the ETag is the content md5, which xattr edits
+do not change, so revalidation answers `304` and Cloudflare refreshes the stale
+entry indefinitely. Verify the origin first:
+
+```bash
+ssh bakaris "docker exec supabase-storage wget -qO- --server-response \
+  http://127.0.0.1:5000/object/public/store-images/store/<file> 2>&1 >/dev/null \
+  | grep -i content-type"   # must be image/png, not application/octet-stream
+```
+
+`next/image` also only fetches remote hosts listed in
+`apps/web/next.config.ts` under `images.remotePatterns`. The cutover moved
+storage to `api.madkrapow.com`, which has to be listed there or every optimized
+storefront image fails with `400 INVALID_IMAGE_OPTIMIZE_REQUEST`.
 
 ## Incident runbook
 
@@ -186,6 +276,11 @@ If the box itself is the problem, follow [Disaster restore](#disaster-restore-ho
 2. Bump pinned image tags in `docker-compose.yml`, or refresh the compose files
    from `supabase/supabase` → `docker/`.
 3. `docker compose pull && docker compose up -d`.
+
+Migrations are applied by hand (`psql` over `ssh bakaris`), and a hand-applied
+migration never writes `supabase_migrations.schema_migrations`. Run
+`./scripts/ops/sync-migration-ledger.sh --apply` after each one so the ledger
+keeps matching the repo; `--check` exits non-zero when it has drifted.
 
 Postgres image bumps are the risky ones — the DB image only runs its migrations
 on a fresh volume, so follow the release notes and rehearse on a scratch stack
@@ -226,3 +321,54 @@ the database — a rebuild or a restore from a dump does not bring it back:
 These values live in the password manager alongside `DASHBOARD_PASSWORD`. After
 any auth container rebuild, confirm a signup email actually delivers before
 assuming auth is healthy.
+
+## Local database access (MCP / psql)
+
+The hosted project (`oxtauhhixztusjlxcipo`) is a cold standby. Agents and local
+tooling must query production through `bakaris`, not through the hosted
+management API — the self-hosted compose stack exposes no Management API, so
+`mcp.supabase.com` tools cannot see this database.
+
+- `~/.local/bin/bakaris-pg-tunnel` (launchd label
+  `com.madkrapow.pg-tunnel`) resolves the `supabase-db` container IP over SSH
+  and forwards `127.0.0.1:5433` to it. It re-resolves every 60 s, so a
+  `docker compose up -d` that changes the container IP recovers on its own.
+  Logs: `~/Library/Logs/bakaris-pg-tunnel.log`.
+- Do not point the tunnel at Supavisor (`5432`/`6543`): the transaction pooler
+  requires tenant-suffixed usernames (`<user>.<tenant-id>`) and has no session
+  state, which breaks migrations and sessions. Use the direct container port.
+- Roles (create as `supabase_admin`; passwords live only in the local Magpie
+  config, not in this repo):
+
+  ```sql
+  create role mcp_ro login password '<password>' bypassrls;
+  alter role mcp_ro set default_transaction_read_only = on;
+  grant pg_read_all_data, pg_monitor to mcp_ro;
+  grant connect on database postgres to mcp_ro;
+
+  create role mcp_rw login password '<password>' bypassrls;
+  grant pg_read_all_data, pg_write_all_data, pg_monitor to mcp_rw;
+  grant postgres to mcp_rw;   -- migrations alter objects owned by postgres
+  grant connect on database postgres to mcp_rw;
+  ```
+
+  `BYPASSRLS` is deliberate: support/debug queries need to see every row, and
+  the roles are only reachable through the SSH tunnel.
+- Magpie entries (`~/.config/magpie/library.json`, stdio, `agents: ["claude"]`):
+  `postgres-madkrapow` (restricted) runs as `mcp_ro`; `postgres-madkrapow-rw`
+  (unrestricted) runs as `mcp_rw`. Both execute
+  `~/.local/bin/postgres-mcp` against `127.0.0.1:5433`.
+- Install the server from the pinned commit, not PyPI: published releases pin
+  `pglast==7.2.0`, which does not exist, so `uvx postgres-mcp` silently falls
+  back to a 0.1.0 query-only server.
+
+  ```bash
+  uv tool install --python 3.13 \
+    'git+https://github.com/crystaldba/postgres-mcp@03c9b31684c178dff0a4139811626411083cebf6'
+  ```
+
+- Keep the hosted MCP entry with `read_only=true` so an agent cannot write to
+  the standby by mistake.
+- `apps/web/.env.local` uses
+  `NEXT_PUBLIC_SUPABASE_URL=https://api.madkrapow.com`; the existing
+  `sb_publishable_` key is accepted by the self-hosted gateway.

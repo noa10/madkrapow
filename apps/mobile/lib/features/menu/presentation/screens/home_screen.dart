@@ -20,7 +20,6 @@ import '../widgets/item_quick_view.dart';
 import '../widgets/menu_category_rail.dart';
 import '../widgets/menu_category_section.dart';
 import '../widgets/menu_search_field.dart';
-import '../widgets/signature_menu_card.dart';
 import '../widgets/store_closed_banner.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -91,7 +90,7 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
 
   String _query = '';
   String? _activeCategoryId;
-  String? _catalogSignature;
+  String? _catalogKey;
   MenuCatalogViewData? _viewData;
   bool _syncScheduled = false;
   bool _programmaticScroll = false;
@@ -270,7 +269,7 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     if (mounted) _updateMenuEnded();
   }
 
-  String _signatureFor(MenuCatalogViewData viewData) {
+  String _catalogKeyFor(MenuCatalogViewData viewData) {
     final categoryIds = viewData.categories
         .map((category) => category.category.id)
         .join(',');
@@ -302,17 +301,6 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
         ),
       ),
     ];
-
-    if (!viewData.isSearching && viewData.signatureItems.isNotEmpty) {
-      slivers.add(
-        SliverToBoxAdapter(
-          child: SignatureMenuSection(
-            items: viewData.signatureItems,
-            onItemTap: _openItem,
-          ),
-        ),
-      );
-    }
 
     if (viewData.categories.isNotEmpty) {
       slivers
@@ -362,9 +350,7 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
           child: MenuNoResultsState(query: _query, onClear: _clearSearch),
         ),
       );
-    } else if (!viewData.isSearching &&
-        viewData.categories.isEmpty &&
-        viewData.signatureItems.isEmpty) {
+    } else if (!viewData.isSearching && viewData.categories.isEmpty) {
       slivers.add(const SliverToBoxAdapter(child: MenuUnavailableState()));
     }
 
@@ -389,9 +375,9 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     _viewData = viewData;
 
     if (viewData != null) {
-      final signature = _signatureFor(viewData);
-      if (signature != _catalogSignature) {
-        _catalogSignature = signature;
+      final catalogKey = _catalogKeyFor(viewData);
+      if (catalogKey != _catalogKey) {
+        _catalogKey = catalogKey;
         _scheduleSync();
       }
     }

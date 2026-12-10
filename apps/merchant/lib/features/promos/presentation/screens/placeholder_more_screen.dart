@@ -121,7 +121,7 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
               color: AppColors.accent,
             ),
             title: const Text('Settings'),
-            subtitle: const Text('HubboPOS integration and store config'),
+            subtitle: const Text('Store hours, notice bar and printer settings'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(AppRoutes.settings),
           ),

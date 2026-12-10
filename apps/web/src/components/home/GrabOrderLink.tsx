@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import { resolveGrabFoodUrl } from '@/lib/storefront/links'
 import { cn } from '@/lib/utils'
 
@@ -8,10 +9,10 @@ interface GrabOrderLinkProps {
 }
 
 /**
- * The single GrabFood call to action: the Grab-green pill with the Grab
- * wordmark (#00B14F is GrabFood's brand green). Renders a plain anchor so it
- * works in server components and inside client components without extra
- * hooks.
+ * The single GrabFood call to action: the Grab-green pill with the official
+ * GrabFood wordmark (#00B14F is GrabFood's brand green). Renders a plain
+ * anchor so it works in server components and inside client components
+ * without extra hooks.
  */
 export function GrabOrderLink({ url, className }: GrabOrderLinkProps) {
   return (
@@ -26,13 +27,14 @@ export function GrabOrderLink({ url, className }: GrabOrderLinkProps) {
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="text-[17px] font-black lowercase leading-none tracking-tight"
-      >
-        grab
-      </span>
-      <span className="text-[13px] font-bold leading-none">Order on GrabFood</span>
+      <span className="text-[13px] font-bold leading-none">Order on</span>
+      <Image
+        src="/grabfood-logo-white.png"
+        alt="GrabFood"
+        width={104}
+        height={18}
+        className="h-[18px] w-auto"
+      />
     </a>
   )
 }

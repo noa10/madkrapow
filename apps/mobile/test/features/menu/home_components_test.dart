@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_mobile/features/checkout/data/checkout_models.dart';
-import 'package:madkrapow_mobile/features/menu/data/menu_repository.dart';
+import 'package:madkrapow_mobile/features/menu/presentation/widgets/grab_order_pill.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/widgets/home_hero.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/widgets/menu_category_rail.dart';
 import 'package:madkrapow_mobile/features/menu/presentation/widgets/rich_menu_card.dart';
-import 'package:madkrapow_mobile/features/menu/presentation/widgets/signature_menu_card.dart';
 import 'package:madkrapow_mobile/features/menu/providers/promo_preview_provider.dart';
 import 'package:madkrapow_mobile/features/profile/data/store_settings_repository.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
@@ -76,8 +75,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Freshly cooked to order'), findsOneWidget);
-      expect(find.text('Prefer GrabFood?'), findsOneWidget);
-      expect(find.text('grab'), findsOneWidget);
+      expect(find.text('Prefer GrabFood?'), findsNothing);
+      expect(find.byType(GrabOrderPill), findsOneWidget);
 
       await tester.ensureVisible(find.text('Order now'));
       await tester.tap(find.text('Order now'));
@@ -87,8 +86,8 @@ void main() {
       await tester.tap(find.text('Explore menu'));
       expect(action, 'explore');
 
-      await tester.ensureVisible(find.text('grab'));
-      await tester.tap(find.text('grab'));
+      await tester.ensureVisible(find.byType(GrabOrderPill));
+      await tester.tap(find.byType(GrabOrderPill));
       expect(action, 'grab');
 
       semantics.dispose();
@@ -138,38 +137,7 @@ void main() {
 
       await pumpHero(deliveryEnabled: false, pickupEnabled: false);
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining("We're taking a short break"),
-        findsOneWidget,
-      );
-    });
-  });
-
-  group('SignatureMenuSection', () {
-    testWidgets('renders the Chef picks badge, price and CTA', (tester) async {
-      _usePhoneSize(tester);
-      final item = testHomeCategories().first.menuItems.first;
-      MenuItemWithModifiers? tapped;
-
-      await tester.pumpWidget(
-        _app(
-          SignatureMenuSection(
-            items: [item],
-            onItemTap: (value) => tapped = value,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text("CHEF'S PICKS"), findsOneWidget);
-      expect(find.text('Phad Kra Phao'), findsOneWidget);
-      expect(find.text('RM 14.50'), findsOneWidget);
-      expect(find.text('Customize'), findsOneWidget);
-      expect(find.byIcon(Icons.local_fire_department), findsNWidgets(3));
-
-      await tester.ensureVisible(find.text('Phad Kra Phao'));
-      await tester.tap(find.text('Phad Kra Phao'));
-      expect(tapped?.item.id, 'signature-krapow');
+      expect(find.textContaining("We're taking a short break"), findsOneWidget);
     });
   });
 

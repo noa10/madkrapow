@@ -65,6 +65,16 @@ const DAY_NAMES: Record<DayKey, string> = {
   sun: 'Sunday',
 }
 
+const DAY_SHORT_NAMES: Record<DayKey, string> = {
+  mon: 'Mon',
+  tue: 'Tue',
+  wed: 'Wed',
+  thu: 'Thu',
+  fri: 'Fri',
+  sat: 'Sat',
+  sun: 'Sun',
+}
+
 const DAY_ORDER: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
 /**
@@ -155,6 +165,134 @@ export function formatWindows(day: DayHours): string {
   return dayWindows(day)
     .map((window) => `${window.open} - ${window.close}`)
     .join(', ')
+}
+
+/** "11:00 AM" for a valid `HH:MM`; malformed values are returned unchanged. */
+export function formatTime12h(value: string): string {
+  const minutes = timeToMinutes(value)
+  if (minutes === null) return value
+
+  const hours = Math.floor(minutes / 60)
+  const suffix = hours < 12 ? 'AM' : 'PM'
+  const displayHour = hours % 12 === 0 ? 12 : hours % 12
+  return `${displayHour}:${String(minutes % 60).padStart(2, '0')} ${suffix}`
+}
+
+/**
+ * Friendly day summary for the admin UI: "11:00 AM – 3:00 PM ·
+ * 5:00 PM – 10:00 PM", or "Closed" when the day has no usable window.
+ */
+export function formatDayHours12h(day: DayHours | null | undefined): string {
+  const windows = dayWindows(day)
+  if (windows.length === 0) return 'Closed'
+  return windows
+    .map(
+      (window) => `${formatTime12h(window.open)} – ${formatTime12h(window.close)}`
+    )
+    .join(' · ')
+}
+
+/**
+ * A comparable signature for grouping days. It deliberately ignores a
+ * malformed second window, matching what customers actually see.
+ */
+function dayHoursSignature(day: DayHours | null | undefined): string {
+  const windows = dayWindows(day)
+  if (windows.length === 0) return 'closed'
+  return windows.map((window) => `${window.open}-${window.close}`).join('|')
+}
+
+/** True when two days have the same usable service windows. */
+export function sameDayHours(
+  a: DayHours | null | undefined,
+  b: DayHours | null | undefined
+): boolean {
+  return dayHoursSignature(a) === dayHoursSignature(b)
+}
+
+/** "Monday", "Mon – Thu", "Sat – Sun" or "Every day". */
+export function formatDayRange(days: DayKey[]): string {
+  if (days.length === 0) return ''
+  if (days.length === 1) return DAY_NAMES[days[0]]
+  if (days.length === 7) return 'Every day'
+  return `${DAY_SHORT_NAMES[days[0]]} – ${DAY_SHORT_NAMES[days[days.length - 1]]}`
+}
+
+export interface OperatingHoursGroup {
+  days: DayKey[]
+  label: string
+  hours: DayHours | null
+}
+
+/**
+ * Collapse consecutive days with the same hours into Grab-style groups:
+ * Monday–Thursday together, Friday alone, Saturday–Sunday together.
+ */
+export function groupOperatingHours(
+  operatingHours: OperatingHours
+): OperatingHoursGroup[] {
+  const groups: OperatingHoursGroup[] = []
+
+  for (const day of DAY_ORDER) {
+    const value = operatingHours[day] ?? null
+    const last = groups[groups.length - 1]
+    if (last && sameDayHours(last.hours, value)) {
+      last.days.push(day)
+      last.label = formatDayRange(last.days)
+    } else {
+      groups.push({ days: [day], label: DAY_NAMES[day], hours: value })
+    }
+  }
+
+  return groups
+}
+
+/** Copy the seven-day map without sharing nested objects. */
+export function cloneOperatingHours(hours: OperatingHours): OperatingHours {
+  const copy: OperatingHours = {}
+  for (const day of DAY_ORDER) {
+    const value = hours[day]
+    copy[day] = value
+      ? {
+          open: value.open,
+          close: value.close,
+          ...(isValidSecondWindow(value)
+            ? { open2: value.open2, close2: value.close2 }
+            : {}),
+        }
+      : null
+  }
+  return copy
+}
+
+/** True when every day has the same usable windows. */
+export function operatingHoursEqual(
+  a: OperatingHours,
+  b: OperatingHours
+): boolean {
+  return DAY_ORDER.every((day) => sameDayHours(a[day], b[day]))
+}
+
+/** The window containing `minutes` today, if the store is open. */
+export function findCurrentWindow(
+  day: DayHours | null | undefined,
+  minutes: number
+): DayWindow | undefined {
+  return dayWindows(day).find((window) => {
+    const open = timeToMinutes(window.open)!
+    const close = timeToMinutes(window.close)!
+    return minutes >= open && minutes < close
+  })
+}
+
+/** The next window that has not opened yet today. */
+export function findNextWindowToday(
+  day: DayHours | null | undefined,
+  minutes: number
+): DayWindow | undefined {
+  return dayWindows(day).find(
+    (window) => timeToMinutes(window.open)! > minutes
+  )
 }
 
 export interface StoreTime {
@@ -295,6 +433,20 @@ export function formatNextOpenTime(nextOpen: NextOpen | undefined): string {
         : nextOpen.day
 
   return `${dayPrefix} at ${nextOpen.time}`
+}
+
+/** "Opens today at 11:00 AM", used by the compact status row. */
+export function formatNextOpen12h(nextOpen: NextOpen | undefined): string {
+  if (!nextOpen) return ''
+
+  const dayPrefix =
+    nextOpen.daysAway === 0
+      ? 'today'
+      : nextOpen.daysAway === 1
+        ? 'tomorrow'
+        : nextOpen.day
+
+  return `Opens ${dayPrefix} at ${formatTime12h(nextOpen.time)}`
 }
 
 /** Day keys in display order, for the admin editor. */

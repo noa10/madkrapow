@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Clock, Plus } from "lucide-react";
+import { Clock, Pencil } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -10,75 +10,21 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { OperatingHoursEditorDialog } from "./OperatingHoursEditorDialog";
 import {
-  formatDayName,
+  findCurrentWindow,
+  findNextWindowToday,
+  formatDayHours12h,
+  formatNextOpen12h,
+  formatTime12h,
+  getStoreStatus,
+  getStoreTime,
+  groupOperatingHours,
   listDayKeys,
   normalizeOperatingHours,
-  type DayHours,
-  type DayKey,
   type OperatingHours,
 } from "@/lib/utils/operating-hours";
-
-/** Used when a closed day is switched back on, before any saved values. */
-const DEFAULT_DAY: DayHours = { open: "11:00", close: "22:00" };
-
-function formatMinutes(total: number): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
-}
-
-/**
- * A sensible second window: the dinner hour when the day already closes before
- * it, otherwise straight after the first window. Never before `close` (the
- * windows may not overlap) and never after 22:00 so it still ends by 23:00.
- */
-function defaultSecondWindow(day: DayHours): Pick<DayHours, "open2" | "close2"> {
-  const [hours, minutes] = day.close.split(":").map(Number);
-  const closeMinutes = hours * 60 + minutes;
-  const start = Math.min(Math.max(closeMinutes, 17 * 60), 22 * 60);
-  return { open2: formatMinutes(start), close2: formatMinutes(start + 60) };
-}
-
-/**
- * True when a second window still fits: it must start at or after the first
- * one closes and end before midnight, so a day closing at 23:00 cannot have
- * one. HH:MM strings compare correctly for zero-padded 24-hour times.
- */
-function canAddSecondWindow(day: DayHours): boolean {
-  return day.close <= "22:59";
-}
-
-/**
- * Validation message for one day, or null when it is usable.
- *
- * A split day is valid when the second window starts at or after the first one
- * closes and still ends before midnight — the same rules the API enforces.
- */
-function dayError(day: DayHours): string | null {
-  // A cleared time input comes through as an empty string.
-  if (!day.open || !day.close) {
-    return "needs an opening and a closing time";
-  }
-  // HH:MM compares correctly as a string for zero-padded 24-hour times.
-  if (day.open >= day.close) {
-    return "closes before it opens — set a closing time after the opening time";
-  }
-  const hasSecond = day.open2 !== undefined || day.close2 !== undefined;
-  if (!hasSecond) return null;
-  if (!day.open2 || !day.close2) {
-    return "needs a start and an end for the second window";
-  }
-  if (day.open2 < day.close) {
-    return "starts its second window before the first one closes";
-  }
-  if (day.open2 >= day.close2) {
-    return "closes its second window before it opens";
-  }
-  return null;
-}
 
 /** Sync state reported by the API while GrabFood owns the schedule. */
 interface HoursSyncStatus {
@@ -141,8 +87,6 @@ function describeSync(sync: HoursSyncStatus): string {
 
 export function OperatingHoursSettingsCard() {
   const [hours, setHours] = useState<OperatingHours | null>(null);
-  // What the server last confirmed; save is disabled until it differs.
-  const [saved, setSaved] = useState<OperatingHours | null>(null);
   const [source, setSource] = useState<"grabfood" | "store_settings">(
     "store_settings"
   );
@@ -151,11 +95,19 @@ export function OperatingHoursSettingsCard() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  // Set after mount so the server and client render the same first frame.
+  const [now, setNow] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const applyLoaded = (data: HoursResponse) => {
-    const loaded = normalizeOperatingHours(data.hours);
-    setHours(loaded);
-    setSaved(loaded);
+    setHours(normalizeOperatingHours(data.hours));
     setSource(data.source ?? "store_settings");
     setSync(data.sync ?? null);
   };
@@ -188,31 +140,10 @@ export function OperatingHoursSettingsCard() {
     };
   }, []);
 
-  const updateDay = (day: DayKey, value: DayHours | null) => {
-    if (!hours) return;
-    setHours({ ...hours, [day]: value });
-    setSuccess(null);
-  };
-
-  const days = listDayKeys();
-  const openDays = hours
-    ? days.filter((day) => hours[day] !== null).length
-    : 0;
-  const invalidDay = hours
-    ? days.find((day) => {
-        const dayHours = hours[day] ?? null;
-        return dayHours !== null && dayError(dayHours) !== null;
-      })
-    : undefined;
-  const noOpenDays = hours !== null && openDays === 0;
-  const dirty =
-    hours !== null &&
-    saved !== null &&
-    JSON.stringify(hours) !== JSON.stringify(saved);
-  const pending = sync?.pending ? normalizeOperatingHours(sync.pending) : null;
-  const hasPending = pending !== null;
-
-  const send = async (body: Record<string, unknown>, successMessage: string) => {
+  const send = async (
+    body: Record<string, unknown>,
+    successMessage: string
+  ): Promise<boolean> => {
     setSaving(true);
     setError(null);
     setSuccess(null);
@@ -238,28 +169,34 @@ export function OperatingHoursSettingsCard() {
         | null;
       if (refresh.ok && refreshed?.hours) applyLoaded(refreshed);
       setSuccess(successMessage);
+      return true;
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "Failed to save operating hours"
       );
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSave = () => {
-    if (!hours || saving || noOpenDays || invalidDay) return;
-    void send(
-      { hours },
+  const handleSaveDraft = async (draft: OperatingHours) => {
+    const ok = await send(
+      { hours: draft },
       source === "grabfood"
         ? "Saved. Sending these hours to Grab now; customers keep Grab's hours until it accepts them."
-        : "Operating hours saved"
+        : "Business hours saved"
     );
+    if (ok) setEditorOpen(false);
   };
 
   const handleUseGrabHours = () => {
     if (saving) return;
-    void send({ hours: pending ?? saved, discard: true }, "Using Grab's hours");
+    const pending = sync?.pending ? normalizeOperatingHours(sync.pending) : null;
+    void send(
+      { hours: pending ?? hours, discard: true },
+      "Using Grab's hours"
+    );
   };
 
   if (loading) {
@@ -282,7 +219,7 @@ export function OperatingHoursSettingsCard() {
         <CardHeader>
           <CardTitle className="font-display flex items-center gap-2">
             <Clock className="h-5 w-5" />
-            Store working hours
+            Business hours
           </CardTitle>
           <CardDescription>
             Set the hours customers can place orders.
@@ -297,31 +234,52 @@ export function OperatingHoursSettingsCard() {
     );
   }
 
+  const status = now ? getStoreStatus(hours, now) : null;
+  const storeMinutes = now ? getStoreTime(now).minutes : 0;
+  const currentWindow = status?.today
+    ? findCurrentWindow(status.today, storeMinutes)
+    : undefined;
+  const nextWindow = status?.today
+    ? findNextWindowToday(status.today, storeMinutes)
+    : undefined;
+  const groups = groupOperatingHours(hours);
+  const openDays = listDayKeys().filter((day) => hours[day] !== null).length;
+  const hasPending = Boolean(sync?.pending);
+  const syncMessage = source === "grabfood" && sync ? describeSync(sync) : null;
+
+  const statusDetail = status
+    ? status.isOpen && currentWindow
+      ? `Closes at ${formatTime12h(currentWindow.close)}${
+          nextWindow
+            ? ` · Reopens at ${formatTime12h(nextWindow.open)}`
+            : ""
+        }`
+      : status.nextOpen
+        ? formatNextOpen12h(status.nextOpen)
+        : "No upcoming opening"
+    : "Checking store status…";
+
   return (
     <Card className="bg-card border-border shadow-sm rounded-xl">
-      <CardHeader>
+      <CardHeader className="pb-4">
         <CardTitle className="font-display flex items-center gap-2">
           <Clock className="h-5 w-5" />
-          Store working hours
+          Business hours
         </CardTitle>
         <CardDescription>
-          Times use store time (Kuala Lumpur). Orders are only accepted inside
-          these windows — the website, mobile app, merchant app and bots all
-          check the same ones. Switch a day off to close it all day, or add a
-          second window when the kitchen closes between lunch and dinner.
-          {source === "grabfood"
-            ? " GrabFood owns this schedule: changes are sent to Grab and only take effect once Grab accepts them."
-            : ""}
+          Set when customers can order. Times are Kuala Lumpur time and apply to
+          the website, mobile app, merchant app and bots.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {source === "grabfood" && sync && (
           <div
-            className={`rounded-lg border p-3 text-sm ${
+            className={cn(
+              "rounded-lg border p-3 text-sm",
               hasPending
                 ? "border-amber-500/40 bg-amber-500/5 text-amber-600"
                 : "border-border text-muted-foreground"
-            }`}
+            )}
           >
             <p>{describeSync(sync)}</p>
             {hasPending && (
@@ -338,155 +296,74 @@ export function OperatingHoursSettingsCard() {
           </div>
         )}
 
-        {days.map((day) => {
-          const dayHours = hours[day] ?? null;
-          const hasSecondWindow =
-            dayHours?.open2 !== undefined || dayHours?.close2 !== undefined;
-
-          return (
-            <div
-              key={day}
-              className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
-            >
-              <div className="flex items-center gap-3">
-                <Switch
-                  id={`hours-${day}`}
-                  checked={dayHours !== null}
-                  onCheckedChange={(checked) =>
-                    updateDay(day, checked ? DEFAULT_DAY : null)
-                  }
-                />
-                <Label htmlFor={`hours-${day}`} className="w-24">
-                  {formatDayName(day)}
-                </Label>
-              </div>
-
-              {dayHours ? (
-                <div className="flex flex-col gap-1.5 sm:items-end">
-                  <div className="flex items-center gap-2">
-                    <Input
-                      type="time"
-                      aria-label={`${formatDayName(day)} opening time`}
-                      value={dayHours.open}
-                      onChange={(event) =>
-                        updateDay(day, {
-                          ...dayHours,
-                          open: event.target.value,
-                        })
-                      }
-                      className="w-32"
-                    />
-                    <span className="text-sm text-muted-foreground">to</span>
-                    <Input
-                      type="time"
-                      aria-label={`${formatDayName(day)} closing time`}
-                      value={dayHours.close}
-                      onChange={(event) =>
-                        updateDay(day, {
-                          ...dayHours,
-                          close: event.target.value,
-                        })
-                      }
-                      className="w-32"
-                    />
-                  </div>
-
-                  {hasSecondWindow ? (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        and again
-                      </span>
-                      <Input
-                        type="time"
-                        aria-label={`${formatDayName(day)} second opening time`}
-                        value={dayHours.open2 ?? ""}
-                        onChange={(event) =>
-                          updateDay(day, {
-                            ...dayHours,
-                            open2: event.target.value,
-                          })
-                        }
-                        className="w-32"
-                      />
-                      <span className="text-sm text-muted-foreground">to</span>
-                      <Input
-                        type="time"
-                        aria-label={`${formatDayName(day)} second closing time`}
-                        value={dayHours.close2 ?? ""}
-                        onChange={(event) =>
-                          updateDay(day, {
-                            ...dayHours,
-                            close2: event.target.value,
-                          })
-                        }
-                        className="w-32"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          updateDay(day, {
-                            open: dayHours.open,
-                            close: dayHours.close,
-                          })
-                        }
-                        aria-label={`Remove ${formatDayName(day)} second window`}
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="self-start text-muted-foreground"
-                      disabled={!canAddSecondWindow(dayHours)}
-                      onClick={() =>
-                        updateDay(day, {
-                          ...dayHours,
-                          ...defaultSecondWindow(dayHours),
-                        })
-                      }
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      {canAddSecondWindow(dayHours)
-                        ? "Add second window"
-                        : "Closes too late for a second window"}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">Closed all day</p>
+        <div className="rounded-xl border border-border bg-background/40 p-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
+                status?.isOpen
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                  : "border-red-500/30 bg-red-500/10 text-red-400"
               )}
-            </div>
-          );
-        })}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-current" />
+              {status?.isOpen ? "Open now" : "Closed now"}
+            </span>
+            <span className="text-sm text-muted-foreground">{statusDetail}</span>
+          </div>
 
-        {noOpenDays && (
-          <p className="text-sm text-amber-500">
-            Keep at least one open day, otherwise customers cannot order.
+          <div className="mt-3 border-t border-border">
+            {groups.map((group) => (
+              <div
+                key={group.label}
+                className="flex items-start justify-between gap-4 border-b border-border py-2.5 last:border-b-0 last:pb-0"
+              >
+                <span className="text-sm font-medium">{group.label}</span>
+                <span
+                  className={cn(
+                    "max-w-[62%] text-right text-sm leading-snug",
+                    group.hours ? "text-muted-foreground" : "text-red-400"
+                  )}
+                >
+                  {formatDayHours12h(group.hours)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-muted-foreground">
+            {openDays} of 7 days open. Orders are only accepted during these
+            hours.
           </p>
-        )}
-        {invalidDay && (
-          <p className="text-sm text-amber-500">
-            {formatDayName(invalidDay)}{" "}
-            {dayError(hours[invalidDay] as DayHours)}
-          </p>
-        )}
+          <Button
+            className="w-full sm:w-auto"
+            onClick={() => {
+              setSuccess(null);
+              setEditorOpen(true);
+            }}
+            disabled={saving}
+          >
+            <Pencil className="h-4 w-4" />
+            Edit business hours
+          </Button>
+        </div>
+
         {error && <p className="text-sm text-red-500">{error}</p>}
         {success && <p className="text-sm text-emerald-500">{success}</p>}
-
-        <Button
-          onClick={handleSave}
-          disabled={saving || !dirty || noOpenDays || Boolean(invalidDay)}
-        >
-          {saving
-            ? "Saving..."
-            : source === "grabfood"
-              ? "Send to GrabFood"
-              : "Save operating hours"}
-        </Button>
       </CardContent>
+
+      {editorOpen && (
+        <OperatingHoursEditorDialog
+          initialHours={hours}
+          grabOwned={source === "grabfood"}
+          syncMessage={syncMessage}
+          saving={saving}
+          onClose={() => setEditorOpen(false)}
+          onSave={handleSaveDraft}
+        />
+      )}
     </Card>
   );
 }

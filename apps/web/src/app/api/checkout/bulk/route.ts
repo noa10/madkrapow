@@ -283,6 +283,22 @@ export async function POST(req: NextRequest): Promise<NextResponse<BulkCheckoutR
       )
     }
 
+    // Snapshot the login email so invoices and confirmations have a recipient
+    // even if the customer row changes later. The order itself is already
+    // valid, so a failed snapshot only costs the email and must not fail the
+    // submission.
+    const customerEmail = user.email?.trim().toLowerCase() ?? null
+    if (customerEmail) {
+      const { error: emailSnapshotError } = await service
+        .from('orders')
+        .update({ customer_email: customerEmail })
+        .eq('id', order.order_id)
+
+      if (emailSnapshotError) {
+        console.error('[API] Failed to store bulk order email:', sanitizeForLog(emailSnapshotError.message))
+      }
+    }
+
     return NextResponse.json(
       {
         success: true,

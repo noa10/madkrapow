@@ -2,7 +2,7 @@ name: E2E Tests
 
 on:
   push:
-    branches: [main, develop]
+    branches: [master]
     paths:
       - 'apps/web/**'
       - 'packages/**'
@@ -12,8 +12,9 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'playwright.config.ts'
+      - '.github/workflows/e2e.yml'
   pull_request:
-    branches: [main, develop]
+    branches: [master]
     paths:
       - 'apps/web/**'
       - 'packages/**'
@@ -23,6 +24,8 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'playwright.config.ts'
+      - '.github/workflows/e2e.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -31,40 +34,44 @@ jobs:
   e2e-test:
     name: Run E2E Tests
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
-      
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
-      
+
       - name: Install dependencies
         run: npm ci
-      
+
       - name: Install Playwright browsers
-        run: npx playwright install chromium
-      
+        run: npx playwright install --with-deps chromium
+
+      # The specs only exercise public pages (menu, cart, checkout redirect,
+      # orders redirect, contrast). They need a working anon Supabase client
+      # for the live menu; payment and delivery secrets are never touched, so
+      # the previously-referenced STRIPE_*/LALAMOVE_*/service-role secrets —
+      # which did not exist in the repo — are gone. Validation is skipped
+      # because a dev server for public pages does not need the full
+      # production env surface.
       - name: Create test environment file
         run: |
-          echo "NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}" > apps/web/.env.local
-          echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" >> apps/web/.env.local
-          echo "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" >> apps/web/.env.local
-          echo "STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}" >> apps/web/.env.local
-          echo "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}" >> apps/web/.env.local
-          echo "STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}" >> apps/web/.env.local
-          echo "LALAMOVE_API_KEY=${{ secrets.LALAMOVE_API_KEY }}" >> apps/web/.env.local
-          echo "LALAMOVE_API_SECRET=${{ secrets.LALAMOVE_API_SECRET }}" >> apps/web/.env.local
-          echo "NEXT_PUBLIC_URL=http://localhost:3000" >> apps/web/.env.local
-      
+          cat > apps/web/.env.local <<EOF
+          NEXT_PUBLIC_SUPABASE_URL=${{ secrets.SUPABASE_URL_MOBILE }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY_MOBILE }}
+          NEXT_PUBLIC_URL=http://localhost:3000
+          SKIP_ENV_VALIDATION=true
+          EOF
+
       - name: Run Playwright tests
         run: npm run test:e2e
         env:
           BASE_URL: http://localhost:3000
-      
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
@@ -72,7 +79,7 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 30
-      
+
       - name: Upload Playwright traces
         if: always()
         uses: actions/upload-artifact@v7

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-const { mockFulfill, mockNotify, mockEnv } = vi.hoisted(() => ({
+const { mockFulfill, mockNotify, mockPaidEmail, mockEnv } = vi.hoisted(() => ({
   mockFulfill: vi.fn(),
   mockNotify: vi.fn(),
+  mockPaidEmail: vi.fn(),
   mockEnv: { HUBBOPOS_ENABLED: false },
 }))
 
@@ -16,6 +17,10 @@ vi.mock('@/lib/bots/notifications', () => ({
 
 vi.mock('@/lib/validators/env', () => ({
   env: mockEnv,
+}))
+
+vi.mock('@/lib/notifications/shipping-emails', () => ({
+  sendOrderConfirmationEmail: (...args: unknown[]) => mockPaidEmail(...args),
 }))
 
 import { finalizePaidOrder } from '../order-payment'
@@ -178,6 +183,7 @@ describe('finalizePaidOrder', () => {
       logLabel: 'Test',
     })
     expect(result.outcome).toBe('advanced')
+    expect(mockPaidEmail).toHaveBeenCalledWith(client, 'order-1')
     expect(mockFulfill).toHaveBeenCalledWith(client, 'order-1')
   })
 
@@ -214,6 +220,7 @@ describe('finalizePaidOrder', () => {
 
     expect(result).toEqual({ outcome: 'already_processed', status: 'preparing' })
     expect(client.updates).toHaveLength(0)
+    expect(mockPaidEmail).not.toHaveBeenCalled()
     expect(mockFulfill).not.toHaveBeenCalled()
   })
 

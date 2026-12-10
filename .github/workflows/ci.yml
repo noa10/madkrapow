@@ -9,6 +9,7 @@ on:
       - 'supabase/**'
       - 'scripts/**'
       - 'docs/**'
+      - '.github/workflows/**'
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.mjs'
@@ -22,6 +23,7 @@ on:
       - 'supabase/**'
       - 'scripts/**'
       - 'docs/**'
+      - '.github/workflows/**'
       - 'package.json'
       - 'package-lock.json'
       - 'eslint.config.mjs'
@@ -32,6 +34,19 @@ permissions:
   contents: read
 
 jobs:
+  workflow-lint:
+    name: Workflow Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Download actionlint
+        id: get_actionlint
+        run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/03d0035246f3e81f36aed592ffb4bebf33a03106/scripts/download-actionlint.bash) 1.7.7
+        shell: bash
+      - name: Run actionlint
+        run: ${{ steps.get_actionlint.outputs.executable }} -color .github/workflows/*.yml
+        shell: bash
+
   lint-and-typecheck:
     name: Lint & Typecheck
     runs-on: ubuntu-latest

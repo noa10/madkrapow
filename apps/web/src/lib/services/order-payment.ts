@@ -151,6 +151,16 @@ export async function finalizePaidOrder(
     }
   }
 
+  // Payment receipt email is best-effort: a Resend outage must never roll
+  // back a paid order or block dispatch. The order already carries its email
+  // snapshot; the sender falls back to the auth user for older rows.
+  try {
+    const { sendOrderConfirmationEmail } = await import('@/lib/notifications/shipping-emails')
+    await sendOrderConfirmationEmail(supabase, orderId)
+  } catch {
+    // Email failure must not break payment finalisation.
+  }
+
   await attemptHubboPosPush(supabase, orderId)
 
   const deliveryType = order.delivery_type || 'delivery'

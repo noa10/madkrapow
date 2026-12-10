@@ -32,7 +32,9 @@ jobs:
             });
 
             const dependabotPRs = prs.filter(
-              (pr) => pr.user.login === 'dependabot[bot]'
+              (pr) =>
+                pr.user.login === 'dependabot[bot]' ||
+                pr.user.login === 'app/dependabot'
             );
 
             for (const pr of dependabotPRs) {

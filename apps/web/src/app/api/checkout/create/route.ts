@@ -640,6 +640,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
         customer_id: customerId,
         customer_name: deliveryAddress.fullName || user.user_metadata?.full_name || '',
         customer_phone: deliveryAddress.phone || '',
+        customer_email: user.email?.trim().toLowerCase() || null,
         status: 'pending',
         subtotal_cents: subtotalCents,
         delivery_fee_cents: effectiveDeliveryFee,

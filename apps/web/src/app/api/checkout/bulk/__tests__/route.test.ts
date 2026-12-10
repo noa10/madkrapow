@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getServiceClient: vi.fn(),
   getUserById: vi.fn(),
   rpc: vi.fn(),
+  updateOrder: vi.fn(),
 }))
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -75,10 +76,21 @@ beforeEach(() => {
   vi.clearAllMocks()
   client = makeClient()
   mocks.getAuthenticatedUser.mockResolvedValue({
-    user: { id: USER, email_confirmed_at: '2026-01-01T00:00:00Z' },
+    user: { id: USER, email: 'bulk@example.test', email_confirmed_at: '2026-01-01T00:00:00Z' },
     supabase: client,
   })
-  mocks.getServiceClient.mockReturnValue({ rpc: mocks.rpc })
+  mocks.getServiceClient.mockReturnValue({
+    rpc: mocks.rpc,
+    from: (table: string) => {
+      if (table !== 'orders') throw new Error(`Unexpected service table: ${table}`)
+      return {
+        update: (payload: Record<string, unknown>) => {
+          mocks.updateOrder(payload)
+          return { eq: async () => ({ error: null }) }
+        },
+      }
+    },
+  })
   mocks.rpc.mockResolvedValue({ data: { order_id: 'order-1' }, error: null })
 })
 
@@ -88,6 +100,7 @@ describe('POST /api/checkout/bulk', () => {
 
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ success: true, orderId: 'order-1' })
+    expect(mocks.updateOrder).toHaveBeenCalledWith({ customer_email: 'bulk@example.test' })
     expect(mocks.rpc).toHaveBeenCalledWith('submit_bulk_order', {
       p_auth_user_id: USER,
       p_customer_id: CUSTOMER,

@@ -515,13 +515,14 @@ void main() {
       isSemantics(label: 'Hot', hasCheckedState: true, isChecked: false),
     );
 
-    // Compact rows: the old plain tile was ~64px tall.
+    // Compact rows at the 48dp Material minimum (the old plain tile was ~64px).
     final tile = tester.getSize(
       find
           .ancestor(of: find.text('Hot'), matching: find.byType(Material))
           .first,
     );
-    expect(tile.height, lessThan(50));
+    expect(tile.height, greaterThanOrEqualTo(48));
+    expect(tile.height, lessThanOrEqualTo(50));
 
     await tester.tap(find.text('Hot'));
     await tester.pumpAndSettle();

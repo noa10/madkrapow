@@ -289,36 +289,32 @@ class ItemQuickViewContent extends ConsumerWidget {
                   ),
                 ),
               ),
-              for (final (index, group) in visibleGroups.indexed)
+              if (visibleGroups.isNotEmpty)
+                const SliverToBoxAdapter(child: SizedBox(height: 6)),
+              for (final group in visibleGroups)
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: index == 0 ? 6 : 18),
-                    child: KeyedSubtree(
-                      key: groupKeyFor(group.group.id),
-                      child: ItemModifierGroupSection(
-                        group: group,
-                        selectedModifiers:
-                            selectedModifiers[group.group.id] ?? const [],
-                        enabled: !isUnavailable,
-                        onToggle: isUnavailable
-                            ? (_) {}
-                            : (modifier) => onToggleModifier(group, modifier),
-                      ),
+                  child: KeyedSubtree(
+                    key: groupKeyFor(group.group.id),
+                    child: ItemModifierGroupSection(
+                      group: group,
+                      selectedModifiers:
+                          selectedModifiers[group.group.id] ?? const [],
+                      enabled: !isUnavailable,
+                      onToggle: isUnavailable
+                          ? (_) {}
+                          : (modifier) => onToggleModifier(group, modifier),
                     ),
                   ),
                 ),
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 18),
-                  child: KeyedSubtree(
-                    key: instructionsFieldKey,
-                    child: ItemSpecialInstructionsField(
-                      value: specialInstructions,
-                      enabled: !isUnavailable,
-                      focusNode: instructionsFocusNode,
-                      onTap: onInstructionsTap,
-                      onChanged: onInstructionsChanged,
-                    ),
+                child: KeyedSubtree(
+                  key: instructionsFieldKey,
+                  child: ItemSpecialInstructionsField(
+                    value: specialInstructions,
+                    enabled: !isUnavailable,
+                    focusNode: instructionsFocusNode,
+                    onTap: onInstructionsTap,
+                    onChanged: onInstructionsChanged,
                   ),
                 ),
               ),

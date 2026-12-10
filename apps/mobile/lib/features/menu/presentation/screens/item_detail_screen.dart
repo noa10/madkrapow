@@ -466,19 +466,16 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
             // Modifier groups
             ...visibleGroups.map(
               (group) => SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 18),
-                  child: KeyedSubtree(
-                    key: _groupKeyFor(group.group.id),
-                    child: ItemModifierGroupSection(
-                      group: group,
-                      selectedModifiers:
-                          _selectedModifiers[group.group.id] ?? const [],
-                      enabled: !isUnavailable,
-                      onToggle: isUnavailable
-                          ? (_) {}
-                          : (modifier) => _toggleModifier(group, modifier),
-                    ),
+                child: KeyedSubtree(
+                  key: _groupKeyFor(group.group.id),
+                  child: ItemModifierGroupSection(
+                    group: group,
+                    selectedModifiers:
+                        _selectedModifiers[group.group.id] ?? const [],
+                    enabled: !isUnavailable,
+                    onToggle: isUnavailable
+                        ? (_) {}
+                        : (modifier) => _toggleModifier(group, modifier),
                   ),
                 ),
               ),

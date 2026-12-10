@@ -116,50 +116,7 @@ class ItemModifierGroupSection extends StatelessWidget {
   final ValueChanged<ModifiersRow> onToggle;
   final bool enabled;
 
-  static IconData _iconFor(String name) {
-    final normalized = name.toLowerCase();
-    if (normalized.contains('pedas') || normalized.contains('spice')) {
-      return Icons.local_fire_department;
-    }
-    if (normalized.contains('minuman') || normalized.contains('drink')) {
-      return Icons.local_drink_outlined;
-    }
-    if (normalized.contains('basil') || normalized.contains('daun')) {
-      return Icons.eco_outlined;
-    }
-    if (normalized.contains('berat') || normalized.contains('portion')) {
-      return Icons.scale_outlined;
-    }
-    if (normalized.contains('bekas') || normalized.contains('container')) {
-      return Icons.takeout_dining_outlined;
-    }
-    return Icons.tune;
-  }
-
   bool get _isRequired => group.isRequired || group.group.minSelections > 0;
-
-  String get _tag {
-    final minSelections = group.group.minSelections;
-    final maxSelections = group.group.maxSelections;
-    final String? scope;
-    if (maxSelections == 1) {
-      scope = '1 choice';
-    } else if (maxSelections > 1 &&
-        minSelections > 1 &&
-        minSelections < maxSelections) {
-      scope = '$minSelections-$maxSelections choices';
-    } else if (maxSelections > 1 && minSelections == maxSelections) {
-      scope = '$minSelections choices';
-    } else if (maxSelections > 1) {
-      scope = 'Up to $maxSelections choices';
-    } else {
-      scope = null;
-    }
-    return [
-      _isRequired ? 'Required' : 'Optional',
-      scope,
-    ].where((part) => part != null && part.isNotEmpty).join(' · ');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,42 +126,18 @@ class ItemModifierGroupSection extends StatelessWidget {
     final isSingleSelect = group.group.maxSelections == 1;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(
-                _iconFor(group.group.name),
-                size: 16,
-                color: enabled
-                    ? AppColors.ember
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  group.group.name,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: enabled
-                        ? null
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                  ),
-                ),
-              ),
-              Text(
-                _tag,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: enabled
-                      ? AppColors.muted
-                      : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                ),
-              ),
-            ],
+          ModifierGroupHeader(
+            name: group.group.name,
+            tag: modifierGroupTagLabel(
+              required: _isRequired,
+              minSelections: group.group.minSelections,
+              maxSelections: group.group.maxSelections,
+            ),
+            enabled: enabled,
           ),
           if (group.group.description != null &&
               group.group.description!.isNotEmpty)
@@ -223,114 +156,16 @@ class ItemModifierGroupSection extends StatelessWidget {
           for (final modifier in group.modifiers)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: ItemModifierTile(
-                modifier: modifier,
-                isSelected: selectedModifiers.any((m) => m.id == modifier.id),
-                isSingleSelect: isSingleSelect,
+              child: ModifierOptionTile(
+                label: modifier.name,
+                selected: selectedModifiers.any((m) => m.id == modifier.id),
+                singleChoice: isSingleSelect,
+                priceDeltaCents: modifier.priceDeltaCents,
                 enabled: enabled,
                 onTap: () => onToggle(modifier),
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-/// One selectable modifier rendered as a compact bordered box, matching
-/// the merchant POS sheet: selected rows tint with the accent and
-/// highlight their border, unselected rows sit on the raised surface.
-class ItemModifierTile extends StatelessWidget {
-  const ItemModifierTile({
-    super.key,
-    required this.modifier,
-    required this.isSelected,
-    required this.isSingleSelect,
-    required this.onTap,
-    this.enabled = true,
-  });
-
-  final ModifiersRow modifier;
-  final bool isSelected;
-  final bool isSingleSelect;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textColor = enabled
-        ? AppColors.foreground
-        : AppColors.foreground.withValues(alpha: 0.4);
-    final highlighted = isSelected && enabled;
-
-    return Semantics(
-      checked: isSelected,
-      inMutuallyExclusiveGroup: isSingleSelect,
-      child: Material(
-        color: highlighted ? AppColors.accentSoft : AppColors.surface2,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadii.mdRadius,
-          side: BorderSide(
-            color: highlighted ? AppColors.accent : AppColors.border,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Icon(
-                  isSingleSelect
-                      ? (isSelected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off)
-                      : (isSelected
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank),
-                  size: 19,
-                  color: highlighted
-                      ? AppColors.accent
-                      : (enabled ? AppColors.muted : textColor),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    modifier.name,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: textColor,
-                    ),
-                  ),
-                ),
-                if (modifier.priceDeltaCents > 0)
-                  Text(
-                    '+${formatPrice(modifier.priceDeltaCents)}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: enabled
-                          ? AppColors.sesame
-                          : AppColors.muted.withValues(alpha: 0.5),
-                    ),
-                  )
-                else if (modifier.priceDeltaCents < 0)
-                  Text(
-                    '-${formatPrice(modifier.priceDeltaCents.abs())}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: enabled
-                          ? AppColors.sesame
-                          : AppColors.muted.withValues(alpha: 0.5),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { STRIPE_API_VERSION } from '../api-version'
 import { StripeClient } from '../client'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '../payment-methods'
 
 const mockSessionsCreate = vi.fn()
 const mockConstructEvent = vi.fn()
@@ -50,7 +51,7 @@ describe('StripeClient', () => {
 
     // API 2026-09-30.endive removed `payment_method_types` from SessionCreateParams.
     expect(sessionParams).not.toHaveProperty('payment_method_types')
-    expect(sessionParams.allowed_payment_method_types).toEqual(['fpx', 'grabpay', 'card'])
+    expect(sessionParams.allowed_payment_method_types).toEqual(STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES)
   })
 
   it('defaults to MYR and converts the amount to integer cents', async () => {

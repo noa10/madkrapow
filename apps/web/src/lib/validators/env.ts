@@ -5,7 +5,7 @@ const envSchema = z.object({
   NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().startsWith('pk_'),
-  // Card payments can be hidden without removing credentials. This is useful
+  // Stripe payments can be hidden without removing credentials. This is useful
   // while Stripe onboarding is pending or when Billplz is the only live rail.
   STRIPE_ENABLED: z.union([z.string(), z.boolean()]).transform(v =>
     typeof v === 'string' ? v === 'true' : v

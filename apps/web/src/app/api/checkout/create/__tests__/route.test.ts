@@ -26,6 +26,7 @@ vi.mock('@/lib/billplz/client', () => ({
 }))
 
 import { POST } from '../route'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '@/lib/stripe/payment-methods'
 
 type Promo = {
   id: string
@@ -144,6 +145,17 @@ describe('Stripe checkout persistence', () => {
 })
 
 describe('Stripe checkout amounts', () => {
+  it('offers every Stripe payment method the account is eligible for', async () => {
+    setup([])
+    const response = await POST(request([]))
+    expect(response.status).toBe(200)
+    expect(mocks.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowed_payment_method_types: STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES,
+      }),
+    )
+  })
+
   it.each([
     ['delivery only', [promo('delivery', 'fixed', 301)], 301, 1201],
     ['free delivery capped at the fee', [promo('delivery', 'fixed', 1000)], 501, 1001],

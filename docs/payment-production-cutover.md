@@ -25,6 +25,18 @@ If any rule fails, `/api/payments/methods` omits Stripe, and
 before creating a payment session. The reason is logged server-side without
 printing key values.
 
+#### Stripe payment methods
+
+Checkout requests `allowed_payment_method_types: ['card', 'grabpay', 'fpx']`.
+That parameter filters the account's dynamically eligible methods, so Stripe
+only offers what the live account can actually process.
+
+- **Cards (including Apple Pay, Google Pay, and Link), GrabPay, and FPX** are
+  enabled on the current live account.
+- **FPX** requires a Stripe account registered as a company. This live account
+  is registered as a company and its `fpx_payments` capability is active, so
+  FPX is offered alongside cards and GrabPay.
+
 ### Billplz
 
 A Billplz method is offered only when:
@@ -101,11 +113,12 @@ rather than silently ignored.
    Stripe should appear. This confirms the configuration guard passes; it does
    not prove the credentials work, the account can accept payments, or webhook
    events are delivered.
-5. **Verify one small live card payment.** With the operator's approval, place a
-   pickup order with a known amount. Confirm the live Stripe payment and
-   successful webhook delivery in the Stripe Dashboard, and confirm the matching
-   order amount, payment and order status in the application. Refund the test
-   payment and check the refund in Stripe. Record the result without exposing
+5. **Verify one small live card payment and one small live FPX payment.** With
+   the operator's approval, place a pickup order with a known amount. Confirm
+   the live Stripe payment and successful webhook delivery in the Stripe
+   Dashboard, and confirm the matching order amount, payment and order status in
+   the application. Refund the test payment and check the refund in Stripe.
+   Repeat for FPX if the account offers it. Record the result without exposing
    card details or secrets.
 6. **Verify Billplz separately.** Complete its production account and collection
    setup and KYC, configure the Billplz values above, and verify its method is
@@ -121,8 +134,9 @@ or local record was lost.
 
 ## Rollback
 
-- To stop card payments immediately, set `STRIPE_ENABLED=false` and redeploy.
-- To stop FPX, set `BILLPLZ_ENABLED=false` and redeploy.
+- To stop Stripe payments (cards, GrabPay, and FPX) immediately, set
+  `STRIPE_ENABLED=false` and redeploy.
+- To stop Billplz FPX, set `BILLPLZ_ENABLED=false` and redeploy.
 - Do not “fix” a failing method by mixing a live secret with a test publishable
   key or by pointing production at the sandbox URL. The guard will hide it, and
   the mismatch is the exact failure this change is meant to prevent.

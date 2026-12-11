@@ -1,6 +1,7 @@
 import Stripe from 'stripe'
 import { env } from '@/lib/validators/env'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '@/lib/stripe/payment-methods'
 
 export class StripeClient {
   private readonly stripe: Stripe
@@ -39,7 +40,7 @@ export class StripeClient {
       // params. `allowed_payment_method_types` is the replacement and acts as a
       // filter on the dashboard-configured set, so it can only ever narrow the
       // offered methods — never widen them beyond what the account enables.
-      allowed_payment_method_types: ['fpx', 'grabpay', 'card'],
+      allowed_payment_method_types: STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES,
       line_items: [
         {
           price_data: {

@@ -17,8 +17,8 @@ export interface PaymentMethodOption {
 export const PAYMENT_METHOD_OPTIONS: readonly PaymentMethodOption[] = [
   {
     id: 'stripe',
-    label: 'Card (Stripe)',
-    description: 'Pay with a credit or debit card. You will be redirected to Stripe.',
+    label: 'Card, GrabPay or FPX (Stripe)',
+    description: 'Pay with a credit or debit card, GrabPay, or FPX online banking. You will be redirected to Stripe.',
   },
   {
     id: 'billplz',

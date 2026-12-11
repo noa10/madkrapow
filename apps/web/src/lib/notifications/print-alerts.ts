@@ -1,4 +1,6 @@
+import { env } from '@/lib/validators/env'
 import { sendEmail } from './shipping-emails'
+import { renderBrandedEmail } from './email-layout'
 import type { PrintHealth, PrintMetrics } from '@/lib/printing/health'
 
 export type PrintAlertDelivery = 'sent' | 'skipped' | 'failed'
@@ -10,49 +12,46 @@ export type PrintAlertDelivery = 'sent' | 'skipped' | 'failed'
  */
 export async function sendPrintHealthAlert(
   metrics: PrintMetrics,
-  health: PrintHealth
+  health: PrintHealth,
 ): Promise<PrintAlertDelivery> {
-  const to = process.env.ADMIN_EMAIL
+  const to = env.ADMIN_EMAIL || process.env.ADMIN_EMAIL
   if (!to) {
     console.warn('[Print] ADMIN_EMAIL not configured, skipping health alert')
     return 'skipped'
   }
 
-  if (!process.env.RESEND_API_KEY) {
+  if (!env.RESEND_API_KEY) {
     console.warn('[Print] RESEND_API_KEY not configured, skipping health alert')
     return 'skipped'
   }
 
-  const alertItems = health.alerts
-    .map((alert) => `<li>${alert}</li>`)
-    .join('')
+  const { html, text } = renderBrandedEmail({
+    preheader: health.alerts[0] ?? 'The print queue needs attention.',
+    eyebrow: 'Print queue',
+    heading: 'Print queue needs attention',
+    intro: `The kitchen printer has raised ${health.alerts.length} alert${health.alerts.length === 1 ? '' : 's'} in the last check.`,
+    details: [
+      { label: 'Pending jobs', value: String(metrics.jobs.pending) },
+      { label: 'Printing', value: String(metrics.jobs.printing) },
+      { label: 'Failed', value: String(metrics.jobs.failed) },
+      { label: 'Oldest pending', value: `${Math.floor(metrics.oldest_pending_age_seconds / 60)} minutes` },
+      { label: 'Stuck leases', value: String(metrics.stuck_leases) },
+      { label: 'Last 24h claimed', value: String(metrics.events.claimed) },
+      { label: 'Last 24h printed', value: String(metrics.events.printed) },
+      { label: 'Ack failed', value: String(metrics.events.ack_failed) },
+      { label: 'Lease expiries', value: String(metrics.events.lease_expired) },
+      { label: 'Retried', value: String(metrics.events.retried) },
+    ],
+    paragraphs: health.alerts.map(alert => `• ${alert}`),
+    cta: { label: 'Open the print dashboard', url: 'https://madkrapow.com/admin/printing' },
+    tone: 'amber',
+  })
 
   const sent = await sendEmail({
     to,
     subject: '[Admin] Print queue needs attention',
-    html: `
-      <h2>Print queue alert</h2>
-      <ul>${alertItems}</ul>
-      <h3>Current state</h3>
-      <p>
-        Pending: ${metrics.jobs.pending} &middot;
-        Printing: ${metrics.jobs.printing} &middot;
-        Failed: ${metrics.jobs.failed}
-      </p>
-      <h3>Last 24 hours</h3>
-      <p>
-        Claimed: ${metrics.events.claimed} &middot;
-        Printed: ${metrics.events.printed} &middot;
-        Ack failed: ${metrics.events.ack_failed} &middot;
-        Lease expiries: ${metrics.events.lease_expired} &middot;
-        Retried: ${metrics.events.retried}
-      </p>
-      <p>
-        Oldest pending: ${Math.floor(metrics.oldest_pending_age_seconds / 60)} minutes &middot;
-        Stuck leases: ${metrics.stuck_leases}
-      </p>
-      <p><a href="https://madkrapow.com/admin/printing">Open the print dashboard</a></p>
-    `,
+    html,
+    text,
   })
 
   return sent ? 'sent' : 'failed'

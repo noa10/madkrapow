@@ -248,7 +248,7 @@ class ItemQuickViewContent extends ConsumerWidget {
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -256,19 +256,19 @@ class ItemQuickViewContent extends ConsumerWidget {
                         item.item.name,
                         style: Theme.of(context).textTheme.headlineSmall
                             ?.copyWith(
-                              fontSize: 26,
+                              fontSize: 22,
                               fontWeight: FontWeight.w800,
                               height: 1.1,
                               letterSpacing: -0.5,
                             ),
                       ),
                       if (isUnavailable) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         const ItemUnavailableNotice(),
                       ],
                       if (item.item.description != null &&
                           item.item.description!.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         Text(
                           item.item.description!,
                           style: Theme.of(context).textTheme.bodyMedium
@@ -279,7 +279,7 @@ class ItemQuickViewContent extends ConsumerWidget {
                               ),
                         ),
                       ],
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       ItemPriceText(
                         priceCents: item.item.priceCents,
                         promo: promo,
@@ -290,9 +290,9 @@ class ItemQuickViewContent extends ConsumerWidget {
                 ),
               ),
               if (visibleGroups.isNotEmpty)
-                const SliverToBoxAdapter(child: ItemSectionDivider()),
-              ...visibleGroups.map(
-                (group) => SliverToBoxAdapter(
+                const SliverToBoxAdapter(child: SizedBox(height: 6)),
+              for (final group in visibleGroups)
+                SliverToBoxAdapter(
                   child: KeyedSubtree(
                     key: groupKeyFor(group.group.id),
                     child: ItemModifierGroupSection(
@@ -306,8 +306,6 @@ class ItemQuickViewContent extends ConsumerWidget {
                     ),
                   ),
                 ),
-              ),
-              const SliverToBoxAdapter(child: ItemSectionDivider()),
               SliverToBoxAdapter(
                 child: KeyedSubtree(
                   key: instructionsFieldKey,
@@ -320,7 +318,7 @@ class ItemQuickViewContent extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              const SliverToBoxAdapter(child: SizedBox(height: 16)),
             ],
           ),
         ),

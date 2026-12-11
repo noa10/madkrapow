@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <title>Reset your password — Mad Krapow</title>
+  <style>
+    :root { color-scheme: light dark; supported-color-schemes: light dark; }
+    body { margin: 0 !important; padding: 0 !important; }
+    @media (prefers-color-scheme: dark) {
+      .mk-page { background-color: #0b0b0d !important; }
+      .mk-card { background-color: #17171a !important; border-color: #2b2b31 !important; }
+      .mk-ink { color: #f5f3ef !important; }
+      .mk-muted { color: #b3ada4 !important; }
+    }
+    [data-ogsc] .mk-page { background-color: #0b0b0d !important; }
+    [data-ogsc] .mk-card { background-color: #17171a !important; }
+    [data-ogsc] .mk-ink { color: #f5f3ef !important; }
+    [data-ogsc] .mk-muted { color: #b3ada4 !important; }
+  </style>
+</head>
+<body class="mk-page" bgcolor="#efece7" style="margin:0;padding:0;background-color:#efece7;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">Use this link to choose a new password for your Mad Krapow account.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="mk-page" bgcolor="#efece7" style="background-color:#efece7;">
+    <tr>
+      <td align="center" style="padding:28px 12px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="mk-card" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e6e0d6;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td bgcolor="#121214" style="background-color:#121214;padding:22px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="52" valign="middle"><img src="https://madkrapow.com/madkrapow-logo-email.png" width="52" height="52" alt="Mad Krapow" style="display:block;width:52px;height:52px;border-radius:12px;border:0;"></td>
+                  <td valign="middle" style="padding-left:14px;">
+                    <div style="font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:18px;line-height:24px;font-weight:800;letter-spacing:0.1em;color:#ffffff;text-transform:uppercase;">Mad Krapow</div>
+                    <div style="padding-top:3px;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:12px;line-height:16px;letter-spacing:0.04em;color:#b9b2a8;">Fiery wok. Real food.</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr><td bgcolor="#d91b41" style="height:4px;line-height:4px;font-size:0;background-color:#d91b41;">&nbsp;</td></tr>
+          <tr>
+            <td style="padding:34px 32px 30px;">
+              <p style="margin:0 0 10px;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#d91b41;">Account recovery</p>
+              <h1 class="mk-ink" style="margin:0 0 16px;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:26px;line-height:34px;font-weight:800;color:#1c1917;">Reset your password</h1>
+              <p class="mk-ink" style="margin:0 0 14px;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:24px;color:#1c1917;">We received a request to reset the password for your Mad Krapow account. Choose a new password with the button below.</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:28px 0 8px;">
+                <tr>
+                  <td align="center" bgcolor="#d91b41" style="border-radius:10px;background-color:#d91b41;">
+                    <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 28px;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:700;line-height:20px;color:#ffffff;text-decoration:none;border-radius:10px;">Choose a new password</a>
+                  </td>
+                </tr>
+              </table>
+              <p class="mk-muted" style="margin:18px 0 0;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:12px;line-height:19px;color:#6b645c;word-break:break-all;">If the button does not work, paste this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#d91b41;text-decoration:underline;">{{ .ConfirmationURL }}</a></p>
+              <p class="mk-muted" style="margin:18px 0 0;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:13px;line-height:20px;color:#6b645c;">If you didn't request this, you can ignore this email — your password stays unchanged.</p>
+            </td>
+          </tr>
+          <tr><td style="padding:0 32px;"><div style="border-top:1px solid #e6e0d6;line-height:1px;font-size:0;">&nbsp;</div></td></tr>
+          <tr>
+            <td style="padding:22px 32px 28px;">
+              <p class="mk-muted" style="margin:0;font-family:'Plus Jakarta Sans',-apple-system,'Segoe UI',Arial,sans-serif;font-size:12px;line-height:18px;color:#6b645c;">Mad Krapow &middot; Kuala Lumpur, Malaysia<br><a href="https://madkrapow.com" style="color:#6b645c;text-decoration:underline;">madkrapow.com</a> &middot; <a href="mailto:orders@madkrapow.com" style="color:#6b645c;text-decoration:underline;">orders@madkrapow.com</a></p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

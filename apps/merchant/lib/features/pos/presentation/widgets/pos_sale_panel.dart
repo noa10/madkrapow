@@ -76,6 +76,11 @@ class PosSalePanel extends ConsumerWidget {
                       controller: customerNameController,
                       onChanged: notifier.setCustomerName,
                     ),
+                  const SizedBox(height: 12),
+                  _CutleryToggle(
+                    value: sale.includeCutlery,
+                    onChanged: notifier.setIncludeCutlery,
+                  ),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -539,6 +544,46 @@ class _TakeAwayNameField extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Opt-in cutlery, carried on the order as `include_cutlery`.
+class _CutleryToggle extends StatelessWidget {
+  const _CutleryToggle({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface2,
+      shape: const RoundedRectangleBorder(
+        borderRadius: AppRadii.mdRadius,
+        side: BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        value: value,
+        onChanged: onChanged,
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        visualDensity: VisualDensity.compact,
+        secondary: const Icon(
+          Icons.restaurant_menu,
+          size: 16,
+          color: AppColors.muted,
+        ),
+        title: const Text(
+          'Cutlery',
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+        subtitle: const Text(
+          'Include cutlery in the bag',
+          style: TextStyle(fontSize: 11, color: AppColors.muted),
+        ),
+      ),
     );
   }
 }

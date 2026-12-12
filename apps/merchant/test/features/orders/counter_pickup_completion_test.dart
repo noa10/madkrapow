@@ -23,6 +23,10 @@ class MockChannel extends Mock implements RealtimeChannel {}
 
 class MockAutoPrint extends Mock implements AutoPrintService {}
 
+/// A fresh ticket so the kitchen board's 60-minute auto-hide keeps it visible.
+String _recentCreatedAt() =>
+    DateTime.now().subtract(const Duration(minutes: 5)).toIso8601String();
+
 /// A ready counter take-away, as POS creates it.
 OrdersRow _counterPickup({String status = 'ready', String? kitchenStatus}) =>
     OrdersRow.fromJson({
@@ -31,7 +35,7 @@ OrdersRow _counterPickup({String status = 'ready', String? kitchenStatus}) =>
       'status': status,
       'subtotal_cents': 1000,
       'total_cents': 1000,
-      'created_at': DateTime(2026, 11, 27, 18, 0).toIso8601String(),
+      'created_at': _recentCreatedAt(),
       'fulfillment_type': 'asap',
       'source': 'counter',
       'delivery_type': 'self_pickup',
@@ -45,7 +49,7 @@ OrdersRow _webPickup({String status = 'ready'}) => OrdersRow.fromJson({
   'status': status,
   'subtotal_cents': 1000,
   'total_cents': 1000,
-  'created_at': DateTime(2026, 11, 27, 18, 0).toIso8601String(),
+  'created_at': _recentCreatedAt(),
   'fulfillment_type': 'asap',
   'source': 'web',
   'delivery_type': 'self_pickup',
@@ -58,7 +62,7 @@ OrdersRow _grabPickup({String status = 'ready'}) => OrdersRow.fromJson({
   'status': status,
   'subtotal_cents': 1000,
   'total_cents': 1000,
-  'created_at': DateTime(2026, 11, 27, 18, 0).toIso8601String(),
+  'created_at': _recentCreatedAt(),
   'fulfillment_type': 'asap',
   'source': 'grabfood',
   'delivery_type': 'self_pickup',

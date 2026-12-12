@@ -32,6 +32,7 @@ import { getOrderDisplayCode } from '@/lib/utils/order-code';
 import { formatMoney, orderTotalCents } from '@/lib/orders/money';
 import { isCounterPickup, isStaffCompletedPickup } from '@/lib/orders/status';
 import { KITCHEN_COUNTER_PICKUP_STATUSES } from '@/lib/orders/kitchen';
+import { visibleGrabOrderNote } from '@/lib/grabfood/notes';
 import { statusConfigFor } from './utils/order-status';
 import { formatElapsed, ticketAge, type TicketAge } from './utils/ticket-age';
 import type { KitchenItem } from './hooks/useKitchenOrderItems';
@@ -109,7 +110,10 @@ export function KitchenOrderCard({
       : null;
   const statusConfig = statusConfigFor(counterPickupKitchenStatus ?? order.status);
   const currentTime = now ?? new Date();
-  const note = order.notes?.trim();
+  const note =
+    order.source === 'grabfood'
+      ? visibleGrabOrderNote(order.notes)
+      : order.notes?.trim() || null;
   const dishCount = items.reduce((sum, item) => sum + item.quantity, 0);
   const isDelivery = order.delivery_type === 'delivery';
   const isDineIn = order.delivery_type === 'dine_in';

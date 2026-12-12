@@ -140,6 +140,52 @@ void main() {
     expect(container.read(posSaleProvider).reviewRequired, isFalse);
   });
 
+  group('cutlery', () {
+    test('is off by default and the cashier can opt in', () {
+      final container = _container();
+      final notifier = container.read(posSaleProvider.notifier);
+
+      expect(container.read(posSaleProvider).includeCutlery, isFalse);
+
+      notifier.setIncludeCutlery(true);
+      expect(container.read(posSaleProvider).includeCutlery, isTrue);
+
+      notifier.setIncludeCutlery(false);
+      expect(container.read(posSaleProvider).includeCutlery, isFalse);
+    });
+
+    test('resetSale returns cutlery to off for the next customer', () {
+      final container = _container();
+      final notifier = container.read(posSaleProvider.notifier)
+        ..setIncludeCutlery(true)
+        ..addItem(_item('m1'));
+
+      notifier.resetSale();
+
+      expect(container.read(posSaleProvider).includeCutlery, isFalse);
+    });
+
+    test('startTableOrder returns cutlery to off for a fresh round', () {
+      final container = _container();
+      final notifier = container.read(posSaleProvider.notifier)
+        ..setIncludeCutlery(true);
+
+      notifier.startTableOrder(_table, 4);
+
+      expect(container.read(posSaleProvider).includeCutlery, isFalse);
+    });
+
+    test('clearForNewSession returns cutlery to off', () {
+      final container = _container();
+      final notifier = container.read(posSaleProvider.notifier)
+        ..setIncludeCutlery(true);
+
+      notifier.clearForNewSession();
+
+      expect(container.read(posSaleProvider).includeCutlery, isFalse);
+    });
+  });
+
   group('clearForNewSession', () {
     test('wipes table, pax, order type and cart for the next cashier', () {
       final container = _container();

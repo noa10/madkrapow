@@ -9,6 +9,7 @@ import {
   QrCode,
   ShoppingBag,
   Trash2,
+  Utensils,
   UtensilsCrossed,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -41,6 +42,8 @@ interface PosSalePanelProps {
   onPaxChange: (pax: number) => void
   customerName: string
   onCustomerNameChange: (name: string) => void
+  includeCutlery: boolean
+  onIncludeCutleryChange: (include: boolean) => void
   /** Grouped unpaid total at the selected table, if any. */
   pendingTarget: PosSettleTarget | null
   onCollectUnpaid: (target: PosSettleTarget) => void
@@ -76,6 +79,8 @@ export function PosSalePanel({
   onPaxChange,
   customerName,
   onCustomerNameChange,
+  includeCutlery,
+  onIncludeCutleryChange,
   pendingTarget,
   onCollectUnpaid,
   cart,
@@ -240,6 +245,23 @@ export function PosSalePanel({
           />
         </div>
       )}
+
+      <label
+        htmlFor="pos-include-cutlery"
+        className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+      >
+        <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Utensils className="h-4 w-4 text-muted-foreground" />
+          Include cutlery
+        </span>
+        <input
+          id="pos-include-cutlery"
+          type="checkbox"
+          checked={includeCutlery}
+          onChange={(event) => onIncludeCutleryChange(event.target.checked)}
+          className="h-5 w-5 rounded border-white/20 bg-white/5 text-primary focus:ring-primary"
+        />
+      </label>
 
       {/* Cart */}
       <div className="flex min-h-0 flex-1 flex-col">

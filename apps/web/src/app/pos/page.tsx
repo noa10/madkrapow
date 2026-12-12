@@ -90,6 +90,7 @@ export default function PosPage() {
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [pax, setPax] = useState(2)
   const [customerName, setCustomerName] = useState('')
+  const [includeCutlery, setIncludeCutlery] = useState(false)
   const [cart, setCart] = useState<PosCartLine[]>([])
   const [optionsItem, setOptionsItem] = useState<{
     item: PosMenuItem
@@ -274,6 +275,7 @@ export default function PosPage() {
     setCart([])
     setCustomerName('')
     setPaymentMethod('cash')
+    setIncludeCutlery(false)
     setPayNowOpen(false)
     setSubmitError(null)
   }, [])
@@ -316,6 +318,7 @@ export default function PosPage() {
         table_id: orderType === 'dine_in' ? selectedTableId : undefined,
         pax: orderType === 'dine_in' ? pax : undefined,
         customer_name: customerName.trim() || undefined,
+        include_cutlery: includeCutlery,
       })
 
       if (!res.ok) {
@@ -662,6 +665,8 @@ export default function PosPage() {
             onPaxChange={setPax}
             customerName={customerName}
             onCustomerNameChange={setCustomerName}
+            includeCutlery={includeCutlery}
+            onIncludeCutleryChange={setIncludeCutlery}
             pendingTarget={pendingTargetAtTable}
             onCollectUnpaid={(target) => {
               setSettleError(null)

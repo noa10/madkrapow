@@ -34,6 +34,23 @@ beforeEach(() => {
 })
 
 describe('browser receipt', () => {
+  it.each(['grabfood_ticket', 'receipt', 'kitchen_docket'] as const)('keeps Grab remarks without the generated reference on %s', async (type) => {
+    loadPrintOrder.mockResolvedValue({
+      orderNumber: 'MK123', source: 'grabfood', externalOrderNumber: 'GF-611',
+      createdAt: '2026-12-12T05:27:00Z', status: 'preparing',
+      orderNotes: 'GrabFood GF-611 (001411193165-EXAMPLE) · Pack separately',
+      items: [{ name: 'Set Krapow Daging', quantity: 1, priceCents: 1200, notes: 'No egg | Pedas' }],
+      subtotalCents: 1200, totalCents: 1200,
+    })
+    const response = await POST(request(id, type))
+    expect(response.status).toBe(200)
+    const { html } = await response.json()
+    expect(html).not.toContain('001411193165-EXAMPLE')
+    expect(html).toContain('Pack separately')
+    expect(html).toContain('No egg')
+    expect(html).toContain('Pedas')
+  })
+
   it('rejects unauthorized users before loading orders', async () => {
     requireRole.mockResolvedValue({ error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) })
     expect((await POST(request(id))).status).toBe(403)

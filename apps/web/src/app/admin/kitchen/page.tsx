@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Clock, Loader2, ShieldAlert } from 'lucide-react';
 import { useKitchenOrders } from '@/hooks/useKitchenOrders';
 import { useRoleGuard } from '@/hooks/use-role-guard';
-import { isKitchenActive } from './utils/order-status';
+import { isKitchenTicketVisible } from '@/lib/orders/kitchen';
 import { useKitchenOrderItems } from './hooks/useKitchenOrderItems';
 import { KitchenOrderCard } from './KitchenOrderCard';
 
@@ -16,16 +16,25 @@ export default function KitchenDisplayPage() {
     'kitchen',
   ]);
   const { orders, loading, error, hasLoaded, refresh } = useKitchenOrders();
+  // The board stays open all day. Tick the clock so a ticket that crosses the
+  // 60-minute mark leaves the board without waiting for an order update.
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Filter orders to show only active ones for the kitchen. Pending dine-in
   // tickets are included: the diner orders from the table QR and pays at the
-  // counter, but the kitchen starts immediately.
+  // counter, but the kitchen starts immediately. Active tickets older than 60
+  // minutes are hidden, not cancelled or completed.
   const filteredOrders = useMemo(() => {
     if (!loading && orders) {
-      return orders.filter((order) => isKitchenActive(order));
+      return orders.filter((order) => isKitchenTicketVisible(order, now));
     }
     return [];
-  }, [orders, loading]);
+  }, [orders, loading, now]);
 
   // Only the active tickets need their items — no point fetching the board's
   // history. The hook keys on the id set, so realtime order churn is cheap.

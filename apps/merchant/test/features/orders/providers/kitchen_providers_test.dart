@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:madkrapow_merchant/core/utils/order_fields.dart';
 import 'package:madkrapow_merchant/features/orders/data/merchant_order_repository.dart';
 import 'package:madkrapow_merchant/features/orders/providers/kitchen_providers.dart';
+import 'package:madkrapow_merchant/generated/tables/orders.dart';
 
 void main() {
   test('the queue filter mirrors the web kitchen constant', () {
@@ -11,6 +13,59 @@ void main() {
       'and(status.eq.pending,source.eq.counter),'
       'and(status.eq.delivered,source.eq.counter,delivery_type.eq.self_pickup,kitchen_status.in.(paid,preparing))',
     );
+  });
+
+  group('visibleKitchenCards', () {
+    final now = DateTime(2026, 12, 12, 18);
+
+    test('keeps a ticket younger than the auto-hide limit', () {
+      final cards = visibleKitchenCards([
+        _card(createdAt: now.subtract(const Duration(minutes: 59))),
+      ], now: now);
+
+      expect(cards, hasLength(1));
+    });
+
+    test('keeps a ticket exactly at the auto-hide limit', () {
+      final cards = visibleKitchenCards([
+        _card(createdAt: now.subtract(const Duration(minutes: 60))),
+      ], now: now);
+
+      expect(cards, hasLength(1));
+    });
+
+    test('hides a ticket strictly older than the auto-hide limit', () {
+      final cards = visibleKitchenCards([
+        _card(
+          createdAt: now.subtract(
+            const Duration(minutes: 60, seconds: 1),
+          ),
+        ),
+      ], now: now);
+
+      expect(cards, isEmpty);
+    });
+
+    test('hides an old ticket without changing its status', () {
+      final order = _order(
+        createdAt: now.subtract(const Duration(hours: 2)),
+      );
+
+      visibleKitchenCards([
+        KitchenOrderCardData(order: order, items: const []),
+      ], now: now);
+
+      expect(order.status, 'preparing');
+      expect(order.kitchenStatus, isNull);
+    });
+
+    test('keeps dropping tickets the kitchen has finished', () {
+      final cards = visibleKitchenCards([
+        _card(createdAt: now, status: 'completed'),
+      ], now: now);
+
+      expect(cards, isEmpty);
+    });
   });
 
   group('isKitchenActive', () {
@@ -108,5 +163,38 @@ void main() {
         );
       }
     });
+  });
+}
+
+KitchenOrderCardData _card({
+  required DateTime createdAt,
+  String status = 'preparing',
+}) => KitchenOrderCardData(
+  order: _order(createdAt: createdAt, status: status),
+  items: const [],
+);
+
+OrdersRow _order({required DateTime createdAt, String status = 'preparing'}) {
+  final createdAtIso = createdAt.toIso8601String();
+
+  return OrdersRow.fromJson({
+    'id': 'o-$createdAtIso',
+    'order_number': 'TEST001',
+    'status': status,
+    'subtotal_cents': 1200,
+    'delivery_fee_cents': 0,
+    'discount_cents': 0,
+    'total_cents': 1200,
+    'created_at': createdAtIso,
+    'updated_at': createdAtIso,
+    'delivery_type': 'dine_in',
+    'source': 'counter',
+    'fulfillment_type': 'asap',
+    'order_kind': 'standard',
+    'dispatch_status': 'not_ready',
+    'approval_status': 'auto_approved',
+    'hubbo_pos_sync_status': 'pending',
+    'requires_manual_review': false,
+    'include_cutlery': false,
   });
 }

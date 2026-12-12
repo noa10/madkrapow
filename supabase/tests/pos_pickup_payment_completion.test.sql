@@ -11,18 +11,25 @@ INSERT INTO public.menu_items (id, category_id, name, price_cents, is_available)
 INSERT INTO public.restaurant_tables (id, label, is_active) VALUES
   ('f2000000-0000-4000-8000-000000000003', 'POS completion test', true);
 
-CREATE FUNCTION pg_temp.pos_order(p_number text, p_type text, p_method text) RETURNS jsonb
+CREATE FUNCTION pg_temp.pos_order(p_number text, p_type text, p_method text, p_cutlery boolean DEFAULT NULL) RETURNS jsonb
 LANGUAGE sql AS $$
   SELECT public.create_pos_order(NULL,
     jsonb_build_object('order_number', p_number, 'order_type', p_type, 'payment_method', p_method,
       'table_id', CASE WHEN p_type = 'dine_in' THEN 'f2000000-0000-4000-8000-000000000003' ELSE NULL END,
-      'pax', 2, 'total_cents', 1),
+      'pax', 2, 'total_cents', 1) ||
+      jsonb_strip_nulls(jsonb_build_object('include_cutlery', p_cutlery)),
     '[{"menu_item_id":"f2000000-0000-4000-8000-000000000002","quantity":2,"price_cents":1}]'::jsonb);
 $$;
 CREATE TEMP TABLE pos_results AS
 SELECT 'cash' AS method, pg_temp.pos_order('POS-COMP-CASH', 'take_away', 'cash') AS result
-UNION ALL SELECT 'qr_pay', pg_temp.pos_order('POS-COMP-QR', 'take_away', 'qr_pay')
-UNION ALL SELECT 'dine_in', pg_temp.pos_order('POS-COMP-DINE', 'dine_in', 'cash');
+UNION ALL SELECT 'qr_pay', pg_temp.pos_order('POS-COMP-QR', 'take_away', 'qr_pay', false)
+UNION ALL SELECT 'dine_in', pg_temp.pos_order('POS-COMP-DINE', 'dine_in', 'cash', true);
+
+SELECT is((SELECT include_cutlery FROM public.orders WHERE order_number = 'POS-COMP-CASH'), true, 'legacy take-away defaults to cutlery when omitted');
+SELECT is((SELECT include_cutlery FROM public.orders WHERE order_number = 'POS-COMP-QR'), false, 'take-away respects explicit no cutlery');
+SELECT is((SELECT include_cutlery FROM public.orders WHERE order_number = 'POS-COMP-DINE'), true, 'dine-in respects requested cutlery');
+SELECT pg_temp.pos_order('POS-COMP-CUTLERY', 'take_away', 'cash', true);
+SELECT is((SELECT include_cutlery FROM public.orders WHERE order_number = 'POS-COMP-CUTLERY'), true, 'take-away respects requested cutlery');
 
 -- Creation: a counter pickup is completed only after its payment succeeds.
 SELECT is((SELECT count(*) FROM public.orders o JOIN pos_results r ON o.id = (r.result->>'order_id')::uuid WHERE r.method IN ('cash','qr_pay') AND o.source = 'counter' AND o.delivery_type = 'self_pickup' AND o.status = 'delivered'), 2::bigint, 'cash and QR counter pickups are delivered on creation');

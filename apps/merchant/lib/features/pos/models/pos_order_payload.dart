@@ -19,6 +19,8 @@ import 'pos_models.dart';
 ///
 /// `payment_method` is always present; `table_id` and `pax` only ride along
 /// with a dine-in order; `customer_name` only when the cashier typed one.
+/// `include_cutlery` always rides along (the DB column of the same name) so
+/// the server never has to guess whether the cashier offered cutlery.
 Map<String, dynamic> buildPosOrderPayload({
   required List<Map<String, dynamic>> items,
   required PosOrderType orderType,
@@ -26,6 +28,7 @@ Map<String, dynamic> buildPosOrderPayload({
   String? tableId,
   int? pax,
   String? customerName,
+  bool includeCutlery = false,
 }) {
   final name = customerName?.trim() ?? '';
 
@@ -36,5 +39,6 @@ Map<String, dynamic> buildPosOrderPayload({
     if (orderType == PosOrderType.dineIn && tableId != null) 'table_id': tableId,
     if (orderType == PosOrderType.dineIn && pax != null) 'pax': pax,
     if (name.isNotEmpty) 'customer_name': name,
+    'include_cutlery': includeCutlery,
   };
 }

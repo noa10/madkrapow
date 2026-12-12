@@ -40,6 +40,12 @@ const PosOrderSchema = z
     payment_method: z.enum(['cash', 'qr_pay']),
     customer_name: z.string().trim().max(120).optional(),
     notes: z.string().trim().max(500).optional(),
+    /**
+     * The cashier's cutlery choice. Optional so older merchant clients keep
+     * the RPC's legacy default (take-away true, dine-in false); the POS sends
+     * an explicit value on every new order.
+     */
+    include_cutlery: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.order_type === 'dine_in') {
@@ -157,6 +163,7 @@ export async function POST(req: NextRequest) {
       payment_method,
       customer_name,
       notes,
+      include_cutlery,
     } = parsed.data
 
     // The transform above collapses duplicate rows; a crafted payload could
@@ -348,6 +355,10 @@ export async function POST(req: NextRequest) {
               ? customer_name || null
               : customer_name || 'Walk-in',
           notes: notes ?? null,
+          // Omit when not supplied: a JSON null would be read by the RPC as
+          // an explicit false instead of falling back to its order-type
+          // default.
+          ...(include_cutlery === undefined ? {} : { include_cutlery }),
         },
         p_items: priced.map((line) => ({
           menu_item_id: line.menuItem.id,

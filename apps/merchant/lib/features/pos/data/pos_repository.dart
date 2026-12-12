@@ -347,6 +347,7 @@ class PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    bool includeCutlery = false,
   }) => _apiClient.createOrder(
     items: items,
     orderType: orderType,
@@ -354,6 +355,7 @@ class PosRepository {
     tableId: tableId,
     pax: pax,
     customerName: customerName,
+    includeCutlery: includeCutlery,
   );
 
   Future<PosSettleResult> settleOrder(

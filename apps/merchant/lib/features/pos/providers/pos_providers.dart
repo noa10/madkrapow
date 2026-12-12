@@ -74,6 +74,7 @@ class PosSaleState {
     this.customerName = '',
     this.cart = const [],
     this.paymentMethod = PosPaymentMethod.cash,
+    this.includeCutlery = false,
     this.submitting = false,
     this.submitError,
     this.outcomeUncertain = false,
@@ -87,6 +88,9 @@ class PosSaleState {
   final String customerName;
   final List<PosCartLine> cart;
   final PosPaymentMethod paymentMethod;
+
+  /// Opt-in cutlery for this order, sent to the server as `include_cutlery`.
+  final bool includeCutlery;
   final bool submitting;
 
   /// Why the last submit failed, rendered inside the sale panel so the message
@@ -121,6 +125,7 @@ class PosSaleState {
     String? customerName,
     List<PosCartLine>? cart,
     PosPaymentMethod? paymentMethod,
+    bool? includeCutlery,
     bool? submitting,
     Object? submitError = _unset,
     bool? outcomeUncertain,
@@ -136,6 +141,7 @@ class PosSaleState {
       customerName: customerName ?? this.customerName,
       cart: cart ?? this.cart,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      includeCutlery: includeCutlery ?? this.includeCutlery,
       submitting: submitting ?? this.submitting,
       submitError: identical(submitError, _unset)
           ? this.submitError
@@ -225,6 +231,7 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
       cart: const [],
       customerName: '',
       paymentMethod: PosPaymentMethod.cash,
+      includeCutlery: false,
       submitError: null,
       reviewRequired: false,
       reviewMessage: null,
@@ -264,6 +271,10 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
     state = state.copyWith(paymentMethod: method);
   }
 
+  void setIncludeCutlery(bool include) {
+    state = state.copyWith(includeCutlery: include);
+  }
+
   /// Start a new round at an occupied table from the board.
   void startTableOrder(RestaurantTable table, int? tablePax) {
     state = state.copyWith(
@@ -273,6 +284,7 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
       cart: const [],
       customerName: '',
       paymentMethod: PosPaymentMethod.cash,
+      includeCutlery: false,
       submitError: null,
       reviewRequired: false,
       reviewMessage: null,

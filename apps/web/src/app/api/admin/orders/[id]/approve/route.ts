@@ -3,6 +3,7 @@ import Stripe from 'stripe'
 import { z } from 'zod'
 import { env } from '@/lib/validators/env'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '@/lib/stripe/payment-methods'
 import { getStripeConfigIssue } from '@/lib/stripe/config'
 import { requireAdmin } from '@/lib/admin/require-admin'
 
@@ -40,7 +41,7 @@ export async function GET(
     if ('error' in guard) return guard.error as NextResponse<ApproveResult>
 
     if (getStripeConfigIssue()) {
-      return NextResponse.json({ success: false, error: 'Card payment is not available right now.' }, { status: 503 })
+      return NextResponse.json({ success: false, error: 'Stripe payment is not available right now.' }, { status: 503 })
     }
 
     const { id: orderId } = await params
@@ -96,7 +97,7 @@ export async function POST(
     if (stripeIssue) {
       console.warn('[API] Bulk approval blocked; Stripe unavailable:', stripeIssue)
       return NextResponse.json(
-        { success: false, error: 'Card payment is not available right now.' },
+        { success: false, error: 'Stripe payment is not available right now.' },
         { status: 503 }
       )
     }
@@ -247,7 +248,7 @@ export async function POST(
     ]
 
     const session = await stripe.checkout.sessions.create({
-      allowed_payment_method_types: ['card'],
+      allowed_payment_method_types: STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES,
       line_items: lineItems,
       mode: 'payment',
       success_url: `${env.NEXT_PUBLIC_URL}/order/success?orderId=${orderId}&session_id={CHECKOUT_SESSION_ID}`,

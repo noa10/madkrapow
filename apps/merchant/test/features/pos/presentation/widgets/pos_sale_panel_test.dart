@@ -226,6 +226,25 @@ void main() {
     expect(cleared, 1);
   });
 
+  testWidgets('offers an off-by-default cutlery opt-in', (tester) async {
+    final container = await _pump(tester);
+
+    expect(find.text('Cutlery'), findsOneWidget);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+
+    await tester.tap(find.text('Cutlery'));
+    await tester.pump();
+
+    expect(container.read(posSaleProvider).includeCutlery, isTrue);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isTrue,
+    );
+  });
+
   testWidgets('renders a failed submit inside the panel', (tester) async {
     final container = await _pump(tester);
 

@@ -160,6 +160,7 @@ class PosApiClient {
     String? tableId,
     int? pax,
     String? customerName,
+    bool includeCutlery = false,
   }) async {
     final json = await _send(
       'POST',
@@ -171,6 +172,7 @@ class PosApiClient {
         tableId: tableId,
         pax: pax,
         customerName: customerName,
+        includeCutlery: includeCutlery,
       ),
     );
     return PosCreateOrderResult.fromJson(json);

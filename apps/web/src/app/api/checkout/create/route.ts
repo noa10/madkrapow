@@ -4,6 +4,7 @@ import Stripe from 'stripe'
 import { z } from 'zod'
 import { env } from '@/lib/validators/env'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '@/lib/stripe/payment-methods'
 import { ensureFreshStoreHours } from '@/lib/grabfood/store-hours-sync'
 import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 import {
@@ -204,7 +205,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
         return NextResponse.json(
           {
             success: false,
-            error: 'Card payment is not available right now. Please choose another payment method.',
+            error: 'Stripe payment is not available right now. Please choose another payment method.',
             code: 'STRIPE_NOT_CONFIGURED',
           },
           { status: 503 }
@@ -933,7 +934,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
       return NextResponse.json(
         {
           success: false,
-          error: 'Card payment is not available right now. Please choose online banking.',
+          error: 'Stripe payment is not available right now. Please choose online banking.',
           code: 'STRIPE_NOT_CONFIGURED',
         },
         { status: 503 }
@@ -995,7 +996,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<CheckoutResul
     }
 
     const session = await stripe.checkout.sessions.create({
-      allowed_payment_method_types: ['card'],
+      allowed_payment_method_types: STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES,
       line_items: lineItems,
       mode: 'payment',
       discounts: stripeCouponIds.length > 0

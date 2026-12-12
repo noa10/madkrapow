@@ -54,6 +54,7 @@ class _PendingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    bool includeCutlery = false,
   }) => pending.future;
 }
 
@@ -68,6 +69,7 @@ class _FailingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    bool includeCutlery = false,
   }) async {
     calls++;
     throw const PosApiException(message: 'Server error', statusCode: 500);
@@ -78,6 +80,7 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
   _SuccessfulOrderRepository({this.orderStatus});
 
   final String? orderStatus;
+  bool? lastIncludeCutlery;
 
   @override
   Future<PosCreateOrderResult> createOrder({
@@ -87,16 +90,20 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
-  }) async => PosCreateOrderResult(
-    orderId: 'o1',
-    orderNumber: 'MK-1',
-    displayCode: 'MK-1',
-    totalCents: 1250,
-    status: 'paid',
-    tableLabel: null,
-    pax: null,
-    orderStatus: orderStatus,
-  );
+    bool includeCutlery = false,
+  }) async {
+    lastIncludeCutlery = includeCutlery;
+    return PosCreateOrderResult(
+      orderId: 'o1',
+      orderNumber: 'MK-1',
+      displayCode: 'MK-1',
+      totalCents: 1250,
+      status: 'paid',
+      tableLabel: null,
+      pax: null,
+      orderStatus: orderStatus,
+    );
+  }
 }
 
 class _ClosingRepository extends Fake implements PosRepository {
@@ -748,9 +755,32 @@ void main() {
     expect(find.textContaining('Order MK-1 paid'), findsOneWidget);
     expect(find.textContaining('· completed'), findsNothing);
   });
+
+  testWidgets('a cutlery opt-in reaches the create request', (tester) async {
+    final repository = _SuccessfulOrderRepository();
+    final container = await _pumpTakeAwaySale(tester, repository);
+
+    container.read(posSaleProvider.notifier).setIncludeCutlery(true);
+    await tester.pump();
+
+    await _submitCashSale(tester);
+
+    expect(repository.lastIncludeCutlery, isTrue);
+  });
+
+  testWidgets('cutlery stays off when the cashier does not opt in', (
+    tester,
+  ) async {
+    final repository = _SuccessfulOrderRepository();
+    await _pumpTakeAwaySale(tester, repository);
+
+    await _submitCashSale(tester);
+
+    expect(repository.lastIncludeCutlery, isFalse);
+  });
 }
 
-Future<void> _pumpTakeAwaySale(
+Future<ProviderContainer> _pumpTakeAwaySale(
   WidgetTester tester,
   PosRepository repository,
 ) async {
@@ -788,6 +818,7 @@ Future<void> _pumpTakeAwaySale(
     ..setCustomerName('Aina')
     ..addItem(_item);
   await tester.pump();
+  return container;
 }
 
 Future<void> _submitCashSale(WidgetTester tester) async {

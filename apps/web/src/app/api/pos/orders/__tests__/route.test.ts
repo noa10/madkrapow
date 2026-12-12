@@ -245,6 +245,40 @@ describe('POST /api/pos/orders', () => {
   })
 
   it.each([
+    ['take_away', false],
+    ['take_away', true],
+    ['dine_in', true],
+  ] as const)('forwards the %s cutlery choice (%s) to the RPC', async (orderType, includeCutlery) => {
+    const client = buildMockClient({ rpcTotal: 1250 })
+    requireRoleMock.mockResolvedValue({ user: { id: 'u' }, supabase: client })
+
+    const res = await POST(makeRequest({
+      items: [{ menu_item_id: SET_KRAPOW, quantity: 1 }],
+      order_type: orderType,
+      payment_method: 'cash',
+      include_cutlery: includeCutlery,
+      ...(orderType === 'dine_in' ? { table_id: TABLE_ID, pax: 2 } : {}),
+    }) as never)
+
+    expect(res.status).toBe(201)
+    expect(client.rpcCalls[0].args.p_order).toMatchObject({
+      include_cutlery: includeCutlery,
+    })
+  })
+
+  it('omits cutlery when the caller did not choose so the RPC default applies', async () => {
+    const client = buildMockClient({ rpcTotal: 1250 })
+    requireRoleMock.mockResolvedValue({ user: { id: 'u' }, supabase: client })
+
+    await POST(makeRequest({
+      items: [{ menu_item_id: SET_KRAPOW, quantity: 1 }],
+      payment_method: 'cash',
+    }) as never)
+
+    expect(client.rpcCalls[0].args.p_order).not.toHaveProperty('include_cutlery')
+  })
+
+  it.each([
     ['take_away', 'cash', 'delivered'],
     ['take_away', 'qr_pay', 'delivered'],
     ['dine_in', 'cash', 'paid'],

@@ -97,5 +97,26 @@ void main() {
 
       expect(payload['items'], _items);
     });
+
+    test('sends include_cutlery false unless the cashier opted in', () {
+      final payload = buildPosOrderPayload(
+        items: _items,
+        orderType: PosOrderType.takeAway,
+        paymentMethod: PosPaymentMethod.cash,
+      );
+
+      expect(payload['include_cutlery'], isFalse);
+    });
+
+    test('carries the cutlery opt-in on the existing DB field name', () {
+      final payload = buildPosOrderPayload(
+        items: _items,
+        orderType: PosOrderType.takeAway,
+        paymentMethod: PosPaymentMethod.cash,
+        includeCutlery: true,
+      );
+
+      expect(payload['include_cutlery'], isTrue);
+    });
   });
 }

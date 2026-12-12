@@ -4,6 +4,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../../../core/utils/order_code.dart';
 import '../../../../core/utils/order_fields.dart';
+import '../../../../core/utils/order_notes.dart';
 import '../../../../core/utils/time_formatter.dart';
 import '../../../../generated/tables/orders.dart';
 import '../../data/merchant_order_repository.dart';
@@ -64,7 +65,7 @@ class KitchenOrderCard extends StatelessWidget {
     final theme = Theme.of(context);
     final statusColor = AppStatusColors.of(_ticketStatus(order)).foreground;
     final currentTime = now ?? DateTime.now();
-    final note = order.notes?.trim();
+    final note = visibleOrderNote(notes: order.notes, source: order.source);
 
     return Card(
       elevation: 0,

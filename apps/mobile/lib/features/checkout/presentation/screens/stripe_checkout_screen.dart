@@ -4,6 +4,14 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../../../config/routes.dart';
 
+@visibleForTesting
+String orderSuccessLocation(String orderId) {
+  return Uri(
+    path: AppRoutes.orderSuccess,
+    queryParameters: {'orderId': orderId},
+  ).toString();
+}
+
 class StripeCheckoutScreen extends StatefulWidget {
   const StripeCheckoutScreen({super.key, required this.checkoutUrl});
 
@@ -52,14 +60,15 @@ class _StripeCheckoutScreenState extends State<StripeCheckoutScreen> {
           onNavigationRequest: (request) {
             final url = request.url;
 
-            // Payment success — redirect to order detail
+            // Payment success — show the confirming screen while async
+            // methods such as FPX settle.
             if (_isSuccessUrl(url)) {
               if (!_navigated) {
                 _navigated = true;
                 final uri = Uri.parse(url);
                 final orderId = uri.queryParameters['orderId'];
                 if (orderId != null) {
-                  _goToOrderDetail(orderId);
+                  _goToOrderSuccess(orderId);
                 } else {
                   _goToOrders();
                 }
@@ -83,9 +92,9 @@ class _StripeCheckoutScreenState extends State<StripeCheckoutScreen> {
       ..loadRequest(Uri.parse(widget.checkoutUrl));
   }
 
-  void _goToOrderDetail(String orderId) {
+  void _goToOrderSuccess(String orderId) {
     if (!mounted) return;
-    context.go('/orders/$orderId');
+    context.go(orderSuccessLocation(orderId));
   }
 
   void _goToOrders() {

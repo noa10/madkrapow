@@ -6,6 +6,7 @@ import { env } from '@/lib/validators/env'
 import { ensureFreshStoreHours } from '@/lib/grabfood/store-hours-sync'
 import { STORE_SETTINGS_CACHE_TAG } from '@/lib/storefront/cache-tags'
 import { STRIPE_API_VERSION } from '@/lib/stripe/api-version'
+import { STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES } from '@/lib/stripe/payment-methods'
 import { getStripeConfigIssue } from '@/lib/stripe/config'
 import { createServerClient } from '@supabase/ssr'
 import { findOrCreateBotCustomer } from '@/lib/bots/customer'
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
       return NextResponse.json(
         {
           success: false,
-          error: 'Card payment is not available right now.',
+          error: 'Stripe payment is not available right now.',
           code: 'STRIPE_NOT_CONFIGURED',
         },
         { status: 503 }
@@ -490,7 +491,7 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
     }
 
     const session = await stripe.checkout.sessions.create({
-      allowed_payment_method_types: ['card'],
+      allowed_payment_method_types: STRIPE_CHECKOUT_PAYMENT_METHOD_TYPES,
       line_items: lineItems,
       mode: 'payment',
       success_url: `${env.NEXT_PUBLIC_URL}/order/success?orderId=${order.id}&session_id={CHECKOUT_SESSION_ID}&source=bot`,

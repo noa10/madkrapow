@@ -360,6 +360,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             pax: sale.orderType == PosOrderType.dineIn ? sale.pax : null,
             paymentMethod: sale.paymentMethod,
             customerName: customerName.isEmpty ? null : customerName,
+            includeCutlery: sale.includeCutlery,
           );
 
       // A response from an old cashier must not touch the next cashier's

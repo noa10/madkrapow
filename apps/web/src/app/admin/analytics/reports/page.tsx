@@ -61,7 +61,7 @@ interface MenuItem {
  * the fallback only when neither gateway left an identifier on the order.
  */
 function paymentMethodLabel(order: Order): string {
-  if (order.stripe_payment_intent_id) return "Card (Stripe)";
+  if (order.stripe_payment_intent_id) return "Stripe (Card/GrabPay/FPX)";
   if (order.billplz_bill_id) return "Billplz (FPX)";
   return "Cash";
 }
@@ -197,12 +197,12 @@ export default function SalesReportsPage() {
       percentage: totalRevenue > 0 ? ((categoryRevenue[cat.id] || 0) / totalRevenue) * 100 : 0,
     })) || [];
 
-    const cardPayments = orders.filter(o => o.stripe_payment_intent_id).length;
+    const stripePayments = orders.filter(o => o.stripe_payment_intent_id).length;
     const billplzPayments = orders.filter(o => o.billplz_bill_id).length;
     const cashPayments = orders.filter(
       o => !o.stripe_payment_intent_id && !o.billplz_bill_id,
     ).length;
-    const cardRevenue = orders.filter(o => o.stripe_payment_intent_id).reduce((sum, o) => sum + o.total_cents, 0);
+    const stripeRevenue = orders.filter(o => o.stripe_payment_intent_id).reduce((sum, o) => sum + o.total_cents, 0);
     const billplzRevenue = orders.filter(o => o.billplz_bill_id).reduce((sum, o) => sum + o.total_cents, 0);
     const cashRevenue = orders.filter(
       o => !o.stripe_payment_intent_id && !o.billplz_bill_id,
@@ -216,7 +216,7 @@ export default function SalesReportsPage() {
       totalDiscounts,
       categoryBreakdown: categoryBreakdown.sort((a, b) => b.revenue - a.revenue),
       paymentMethodBreakdown: [
-        { method: "Card (Stripe)", count: cardPayments, revenue: cardRevenue },
+        { method: "Stripe (Card/GrabPay/FPX)", count: stripePayments, revenue: stripeRevenue },
         { method: "Billplz (FPX)", count: billplzPayments, revenue: billplzRevenue },
         { method: "Cash", count: cashPayments, revenue: cashRevenue },
       ],
@@ -349,7 +349,7 @@ export default function SalesReportsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Methods</SelectItem>
-                  <SelectItem value="card">Card (Stripe)</SelectItem>
+                  <SelectItem value="card">Stripe (Card/GrabPay/FPX)</SelectItem>
                   <SelectItem value="billplz">Billplz (FPX)</SelectItem>
                   <SelectItem value="cash">Cash</SelectItem>
                 </SelectContent>

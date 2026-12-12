@@ -18,7 +18,7 @@ describe('PaymentMethodSelector', () => {
   it('renders every offered method as a radio card', () => {
     const html = render()
 
-    expect(html).toContain('Card (Stripe)')
+    expect(html).toContain('Card, GrabPay or FPX (Stripe)')
     expect(html).toContain('FPX Online Banking (Billplz)')
     expect(html.match(/name="payment-method"/g)).toHaveLength(2)
     expect(html).toContain('value="stripe"')
@@ -37,7 +37,7 @@ describe('PaymentMethodSelector', () => {
       PAYMENT_METHOD_OPTIONS.filter((option) => option.id === 'stripe'),
     )
 
-    expect(html).toContain('Card (Stripe)')
+    expect(html).toContain('Card, GrabPay or FPX (Stripe)')
     expect(html).not.toContain('Billplz')
   })
 })

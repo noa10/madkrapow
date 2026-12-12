@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
-import { Armchair, Loader2, Printer, Plus } from 'lucide-react'
+import { Armchair, Loader2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
@@ -14,6 +14,7 @@ import { tableQrUrl } from '@/lib/pos/tables'
 import type { TableWithToken } from '@/lib/pos/types'
 import { TableCard } from './components/TableCard'
 import { TableFormModal } from './components/TableFormModal'
+import { TablesPageHeader } from './components/TablesPageHeader'
 
 export default function AdminTablesPage() {
   const { hasAccess, isLoading: accessLoading } = useRoleGuard(['admin', 'manager'])
@@ -147,35 +148,14 @@ export default function AdminTablesPage() {
     <>
       <div className="print:hidden">
         <div className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-          <header className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="font-display text-2xl font-bold text-foreground md:text-3xl">
-                Tables
-              </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Manage the floor plan and print a QR code for every table.
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => window.print()}
-                disabled={activeTables.length === 0}
-              >
-                <Printer className="h-4 w-4" />
-                Print QR sheet
-              </Button>
-              <Button
-                onClick={() => {
-                  setEditing(null)
-                  setFormOpen(true)
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Add table
-              </Button>
-            </div>
-          </header>
+          <TablesPageHeader
+            printDisabled={activeTables.length === 0}
+            onPrint={() => window.print()}
+            onAdd={() => {
+              setEditing(null)
+              setFormOpen(true)
+            }}
+          />
 
           <Card className="border-border bg-card">
             <CardContent className="flex items-start gap-3 pt-4">

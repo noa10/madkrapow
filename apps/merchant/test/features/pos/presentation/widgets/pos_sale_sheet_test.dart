@@ -12,6 +12,7 @@ Future<void> _pumpSheet(
   WidgetTester tester, {
   double height = _screenHeight,
   VoidCallback? onClose,
+  Widget child = const SizedBox.expand(key: Key('sheet-child')),
 }) async {
   tester.view.physicalSize = Size(800, height);
   tester.view.devicePixelRatio = 1;
@@ -21,10 +22,7 @@ Future<void> _pumpSheet(
     MaterialApp(
       home: Scaffold(
         resizeToAvoidBottomInset: false,
-        body: PosSaleSheet(
-          onClose: onClose ?? () {},
-          child: const SizedBox.expand(key: Key('sheet-child')),
-        ),
+        body: PosSaleSheet(onClose: onClose ?? () {}, child: child),
       ),
     ),
   );
@@ -36,6 +34,57 @@ double _childHeight(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('centered handle and downward dismissal from empty space', (
+    tester,
+  ) async {
+    var closes = 0;
+    await _pumpSheet(tester, onClose: () => closes++);
+    expect(
+      tester.getCenter(find.byKey(const Key('pos-sale-sheet-handle'))).dx,
+      400,
+    );
+    await tester.drag(
+      find.byKey(const Key('sheet-child')),
+      const Offset(0, 40),
+    );
+    await tester.pumpAndSettle();
+    expect(closes, 0);
+    await tester.drag(
+      find.byKey(const Key('sheet-child')),
+      const Offset(0, 200),
+    );
+    expect(closes, 1);
+  });
+
+  testWidgets('scroll back to top before dismissing, footer always dismisses', (
+    tester,
+  ) async {
+    var closes = 0;
+    await _pumpSheet(
+      tester,
+      onClose: () => closes++,
+      child: Column(
+        children: [
+          Expanded(child: ListView(children: const [SizedBox(height: 2400)])),
+          TextButton(onPressed: () {}, child: const Text('Footer')),
+        ],
+      ),
+    );
+    final list = find.byType(ListView);
+    await tester.drag(list, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    await tester.drag(list, const Offset(0, 350));
+    await tester.pumpAndSettle();
+    expect(closes, 0);
+    await tester.drag(list, const Offset(0, 200));
+    await tester.pumpAndSettle();
+    expect(closes, 1);
+    await tester.drag(list, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Footer'), const Offset(0, 200));
+    expect(closes, 2);
+  });
+
   testWidgets('tapping the handle toggles between full and half height', (
     tester,
   ) async {
@@ -53,10 +102,9 @@ void main() {
     expect(_childHeight(tester), closeTo(_halfHeight, 0.1));
   });
 
-  testWidgets('a fast fling snaps to the expanded and collapsed fractions', (
-    tester,
-  ) async {
-    await _pumpSheet(tester);
+  testWidgets('fling up expands and fling down dismisses', (tester) async {
+    var closes = 0;
+    await _pumpSheet(tester, onClose: () => closes++);
     final handle = find.byKey(const Key('pos-sale-sheet-handle'));
 
     await tester.fling(handle, const Offset(0, -400), 1200);
@@ -65,7 +113,7 @@ void main() {
 
     await tester.fling(handle, const Offset(0, 400), 1200);
     await tester.pumpAndSettle();
-    expect(_childHeight(tester), closeTo(_halfHeight, 0.1));
+    expect(closes, 1);
   });
 
   testWidgets('a cancelled drag snaps back to the nearest fraction', (
@@ -84,7 +132,7 @@ void main() {
     await gesture.cancel();
     await tester.pumpAndSettle();
 
-    expect(_childHeight(tester), closeTo(_halfHeight, 0.1));
+    expect(_childHeight(tester), closeTo(_defaultHeight, 0.1));
   });
 
   testWidgets('the keyboard reduces the space the sheet can use', (

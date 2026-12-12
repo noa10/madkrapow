@@ -13,6 +13,7 @@ import {
   ExternalLink,
   CheckCircle,
   Circle,
+  CreditCard,
   Loader2,
 } from 'lucide-react'
 import { getBrowserClient } from '@/lib/supabase/client'
@@ -22,6 +23,7 @@ import { ProviderBadges } from '@/components/orders/ProviderBadges'
 import dynamic from 'next/dynamic'
 import { getOrderDisplayCode } from '@/lib/utils/order-code'
 import { orderSubtotalCents, orderTotalCents } from '@/lib/orders/money'
+import { getResumePayment } from '@/lib/orders/resume-payment'
 import { PageContainer } from '@/components/layout/PageContainer'
 import {
   STATUS_FLOW_STEPS,
@@ -105,6 +107,7 @@ interface Order {
   created_at: string
   delivery_type: string
   fulfillment_type: string
+  payment_method: string | null
   scheduled_for: string | null
   order_kind: string
   approval_status: string
@@ -396,6 +399,11 @@ export default function OrderTrackingPage() {
   const isCancelled = order.status === 'cancelled'
   const isDelivered = order.status === 'delivered'
   const currentStepIndex = getStepIndex(order.status)
+  const resumePayment = getResumePayment({
+    status: order.status,
+    payment_method: order.payment_method,
+    billplz_bill_id: order.billplz_bill_id,
+  })
 
   return (
     <ClientPageShell>
@@ -493,6 +501,24 @@ export default function OrderTrackingPage() {
                 {isCancelled && (
                   <div className="p-4 bg-red-500/10 rounded-lg">
                     <p className="font-medium text-red-400">This order has been cancelled.</p>
+                  </div>
+                )}
+
+                {/* Resume Payment: the gateway redirect ended without a payment */}
+                {resumePayment && (
+                  <div className="p-4 bg-amber-500/10 rounded-lg mt-5">
+                    <p className="font-medium text-amber-400">Payment not confirmed yet</p>
+                    <p className="text-sm text-amber-400/80 mt-1">
+                      Your payment did not go through. You can safely try again — you are only
+                      charged after the bank approves it.
+                    </p>
+                    <a
+                      href={resumePayment.href}
+                      className="flex items-center justify-center gap-2 w-full p-3 mt-3 bg-primary text-primary-foreground rounded-lg hover:opacity-90 transition-opacity"
+                    >
+                      <CreditCard className="h-4 w-4" />
+                      {resumePayment.label}
+                    </a>
                   </div>
                 )}
 

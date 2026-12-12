@@ -9,6 +9,7 @@
  */
 
 import { EscPosBuilder, CHARS_PER_LINE } from './escpos'
+import { visibleGrabOrderNote } from '../grabfood/notes'
 import type { CharsPerLine } from './escpos'
 import { LOGO_RASTER } from './logo-raster'
 import { formatStorePhone, includedTaxCents } from './store-settings'
@@ -136,6 +137,11 @@ function splitNotes(notes: string | undefined): string[] {
     .filter(Boolean)
 }
 
+function orderNoteLines(order: PrintOrder): PrintLine[] {
+  const note = order.source === 'grabfood' ? visibleGrabOrderNote(order.orderNotes) : order.orderNotes
+  return note ? [{ kind: 'text', text: `NOTE: ${note}`, style: { bold: true } }] : []
+}
+
 function itemLines(order: PrintOrder, withPrices: boolean, receiptDetails = withPrices): PrintLine[] {
   const lines: PrintLine[] = []
   for (const item of order.items) {
@@ -179,16 +185,10 @@ export function buildKitchenDocket(order: PrintOrder, options: { reprint?: boole
   lines.push({ kind: 'divider' })
   const totalItems = order.items.reduce((sum, item) => sum + item.quantity, 0)
   lines.push({ kind: 'columns', label: 'Total items', value: String(totalItems) })
-  // The kitchen packs the bag from this docket, so the stored cutlery choice
-  // has to be here. Every source persists a value (POS takeaway derives true,
-  // dine-in false); null only when the loader could not read one, and then
-  // the docket prints nothing rather than a misleading default.
   if (order.cutleryRequested != null) {
     lines.push({ kind: 'text', text: `CUTLERY: ${order.cutleryRequested ? 'YES' : 'NO'}`, style: { bold: true } })
   }
-  if (order.orderNotes) {
-    lines.push({ kind: 'text', text: `NOTE: ${order.orderNotes}`, style: { bold: true } })
-  }
+  lines.push(...orderNoteLines(order))
   lines.push({ kind: 'blank' }, { kind: 'blank' })
   return { type: 'kitchen_docket', lines }
 }
@@ -208,9 +208,7 @@ export function buildGrabfoodTicket(order: PrintOrder, options: { reprint?: bool
   lines.push(...itemLines(order, false))
   lines.push({ kind: 'divider' })
   lines.push({ kind: 'text', text: 'Prepare for Grab driver pickup', style: { bold: true } })
-  if (order.orderNotes) {
-    lines.push({ kind: 'text', text: `NOTE: ${order.orderNotes}`, style: { bold: true } })
-  }
+  lines.push(...orderNoteLines(order))
   lines.push({ kind: 'blank' }, { kind: 'blank' })
   return { type: 'grabfood_ticket', lines }
 }
@@ -277,6 +275,7 @@ export function buildReceipt(
   }
   lines.push({ kind: 'divider' })
   lines.push(...itemLines(order, true))
+  if (order.source === 'grabfood') lines.push(...orderNoteLines(order))
   lines.push({ kind: 'divider' })
 
   lines.push({ kind: 'columns', label: 'Subtotal', value: formatCents(order.subtotalCents) })

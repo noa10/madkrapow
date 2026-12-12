@@ -151,6 +151,31 @@ describe('KitchenOrderCard', () => {
     expect(render(makeOrder({ notes: null }))).not.toContain('ORDER NOTE')
   })
 
+  it('hides the synthetic Grab order reference while keeping item remarks', () => {
+    const html = render(
+      makeOrder({
+        source: 'grabfood',
+        notes: 'GrabFood GF-611 (1712345678901234567)',
+      }),
+      [makeItem({ notes: 'Less oil please' })]
+    )
+    expect(html).not.toContain('ORDER NOTE')
+    expect(html).not.toContain('GF-611')
+    expect(html).toContain('Note: Less oil please')
+  })
+
+  it('keeps a genuine remark appended after the synthetic Grab reference', () => {
+    const html = render(
+      makeOrder({
+        source: 'grabfood',
+        notes: 'GrabFood GF-611 (1712345678901234567) · extra spicy',
+      })
+    )
+    expect(html).toContain('ORDER NOTE')
+    expect(html).toContain('extra spicy')
+    expect(html).not.toContain('1712345678901234567')
+  })
+
   it('renders the cutlery flag when cutlery is requested', () => {
     expect(render(makeOrder({ include_cutlery: true }))).toContain(
       'Cutlery requested'

@@ -38,22 +38,38 @@ bool isKitchenActive({
   return deliveryType == 'dine_in' || source == 'counter';
 }
 
+/// Tickets older than this drop off the kitchen board.
+///
+/// A ticket left over from a previous shift is not actionable; hiding it keeps
+/// the pass focused. The limit is evaluated on the client and never writes the
+/// order, so status and reporting are untouched.
+const kitchenAutoHideAfterMinutes = 60;
+
 /// The tickets to draw, dropping any that finished while the board was open.
 ///
 /// The queue query already excludes them, but a realtime refresh can race a
-/// kitchen tap, so the render path filters as well.
+/// kitchen tap, so the render path filters as well. A ticket strictly older
+/// than [kitchenAutoHideAfterMinutes] is hidden without changing its status.
 List<KitchenOrderCardData> visibleKitchenCards(
-  List<KitchenOrderCardData> cards,
-) => [
-  for (final card in cards)
-    if (isKitchenActive(
-      status: card.order.status,
-      deliveryType: card.order.deliveryType,
-      source: card.order.source,
-      kitchenStatus: card.order.kitchenStatus,
-    ))
-      card,
-];
+  List<KitchenOrderCardData> cards, {
+  DateTime? now,
+}) {
+  final cutoff = (now ?? DateTime.now()).subtract(
+    const Duration(minutes: kitchenAutoHideAfterMinutes),
+  );
+
+  return [
+    for (final card in cards)
+      if (isKitchenActive(
+            status: card.order.status,
+            deliveryType: card.order.deliveryType,
+            source: card.order.source,
+            kitchenStatus: card.order.kitchenStatus,
+          ) &&
+          !card.order.createdAt.isBefore(cutoff))
+        card,
+  ];
+}
 
 /// An active kitchen ticket: the order plus the items and addons to cook.
 class KitchenOrderCardData {

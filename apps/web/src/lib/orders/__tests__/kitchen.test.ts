@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { isKitchenActive, KITCHEN_QUEUE_OR_FILTER } from '../kitchen'
+import {
+  isKitchenActive,
+  isKitchenTicketVisible,
+  KITCHEN_AUTO_HIDE_AFTER_MINUTES,
+  KITCHEN_QUEUE_OR_FILTER,
+} from '../kitchen'
 import { generateOrderNumber } from '../order-number'
 
 describe('isKitchenActive', () => {
@@ -58,6 +63,50 @@ describe('isKitchenActive', () => {
     expect(KITCHEN_QUEUE_OR_FILTER).toContain(
       'and(status.eq.delivered,source.eq.counter,delivery_type.eq.self_pickup,kitchen_status.in.(paid,preparing))'
     )
+  })
+})
+
+describe('isKitchenTicketVisible', () => {
+  const NOW = new Date('2026-12-12T16:00:00.000Z')
+  const cutoff = new Date(
+    NOW.getTime() - KITCHEN_AUTO_HIDE_AFTER_MINUTES * 60_000
+  )
+  const activeAt = (createdAt: string | Date) => ({
+    status: 'preparing',
+    created_at: createdAt,
+  })
+
+  it('auto-hides kitchen tickets after 60 minutes', () => {
+    expect(KITCHEN_AUTO_HIDE_AFTER_MINUTES).toBe(60)
+  })
+
+  it('keeps an active ticket until it is strictly older than the cutoff', () => {
+    expect(isKitchenTicketVisible(activeAt(cutoff), NOW)).toBe(true)
+    expect(
+      isKitchenTicketVisible(activeAt(new Date(cutoff.getTime() + 1)), NOW)
+    ).toBe(true)
+    expect(
+      isKitchenTicketVisible(activeAt(new Date(cutoff.getTime() - 1)), NOW)
+    ).toBe(false)
+  })
+
+  it('still applies the kitchen-active status rules', () => {
+    expect(
+      isKitchenTicketVisible({ status: 'delivered', created_at: cutoff }, NOW)
+    ).toBe(false)
+    expect(
+      isKitchenTicketVisible({ status: 'pending', created_at: cutoff }, NOW)
+    ).toBe(false)
+  })
+
+  it('keeps a ticket with an unreadable timestamp visible', () => {
+    expect(isKitchenTicketVisible({ status: 'preparing' }, NOW)).toBe(true)
+    expect(
+      isKitchenTicketVisible(
+        { status: 'preparing', created_at: 'not-a-date' },
+        NOW
+      )
+    ).toBe(true)
   })
 })
 

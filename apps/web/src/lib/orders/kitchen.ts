@@ -53,6 +53,45 @@ export function isKitchenActive(order: {
 }
 
 /**
+ * Tickets older than this leave the board even when their status never moved.
+ * They are hidden only — the order row and its status are left untouched so
+ * reports and the order history still see the real state.
+ */
+export const KITCHEN_AUTO_HIDE_AFTER_MINUTES = 60
+const KITCHEN_AUTO_HIDE_AFTER_MS = KITCHEN_AUTO_HIDE_AFTER_MINUTES * 60_000
+
+function toEpochMs(value: Date | string | null | undefined): number | null {
+  if (value == null) return null
+  const ms = value instanceof Date ? value.getTime() : new Date(value).getTime()
+  return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * Whether the ticket still belongs on the board at `now`.
+ *
+ * Visibility is the kitchen-active status rule plus a 60-minute age cap. The
+ * cap is strict: a ticket exactly 60 minutes old is still visible and it
+ * disappears on the next tick. A missing or unreadable `created_at` keeps the
+ * ticket visible rather than silently hiding food that needs cooking.
+ */
+export function isKitchenTicketVisible(
+  order: {
+    status: string
+    delivery_type?: string | null
+    source?: string | null
+    kitchen_status?: string | null
+    created_at?: Date | string | null
+  },
+  now: Date | number
+): boolean {
+  if (!isKitchenActive(order)) return false
+  const createdMs = toEpochMs(order.created_at)
+  if (createdMs == null) return true
+  const nowMs = now instanceof Date ? now.getTime() : now
+  return nowMs - createdMs <= KITCHEN_AUTO_HIDE_AFTER_MS
+}
+
+/**
  * PostgREST `or=` expression matching {@link isKitchenActive}, so the initial
  * fetch cannot be crowded out by completed orders or abandoned checkouts.
  */

@@ -163,6 +163,51 @@ void main() {
       expect(find.textContaining('allergy peanuts'), findsOneWidget);
     });
 
+    testWidgets('hides the synthetic GrabFood reference order note', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        order: _order(
+          source: 'grabfood',
+          notes: 'GrabFood GF-611 (2409123456789012345)',
+        ),
+      );
+
+      expect(find.byIcon(Icons.sticky_note_2_outlined), findsNothing);
+      expect(find.textContaining('2409123456789012345'), findsNothing);
+    });
+
+    testWidgets('keeps a genuine GrabFood remark while hiding the reference', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        order: _order(
+          source: 'grabfood',
+          notes:
+              'GrabFood GF-611 (2409123456789012345) · Less spicy, '
+              'no cutlery please',
+        ),
+      );
+
+      expect(find.textContaining('Less spicy, no cutlery please'), findsOneWidget);
+      expect(find.textContaining('2409123456789012345'), findsNothing);
+    });
+
+    testWidgets('keeps GrabFood item remarks', (tester) async {
+      await _pump(
+        tester,
+        order: _order(
+          source: 'grabfood',
+          notes: 'GrabFood GF-611 (2409123456789012345)',
+        ),
+        items: [_item(name: 'Nasi Goreng', notes: 'Pedas')],
+      );
+
+      expect(find.text('Note: Pedas'), findsOneWidget);
+    });
+
     testWidgets('omits the order note when there is none', (tester) async {
       await _pump(tester, order: _order(notes: null));
 

@@ -395,7 +395,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
   const totalItems = order.order_items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
       {error && <p role="alert" className="text-red-600">Could not refresh order: {error}</p>}
       {paymentClaimedByDiner === null && (
         <div role="alert" className="text-red-600">
@@ -404,28 +404,28 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         </div>
       )}
       <fieldset disabled={paymentClaimedByDiner === null} className="space-y-6 min-w-0">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="sm" asChild>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
+        <Button variant="outline" size="sm" className="self-start max-md:h-10 md:self-center" asChild>
           <Link href="/admin/orders">
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back
           </Link>
         </Button>
-        <div>
+        <div className="min-w-0 md:flex-1">
           <h1 className="text-2xl font-bold">{getOrderDisplayCode(order)}</h1>
-          <p className="text-xs text-muted-foreground/60 font-mono mt-0.5">
-            System ID: {order.id}
+          <p className="text-xs text-muted-foreground font-mono mt-0.5">
+            System ID: <span className="inline-block max-w-full align-top">{order.id}</span>
           </p>
           <ProviderBadges order={order} size="sm" className="mt-2" />
         </div>
-        <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
-          <div className="inline-flex" role="group" aria-label="Print actions">
+        <div className="flex flex-wrap items-center gap-2 md:max-w-[45%] md:justify-end">
+          <div className="inline-flex w-full md:w-auto" role="group" aria-label="Print actions">
             <Button
               variant="outline"
               size="sm"
               aria-label="Print order"
               onClick={() => void handlePrint('receipt')}
-              className="rounded-r-none"
+              className="rounded-r-none max-md:h-11 max-md:flex-1"
             >
               <Printer className="mr-2 h-4 w-4" />
               Print
@@ -434,7 +434,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
               variant="outline"
               size="sm"
               onClick={() => void handlePrint('kitchen_docket')}
-              className="-ml-px rounded-l-none"
+              className="-ml-px rounded-l-none max-md:h-11 max-md:flex-1"
             >
               Kitchen docket
             </Button>
@@ -521,15 +521,15 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
               const currentStepIndex = getFlowStepIndex(order.status);
 
               return (
-                <div className="flex items-start justify-between gap-2">
+                <ol aria-label="Order status history" className="flex flex-col md:flex-row">
                   {ORDER_FLOW_STEPS.map((step, index) => {
                     const isReached = statusReachedAt.has(step.key);
                     const isCurrent = currentStepIndex === index;
                     const isLast = index === ORDER_FLOW_STEPS.length - 1;
                     const reachedAt = statusReachedAt.get(step.key);
                     return (
-                      <div key={step.key} className="flex items-center flex-1 min-w-0">
-                        <div className="flex flex-col items-center flex-1 min-w-0">
+                      <li key={step.key} aria-current={isCurrent ? "step" : undefined} className="relative min-w-0 pb-3 last:pb-0 md:flex-1 md:pb-0">
+                        <div className="flex flex-wrap items-center gap-x-3 md:flex-col md:px-1 md:text-center">
                           <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-colors ${
                             isReached
                               ? 'bg-primary border-primary text-primary-foreground'
@@ -543,26 +543,26 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
                               <span className="text-xs font-medium">{index + 1}</span>
                             )}
                           </div>
-                          <p className={`text-xs font-medium mt-1.5 text-center ${
+                          <p className={`text-sm font-medium md:mt-1.5 md:text-xs ${
                             isCurrent ? 'text-primary' : isReached ? 'text-foreground' : 'text-muted-foreground'
                           }`}>
                             {step.label}
                           </p>
                           {reachedAt && (
-                            <p className="text-[10px] text-muted-foreground text-center mt-0.5">
+                            <p className="text-xs text-muted-foreground max-md:ml-auto md:mt-0.5">
                               {format(new Date(reachedAt), 'MMM d, h:mm a')}
                             </p>
                           )}
                         </div>
                         {!isLast && (
-                          <div className={`h-0.5 flex-1 min-w-[16px] mx-1 mt-[-18px] ${
+                          <div className={`absolute left-[15px] top-8 bottom-0 w-0.5 md:left-[calc(50%+1rem)] md:top-[15px] md:h-0.5 md:w-[calc(100%-2rem)] ${
                             currentStepIndex > index ? 'bg-primary' : 'bg-border'
                           }`} />
                         )}
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
+                </ol>
               );
             })()}
           </CardContent>
@@ -598,7 +598,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
       {order.fulfillment_type === 'scheduled' && order.scheduled_for && (
         <Card>
           <CardContent className="pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <p className="text-sm text-muted-foreground">
                   {order.delivery_type === 'dine_in'
@@ -612,7 +612,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
                   {format(new Date(order.scheduled_for), "MMMM d, yyyy 'at' h:mm a")}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {order.dispatch_status && (
                   <Badge variant={order.dispatch_status === 'failed' ? 'destructive' : 'secondary'}>
                     Dispatch: {order.dispatch_status}
@@ -721,7 +721,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         />
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         {/* Order Items */}
         <Card>
           <CardHeader>
@@ -731,7 +731,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
             <div className="space-y-4">
               {order.order_items?.map((item) => (
                 <div key={item.id} className="border-b pb-4 last:border-0">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <div className="flex items-start gap-3 min-w-0">
                       {item.image_url ? (
                         <Image
@@ -743,7 +743,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
                           className="w-12 h-12 rounded-lg object-cover flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-12 h-12 bg-muted rounded-lg flex items-center justify-center text-xs font-medium flex-shrink-0">
+                        <div className="w-12 h-12 bg-muted rounded-lg hidden sm:flex items-center justify-center text-xs font-medium flex-shrink-0">
                           {item.quantity}x
                         </div>
                       )}
@@ -754,8 +754,8 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
                         {item.order_item_modifiers?.length > 0 && (
                           <div className="mt-1 space-y-0.5">
                             {item.order_item_modifiers.map((m) => (
-                              <p key={m.id} className="text-sm text-muted-foreground flex items-center gap-1">
-                                <span className="text-xs">+</span>
+                              <p key={m.id} className="text-sm text-muted-foreground">
+                                <span className="text-xs">+ </span>
                                 {m.modifier_name}
                                 {m.modifier_price_delta_cents > 0 && (
                                   <span className="text-xs ml-1">+ {formatPrice(m.modifier_price_delta_cents)}</span>
@@ -767,7 +767,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
                         <OrderItemNotes notes={item.notes} />
                       </div>
                     </div>
-                    <p className="font-medium flex-shrink-0">
+                    <p className="font-medium flex-shrink-0 text-right">
                       {formatPrice(item.line_total_cents)}
                     </p>
                   </div>

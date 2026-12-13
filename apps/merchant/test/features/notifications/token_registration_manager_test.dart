@@ -93,6 +93,28 @@ void main() {
     expect(registrations, ['staff-a:initial']);
   });
 
+  testWidgets('a stalled token lookup cannot block a refreshed token', (
+    tester,
+  ) async {
+    final stalled = Completer<String?>();
+    final registration = TokenRegistrationManager(
+      tokenRefreshes: refreshes.stream,
+      currentUserId: () => currentUser,
+      getToken: () => stalled.future,
+      register: (userId, token) async => registrations.add('$userId:$token'),
+    );
+    registration.updateUser('staff-a');
+    await tester.pump();
+    refreshes.add('rotated');
+    await tester.pump(const Duration(seconds: 31));
+    final beforeRecovery = registrations.toList();
+    stalled.complete('obsolete');
+    await tester.pump(const Duration(minutes: 1));
+    await registration.dispose();
+    expect(beforeRecovery, ['staff-a:rotated']);
+    expect(registrations, beforeRecovery);
+  });
+
   test('serializes in-flight registrations across account switches', () async {
     await manager.dispose();
     final started = Completer<void>();

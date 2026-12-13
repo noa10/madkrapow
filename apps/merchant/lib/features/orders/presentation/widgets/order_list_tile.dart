@@ -242,6 +242,7 @@ class OrderListTile extends ConsumerWidget {
     // which tab now holds it.
     container.invalidate(adminOrderDetailProvider(order.id));
     container.invalidate(adminOrdersProvider);
+    container.invalidate(orderTabCountProvider);
     container.invalidate(kitchenOrderCardsProvider);
   }
 

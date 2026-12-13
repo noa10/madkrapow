@@ -74,7 +74,9 @@ class TokenRegistrationManager {
     _work = _work.then((_) async {
       if (!_isCurrent(userId, generation)) return;
       try {
-        final token = refreshedToken ?? await _getToken();
+        final token =
+            refreshedToken ??
+            await _getToken().timeout(const Duration(seconds: 30));
         if (!_isCurrent(userId, generation)) return;
         if (token == null || token.isEmpty) {
           throw StateError('FCM did not provide a token');

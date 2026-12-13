@@ -28,6 +28,7 @@ class AdminOrdersScreen extends ConsumerStatefulWidget {
 class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late TabController _tabController;
+  int _lastTabIndex = 0;
   RealtimeChannel? _realtimeChannel;
   Timer? _refreshTimer;
   AppLifecycleState? _lifecycleState;
@@ -118,14 +119,15 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
   }
 
   void _onTabChanged() {
-    if (_tabController.indexIsChanging) {
-      _invalidateCurrentTab();
-    }
+    if (_lastTabIndex == _tabController.index) return;
+    _lastTabIndex = _tabController.index;
+    _invalidateCurrentTab();
   }
 
   void _invalidateCurrentTab() {
     final tab = _tabs[_tabController.index].tab;
     ref.invalidate(adminOrdersProvider(tab));
+    ref.invalidate(orderTabCountProvider);
   }
 
   void _scheduleRealtimeRefresh() => _realtimeRefresh.schedule();
@@ -148,10 +150,16 @@ class _AdminOrdersScreenState extends ConsumerState<AdminOrdersScreen>
             ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(54),
+          preferredSize: const Size.fromHeight(OrdersStatusTabs.height),
           child: OrdersStatusTabs(
             controller: _tabController,
             labels: _tabs.map((t) => t.label).toList(),
+            counts: [
+              for (final item in _tabs)
+                item.tab == OrderTab.history
+                    ? null
+                    : ref.watch(orderTabCountProvider(item.tab)).valueOrNull,
+            ],
           ),
         ),
       ),
@@ -175,6 +183,7 @@ class _OrdersTabView extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(adminOrdersProvider(tab));
+        ref.invalidate(orderTabCountProvider);
       },
       child: CustomScrollView(
         slivers: [
@@ -204,7 +213,10 @@ class _OrdersTabView extends ConsumerWidget {
                     Text(err.toString()),
                     const SizedBox(height: 12),
                     OutlinedButton(
-                      onPressed: () => ref.invalidate(adminOrdersProvider(tab)),
+                      onPressed: () {
+                        ref.invalidate(adminOrdersProvider(tab));
+                        ref.invalidate(orderTabCountProvider);
+                      },
                       child: const Text('Retry'),
                     ),
                   ],

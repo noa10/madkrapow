@@ -4,6 +4,30 @@ import 'package:madkrapow_merchant/features/orders/presentation/widgets/orders_s
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 void main() {
+  testWidgets('shows live counts including zero and leaves History unbadged', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const _TabsHost());
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('201'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('0')).dx,
+      greaterThan(tester.getCenter(find.text('Preparing')).dx),
+    );
+    await tester.tap(find.text('201'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const _TabsHost(counts: [1, 200, null, null]));
+    expect(find.text('201'), findsNothing);
+    expect(find.text('3'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('200')).style?.color,
+      AppColors.onAccent,
+    );
+    expect(find.byType(Text), findsNWidgets(7));
+  });
+
   testWidgets('renders pill tabs and syncs taps with the TabController', (
     tester,
   ) async {
@@ -47,11 +71,17 @@ void main() {
           .first;
       expect(tester.getSize(pill).width, closeTo(86, 0.5));
     }
+    expect(
+      tester.getCenter(find.text('201')).dy,
+      greaterThan(tester.getCenter(find.text('Ready')).dy),
+    );
+    expect(tester.takeException(), isNull);
   });
 }
 
 class _TabsHost extends StatefulWidget {
-  const _TabsHost();
+  const _TabsHost({this.counts = const [0, 201, 3, null]});
+  final List<int?> counts;
 
   @override
   State<_TabsHost> createState() => _TabsHostState();
@@ -75,9 +105,10 @@ class _TabsHostState extends State<_TabsHost>
         appBar: AppBar(
           title: const Text('Orders'),
           bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(54),
+            preferredSize: const Size.fromHeight(OrdersStatusTabs.height),
             child: OrdersStatusTabs(
               controller: _controller,
+              counts: widget.counts,
               labels: const ['Preparing', 'Ready', 'Upcoming', 'History'],
             ),
           ),

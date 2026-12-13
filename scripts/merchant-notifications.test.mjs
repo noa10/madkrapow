@@ -77,7 +77,10 @@ describe('transactional order notification outbox', () => {
     expect((await db.query("SELECT schema_name FROM information_schema.schemata WHERE schema_name='merchant_notification_private'")).rows).toHaveLength(0)
   })
 
-  it('keeps optional prompt wakes transactional, private and best-effort with local pg_net/Vault stubs', async () => {
+  it.each([
+    'https://testproject.supabase.co/functions/v1/notify-admin',
+    'https://api.madkrapow.com/functions/v1/notify-admin',
+  ])('keeps prompt and scheduled wakes private and transactional for %s', async (workerUrl) => {
     await db.exec(`
       CREATE SCHEMA vault; CREATE SCHEMA net; CREATE SCHEMA cron;
       CREATE TABLE vault.decrypted_secrets(name text, decrypted_secret text);
@@ -88,26 +91,37 @@ describe('transactional order notification outbox', () => {
         $$;
       CREATE FUNCTION cron.schedule(text,text,text) RETURNS bigint LANGUAGE sql AS $$ SELECT 1::bigint $$;
       INSERT INTO vault.decrypted_secrets VALUES
-        ('merchant_notification_worker_url','https://testproject.supabase.co/functions/v1/notify-admin'),
         ('merchant_notification_worker_secret','a-32-byte-or-longer-random-secret-placeholder');
     `)
     try {
+      await db.query("INSERT INTO vault.decrypted_secrets VALUES ('merchant_notification_worker_url', $1)", [workerUrl])
       const setup = await readFile(new URL('../supabase/functions/notify-admin/scheduler.sql', import.meta.url), 'utf8')
       // Real function/trigger SQL, following the extension preflight tested separately above.
       await db.exec('BEGIN;\n' + setup.slice(setup.indexOf('CREATE SCHEMA IF NOT EXISTS merchant_notification_private;')))
       await event(await makeOrder('counter'), 'created')
-      expect((await db.query('SELECT count(*)::int n FROM net.http_request_queue')).rows[0].n).toBe(1)
+      expect((await db.query('SELECT url FROM net.http_request_queue')).rows).toEqual([{ url: workerUrl }])
+      await db.query('SELECT merchant_notification_private.wake_worker()')
+      expect((await db.query('SELECT url FROM net.http_request_queue')).rows).toEqual([{ url: workerUrl }, { url: workerUrl }])
+      await db.exec('TRUNCATE net.http_request_queue')
       await db.exec('BEGIN')
       await event(await makeOrder('counter'), 'created')
-      expect((await db.query('SELECT count(*)::int n FROM net.http_request_queue')).rows[0].n).toBe(2)
-      await db.exec('ROLLBACK')
       expect((await db.query('SELECT count(*)::int n FROM net.http_request_queue')).rows[0].n).toBe(1)
+      await db.exec('ROLLBACK')
       expect(await outbox()).toHaveLength(1)
+      for (const invalidUrl of [
+        workerUrl.replace('https:', 'http:'),
+        workerUrl.replace('/functions/', '.example.org/functions/'),
+        `${workerUrl}?redirect=other`,
+      ]) {
+        await db.query("UPDATE vault.decrypted_secrets SET decrypted_secret=$1 WHERE name='merchant_notification_worker_url'", [invalidUrl])
+        await expect(db.query('SELECT merchant_notification_private.wake_worker()')).rejects.toThrow('Merchant notification scheduler is not configured')
+      }
+      await db.query("UPDATE vault.decrypted_secrets SET decrypted_secret=$1 WHERE name='merchant_notification_worker_url'", [workerUrl])
       // An unavailable optional secret cannot roll back an otherwise valid source event.
       await db.exec("DELETE FROM vault.decrypted_secrets WHERE name='merchant_notification_worker_secret'")
       await event(await makeOrder('counter'), 'created')
       expect(await outbox()).toHaveLength(2)
-      expect((await db.query('SELECT count(*)::int n FROM net.http_request_queue')).rows[0].n).toBe(1)
+      expect((await db.query('SELECT count(*)::int n FROM net.http_request_queue')).rows[0].n).toBe(0)
       await db.exec('SET ROLE authenticated')
       await expect(db.query('SELECT merchant_notification_private.wake_worker()')).rejects.toThrow()
     } finally {

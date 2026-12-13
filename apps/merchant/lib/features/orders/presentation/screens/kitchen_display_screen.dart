@@ -127,6 +127,7 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     } finally {
       container.invalidate(kitchenOrderCardsProvider);
       container.invalidate(adminOrdersProvider);
+      container.invalidate(orderTabCountProvider);
       container.invalidate(adminOrderDetailProvider(order.id));
     }
   }

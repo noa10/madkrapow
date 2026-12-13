@@ -210,6 +210,7 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
     // realtime is unavailable (the 30s timer is the only other fallback).
     container.invalidate(adminOrderDetailProvider(widget.orderId));
     container.invalidate(adminOrdersProvider);
+    container.invalidate(orderTabCountProvider);
     container.invalidate(kitchenOrderCardsProvider);
   }
 

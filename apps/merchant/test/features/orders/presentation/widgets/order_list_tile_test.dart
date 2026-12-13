@@ -229,19 +229,17 @@ class _MockMerchantApiClient extends Mock implements MerchantApiClient {}
 
 class _FakeOrderRepository extends MerchantOrderRepository {
   _FakeOrderRepository()
-      : super(_MockSupabaseClient(), _MockMerchantApiClient());
+    : super(_MockSupabaseClient(), _MockMerchantApiClient());
 
   final List<String> calls = [];
   final List<Completer<void>> _pending = [];
   var fetchCalls = 0;
 
   @override
-  Future<List<OrdersRow>> fetchOrders({
-    List<String>? statuses,
+  Future<List<OrdersRow>> fetchOrders(
+    OrderTab tab, {
     DateTime? startDate,
     DateTime? endDate,
-    String? orderKind,
-    String? fulfillmentType,
   }) async {
     fetchCalls++;
     return const [];

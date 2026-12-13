@@ -54,7 +54,8 @@ class _OrderNotificationHandlerState
     extends ConsumerState<OrderNotificationHandler>
     with WidgetsBindingObserver {
   final _taps = NotificationTapQueue();
-  final _foregroundEvents = NotificationEventDeduplicator();
+  final _refreshedEvents = NotificationEventDeduplicator();
+  final _foregroundEvents = <String, OrderNotification>{};
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
   StreamSubscription<String>? _localTapSubscription;
@@ -84,6 +85,7 @@ class _OrderNotificationHandlerState
         if (userId == null) _pendingForeground = const {};
         if (_previousUserId != null && _previousUserId != userId) {
           _taps.clear();
+          _refreshedEvents.clear();
           _foregroundEvents.clear();
           ref.read(viewedOrderRegistryProvider).clear();
           _pendingForeground = const {};
@@ -137,14 +139,15 @@ class _OrderNotificationHandlerState
     if (!mounted) return;
     final notification = OrderNotification.fromData(message.data);
     if (notification == null) return;
-    if (notification.repeatNumber == 0) _refreshOrders();
+    if (_refreshedEvents.accept(notification.eventId)) _refreshOrders();
     _presentForeground(notification, message.notification);
   }
 
   void _presentForeground(
     OrderNotification notification,
-    RemoteNotification? message,
-  ) {
+    RemoteNotification? message, {
+    bool retry = true,
+  }) {
     final local = widget.localNotifications;
     if (local == null) return;
     final preferences = ref.read(notificationPreferencesControllerProvider);
@@ -172,8 +175,18 @@ class _OrderNotificationHandlerState
       }
       return;
     }
-    if (!_foregroundEvents.accept(notification.dedupeKey)) return;
-    unawaited(_showForeground(local, notification, message, preferences));
+    final previous = _foregroundEvents[notification.eventId];
+    if (previous != null &&
+        previous.repeatNumber >= notification.repeatNumber) {
+      return;
+    }
+    _foregroundEvents[notification.eventId] = notification;
+    if (_foregroundEvents.length > 256) {
+      _foregroundEvents.remove(_foregroundEvents.keys.first);
+    }
+    unawaited(
+      _showForeground(local, notification, message, preferences, retry),
+    );
   }
 
   Future<void> _showForeground(
@@ -181,11 +194,18 @@ class _OrderNotificationHandlerState
     OrderNotification notification,
     RemoteNotification? message,
     NotificationPreferences preferences,
+    bool retry,
   ) async {
     try {
       await local.show(notification, message, preferences);
     } catch (_) {
       debugPrint('Could not display the foreground order notification.');
+      if (retry) await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted || _foregroundEvents[notification.eventId] != notification) {
+        return;
+      }
+      _foregroundEvents.remove(notification.eventId);
+      if (retry) _presentForeground(notification, message, retry: false);
     }
   }
 
@@ -247,6 +267,7 @@ class _OrderNotificationHandlerState
 
   void _refreshOrders() {
     ref.invalidate(adminOrdersProvider);
+    ref.invalidate(orderTabCountProvider);
     ref.invalidate(kitchenOrderCardsProvider);
   }
 

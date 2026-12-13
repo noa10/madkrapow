@@ -3,6 +3,26 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../generated/database.dart';
 import 'merchant_api_client.dart';
 
+enum OrderTab { preparing, ready, upcoming, history }
+
+const _terminalStatuses = ['picked_up', 'delivered', 'cancelled'];
+
+PostgrestFilterBuilder<Result> _filterTab<Result>(
+  PostgrestFilterBuilder<Result> query,
+  OrderTab tab,
+) => switch (tab) {
+  OrderTab.preparing =>
+    query
+        .inFilter('status', ['pending', 'paid', 'accepted', 'preparing'])
+        .eq('fulfillment_type', 'asap'),
+  OrderTab.ready => query.eq('status', 'ready').eq('fulfillment_type', 'asap'),
+  OrderTab.upcoming =>
+    query
+        .or('order_kind.eq.bulk,fulfillment_type.eq.scheduled')
+        .not('status', 'in', '(${_terminalStatuses.join(',')})'),
+  OrderTab.history => query.inFilter('status', _terminalStatuses),
+};
+
 /// PostgREST carries an `in.(...)` filter in the request URL, so an id list
 /// built from data can outgrow proxy URL limits. Batching keeps every request
 /// comfortably small; because the filter is by `order_item_id`, all modifiers
@@ -86,23 +106,15 @@ class MerchantOrderRepository {
   final SupabaseClient _supabase;
   final MerchantApiClient _apiClient;
 
-  /// Fetch orders, optionally filtered by statuses and date range.
-  Future<List<OrdersRow>> fetchOrders({
-    List<String>? statuses,
+  Future<int> countOrders(OrderTab tab) =>
+      _filterTab(_supabase.from('orders').count(), tab);
+
+  Future<List<OrdersRow>> fetchOrders(
+    OrderTab tab, {
     DateTime? startDate,
     DateTime? endDate,
-    String? orderKind,
-    String? fulfillmentType,
   }) async {
-    var query = _supabase.from('orders').select(_orderSelect);
-
-    if (statuses != null && statuses.isNotEmpty) {
-      if (statuses.length == 1) {
-        query = query.eq('status', statuses.first);
-      } else {
-        query = query.inFilter('status', statuses);
-      }
-    }
+    var query = _filterTab(_supabase.from('orders').select(_orderSelect), tab);
 
     if (startDate != null) {
       query = query.gte('created_at', startDate.toIso8601String());
@@ -110,14 +122,6 @@ class MerchantOrderRepository {
 
     if (endDate != null) {
       query = query.lte('created_at', endDate.toIso8601String());
-    }
-
-    if (orderKind != null) {
-      query = query.eq('order_kind', orderKind);
-    }
-
-    if (fulfillmentType != null) {
-      query = query.eq('fulfillment_type', fulfillmentType);
     }
 
     final response = await query

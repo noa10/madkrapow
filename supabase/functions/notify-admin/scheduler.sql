@@ -45,7 +45,10 @@ BEGIN
   END IF;
   SELECT decrypted_secret INTO v_url FROM vault.decrypted_secrets WHERE name = 'merchant_notification_worker_url';
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'merchant_notification_worker_secret';
-  IF v_url IS NULL OR v_url !~ '^https://[a-z0-9]+[.]supabase[.]co/functions/v1/notify-admin$'
+  IF v_url IS NULL OR (
+       v_url <> 'https://api.madkrapow.com/functions/v1/notify-admin'
+       AND v_url !~ '^https://[a-z0-9]+[.]supabase[.]co/functions/v1/notify-admin$'
+     )
      OR v_secret IS NULL OR length(v_secret) < 32 THEN
     RAISE EXCEPTION 'Merchant notification scheduler is not configured';
   END IF;
@@ -75,9 +78,6 @@ DROP TRIGGER IF EXISTS merchant_notification_prompt_wake ON public.merchant_noti
 CREATE TRIGGER merchant_notification_prompt_wake AFTER INSERT ON public.merchant_notification_outbox
   FOR EACH ROW EXECUTE FUNCTION merchant_notification_private.prompt_wake();
 
--- Repeats are armed at 60-second intervals. Ten-second polling keeps that
--- cadence close; older pg_cron versions fall back to minute polling (roughly
--- 60-120 second repeat spacing).
 DO $$
 DECLARE
   v_schedule text := '* * * * *';

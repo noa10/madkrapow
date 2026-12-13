@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import {
-  BarChart3,
-  ClipboardList,
-  FileBarChart2,
-  LayoutDashboard,
-  Users,
-} from "lucide-react"
-import type { StaffRole } from "@/lib/auth/roles"
+import { allNavItems } from "@/lib/admin/nav-items"
+import { ALL_STAFF_ROLES, type StaffRole } from "@/lib/auth/roles"
 
 const navState = vi.hoisted(() => ({ pathname: "/admin/orders" }))
 
@@ -26,27 +20,57 @@ vi.mock("next/link", () => ({
 
 const { AdminBottomNav } = await import("../AdminBottomNav")
 
-interface TestNavItem {
-  key: string
-  href: string
-  label: string
-  icon: React.ElementType
-  roles: StaffRole[]
-}
-
-const navItems: TestNavItem[] = [
-  { key: "dashboard", href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["admin"] },
-  { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["admin"] },
-  { key: "analytics", href: "/admin/analytics", label: "Analytics", icon: BarChart3, roles: ["admin"] },
-  { key: "reports", href: "/admin/analytics/reports", label: "Reports", icon: FileBarChart2, roles: ["admin"] },
-  { key: "employees", href: "/admin/employees", label: "Employees", icon: Users, roles: ["admin"] },
-]
-
-function render(): string {
+function render(role: StaffRole = "admin"): string {
+  const items = allNavItems.filter(item => item.roles.includes(role))
   return renderToStaticMarkup(
-    React.createElement(AdminBottomNav, { navItems })
+    React.createElement(AdminBottomNav, { navItems: items })
   )
 }
+
+function labels(markup: string): string[] {
+  return markup.split(/<[^>]+>/).map((text) => text.trim()).filter(Boolean)
+}
+
+describe("AdminBottomNav mobile destinations", () => {
+  it.each(ALL_STAFF_ROLES)("renders each allowed href exactly once for %s", (role) => {
+    const allowed = allNavItems.filter(item => item.roles.includes(role)).map(item => item.href)
+    const hrefs = Array.from(render(role).matchAll(/<a\b[^>]*\bhref="([^"]+)"/g), match => match[1])
+    expect(hrefs.sort()).toEqual([...new Set(allowed)].sort())
+  })
+
+  it("keeps four direct links and More in the bar with a separate closed dialog", () => {
+    navState.pathname = "/admin/orders"
+    const [bar, sheet] = render().split("</nav>")
+    expect(labels(bar)).toEqual(["Orders", "POS", "Tables", "Kitchen", "More"])
+    expect(bar).toContain('aria-haspopup="dialog"')
+    expect(bar).not.toContain('data-active="true"')
+    expect(sheet).toContain("<dialog")
+    expect(sheet).not.toMatch(/<dialog\b[^>]*\sopen\b/)
+    expect(labels(sheet).filter((label) => !["More", "Close"].includes(label))).toEqual([
+      "Overview", "Dashboard", "Analytics", "Reports",
+      "Management", "Menu", "Employees", "Promotions",
+      "Configuration", "Printing", "Settings",
+    ])
+  })
+
+  it("indicates More while retaining a single current route inside the sheet", () => {
+    navState.pathname = "/admin/analytics/reports"
+    const [bar, sheet] = render().split("</nav>")
+    expect(bar).toMatch(/<button\b[^>]*data-active="true"/)
+    expect(activeHrefs(bar)).toEqual([])
+    expect(activeHrefs(sheet)).toEqual(["/admin/analytics/reports"])
+  })
+
+  it("omits inaccessible destinations and empty groups for kitchen staff", () => {
+    navState.pathname = "/admin/kitchen"
+    const [bar, sheet] = render("kitchen").split("</nav>")
+    expect(labels(bar)).toEqual(["Kitchen", "More"])
+    expect(sheet).toContain("Overview")
+    expect(sheet).toContain("Dashboard")
+    expect(sheet).not.toMatch(/Management|Configuration|Analytics|Reports/)
+    expect(sheet.match(/href="[^"]+"/g)).toEqual(['href="/admin"'])
+  })
+})
 
 function activeHrefs(html: string): string[] {
   return Array.from(html.matchAll(/<a\b[^>]*>/g), ([tag]) => tag)

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../data/merchant_order_repository.dart' show orderListLimit;
+
 /// Pill-style status tabs matching the web admin order list.
 ///
 /// Wraps an existing [TabController] so swiping the page and tapping a pill
@@ -12,10 +14,13 @@ class OrdersStatusTabs extends StatelessWidget {
     super.key,
     required this.controller,
     required this.labels,
-  });
+    required this.counts,
+  }) : assert(labels.length == counts.length);
 
+  static const height = 62.0;
   final TabController controller;
   final List<String> labels;
+  final List<int?> counts;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +28,7 @@ class OrdersStatusTabs extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         return SizedBox(
-          height: 54,
+          height: height,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Row(
@@ -34,6 +39,7 @@ class OrdersStatusTabs extends StatelessWidget {
                   Expanded(
                     child: _StatusTab(
                       label: labels[index],
+                      count: counts[index],
                       selected: controller.index == index,
                       onTap: () => controller.animateTo(index),
                     ),
@@ -51,17 +57,21 @@ class OrdersStatusTabs extends StatelessWidget {
 class _StatusTab extends StatelessWidget {
   const _StatusTab({
     required this.label,
+    required this.count,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final int? count;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final foreground = selected ? AppColors.onAccent : AppColors.muted;
+    final stacked = MediaQuery.sizeOf(context).width < 600;
 
     return Semantics(
       button: true,
@@ -75,17 +85,44 @@ class _StatusTab extends StatelessWidget {
           // Fills the column the tab was given, so the tap target is the whole
           // pill rather than just the label.
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: selected ? AppColors.onAccent : AppColors.muted,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Flex(
+                  direction: stacked ? Axis.vertical : Axis.horizontal,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: foreground,
+                      ),
+                    ),
+                    if (count != null) ...[
+                      SizedBox(width: stacked ? 0 : 6, height: stacked ? 2 : 0),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: selected ? .2 : .1,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          count! > orderListLimit ? '$orderListLimit+' : '$count',
+                          style: TextStyle(
+                            color: foreground,
+                            fontSize: 10,
+                            height: 1.6,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

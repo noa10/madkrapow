@@ -9,28 +9,33 @@
  *   auto-print:  polls {APP_URL}/api/print/jobs/claim every POLL_MS and sends
  *                each claimed job's bytes to the printer (counter + GrabFood
  *                orders). After each print the job is acknowledged so the
- *                server marks it printed; a printer failure acks the job as
- *                failed and the server schedules the retry.
+ *                server records a sent job. Confirmed pre-write failures
+ *                retry; uncertain writes and lost acks require review.
  *   manual:      POST http://127.0.0.1:{BRIDGE_PORT}/print {order_id, type}
- *                from the /pos or admin pages (localhost is exempt from
- *                mixed-content blocking) -> renders via the app API -> prints.
+ *                from the /pos or admin pages -> cloud rendering -> print.
+ *   offline:     authenticated POST /offline-print with durable local
+ *                transaction identity and snapshot -> local render -> print.
  *
  * Config (env): APP_URL, PRINT_BRIDGE_SECRET, PRINTER_HOST, PRINTER_PORT,
  * BRIDGE_PORT, POLL_MS, BRIDGE_TOKEN (optional: require it on /print),
  * ACTIVE_HOURS / IDLE_POLL_MS / BRIDGE_TIMEZONE (poll slow outside the
  * restaurant's trading hours instead of every POLL_MS around the clock).
+ * Offline setup: OFFLINE_PRINT_SPOOL_DIR, OFFLINE_PRINT_TOKEN, plus optional
+ * BRIDGE_HOST and BRIDGE_ALLOWED_ORIGINS. See README for secure setup.
  *
  * Run: node scripts/print-bridge/print-bridge.mjs
  */
 
 import net from 'node:net'
 import http from 'node:http'
+import { bridgeOriginAllowed, bridgeTokenMatches, isLoopbackBridgeHost, isPrivateBridgeHost, makeOfflineHttp, UNCERTAIN_PREFIX } from './offline-http.mjs'
 
 const DEFAULTS = {
   appUrl: 'http://localhost:3000',
   printerHost: '192.168.1.100',
   printerPort: 9100,
   bridgePort: 7420,
+  bridgeHost: '127.0.0.1',
   pollMs: 4000,
   printTimeoutMs: 8000,
   // Trading hours, local time: 11:00–15:00 and 17:00–22:00. Outside them the
@@ -105,23 +110,38 @@ export function nextPollDelayMs(config, date) {
  */
 export function printBytes(bytes, config, socketFactory = (opts, cb) => net.connect(opts, cb)) {
   return new Promise((resolve, reject) => {
+    let mayHavePrinted = false
+    let settled = false
+    const fail = (error) => {
+      if (settled) return
+      settled = true
+      const outcome = Object.assign(new Error(error.message, { cause: error }), { mayHavePrinted })
+      // Reject before destroying the transport. Some test doubles/transports
+      // emit a second error synchronously as part of destroy.
+      reject(outcome)
+      socket.destroy()
+    }
     const socket = socketFactory(
       { host: config.printerHost, port: config.printerPort },
       () => {
-        socket.end(Buffer.from(bytes), () => {
-          resolve()
-        })
+        mayHavePrinted = true
+        try {
+          socket.end(Buffer.from(bytes), () => {
+            if (settled) return
+            settled = true
+            resolve()
+          })
+        } catch (error) { fail(error) }
       }
     )
     socket.setTimeout(config.printTimeoutMs)
-    socket.on('timeout', () => {
-      socket.destroy()
-      reject(new Error(`printer timeout (${config.printerHost}:${config.printerPort})`))
+    socket.once?.('close', () => {
+      if (settled) return
+      settled = true
+      reject(Object.assign(new Error('Printer closed before confirming transfer'), { mayHavePrinted }))
     })
-    socket.on('error', (err) => {
-      socket.destroy()
-      reject(err)
-    })
+    socket.on('timeout', () => fail(new Error(`printer timeout (${config.printerHost}:${config.printerPort})`)))
+    socket.on('error', fail)
   })
 }
 
@@ -167,6 +187,12 @@ export function startBridge(configOverrides = {}, deps = {}) {
   const config = { ...DEFAULTS, ...configOverrides }
   const fetchImpl = deps.fetchImpl ?? fetch
   const printer = deps.printer ?? printBytes
+  let printerTail = Promise.resolve()
+  const sendToPrinter = (bytes) => {
+    const scheduled = printerTail.then(() => printer(new Uint8Array(bytes), config))
+    printerTail = scheduled.catch(() => {})
+    return scheduled
+  }
   const log = deps.log ?? ((...args) => console.log('[print-bridge]', ...args))
   const logError = deps.logError ?? ((...args) => console.error('[print-bridge]', ...args))
 
@@ -174,6 +200,14 @@ export function startBridge(configOverrides = {}, deps = {}) {
     throw new Error('PRINT_BRIDGE_SECRET is required (the app API fails closed without it)')
   }
 
+  if (!isPrivateBridgeHost(config.bridgeHost)) {
+    throw new Error('BRIDGE_HOST must be loopback or a specific private IPv4 LAN address')
+  }
+  const lanBridge = !isLoopbackBridgeHost(config.bridgeHost)
+  if (lanBridge && !config.offlineSpoolDir) {
+    throw new Error('The bridge can only bind to a private LAN address when offline printing is configured')
+  }
+  const handleOfflinePrint = makeOfflineHttp(config, sendToPrinter)
   const parsedWindows = parseActiveHours(config.activeHours)
   if (config.activeHours != null && parsedWindows == null && !/^(all|off|always|24\/7)$/i.test(String(config.activeHours).trim())) {
     // A malformed schedule disables the optimisation, never printing.
@@ -191,9 +225,9 @@ export function startBridge(configOverrides = {}, deps = {}) {
    * Report the printer outcome for a claimed job. The claim token proves this
    * bridge still holds the lease; a stale token is a server-side no-op. A
    * missing token cannot be acked (the route requires it), so skip with an
-   * explicit log instead of firing a guaranteed 400. An ack failure is logged,
-   * not retried locally: the server lease expires after 60 seconds and the
-   * job becomes claimable again.
+   * explicit log instead of firing a guaranteed 400. If the ack is lost, the
+   * hardened server queue parks the expired lease for operator review rather
+   * than guessing whether paper was produced.
    */
   async function ackJob(jobId, success, error = null, claimToken = null) {
     if (!claimToken) {
@@ -221,17 +255,22 @@ export function startBridge(configOverrides = {}, deps = {}) {
   }
 
   async function printTask(task) {
+    if (!task.claimToken) {
+      logError(`print skipped for ${safeJobId(task.jobId)}: missing claim token`)
+      return
+    }
     const bytes = Buffer.from(task.bytes, 'base64')
     try {
-      await printer(new Uint8Array(bytes), config)
+      await sendToPrinter(bytes)
     } catch (err) {
       // Error text is sent to the app for the job's last_error, but never
       // echoed into the bridge log — a hostile printer/network error could
       // otherwise forge log lines (CWE-117).
-      const message = String(err?.message ?? 'printer error').slice(0, 500)
-      // The server owns retry/backoff: ack the failure so the lease is
-      // released with the printer's error recorded on the job.
-      logError(`print failed for ${safeJobId(task.jobId)}; acked for retry`)
+      const safeToRetry = err?.mayHavePrinted === false
+      const message = safeToRetry
+        ? String(err?.message ?? 'printer error').slice(0, 500)
+        : `${UNCERTAIN_PREFIX} Check the printer before explicitly retrying this job.`
+      logError(`print failed for ${safeJobId(task.jobId)}; ${safeToRetry ? 'acked for retry' : 'outcome uncertain'}`)
       await ackJob(task.jobId, false, message, task.claimToken)
       return
     }
@@ -266,15 +305,40 @@ export function startBridge(configOverrides = {}, deps = {}) {
     }
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer({ requestTimeout: 15_000 }, (req, res) => {
+    let url
+    try { url = new URL(req.url ?? '/', 'http://localhost') }
+    catch {
+      res.writeHead(400)
+      res.end()
+      return
+    }
+    if (url.pathname === '/offline-print' || url.pathname === '/offline-print/status') {
+      void handleOfflinePrint(req, res, url)
+      return
+    }
+    const origin = req.headers.origin
     const cors = {
-      'Access-Control-Allow-Origin': '*',
+      ...(lanBridge ? (origin && bridgeOriginAllowed(config, origin)
+        ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' }
+        : {}) : { 'Access-Control-Allow-Origin': '*' }),
       'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    }
+    if (lanBridge && !bridgeOriginAllowed(config, origin)) {
+      res.writeHead(403, { 'Content-Type': 'application/json', ...cors })
+      res.end(JSON.stringify({ error: 'Origin not allowed' }))
+      return
     }
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors)
       res.end()
+      return
+    }
+
+    if (lanBridge && !bridgeTokenMatches(config.offlinePrintToken, req.headers.authorization)) {
+      res.writeHead(401, { 'Content-Type': 'application/json', ...cors })
+      res.end(JSON.stringify({ error: 'Invalid bridge token' }))
       return
     }
 
@@ -295,10 +359,9 @@ export function startBridge(configOverrides = {}, deps = {}) {
       return
     }
 
-    if (req.method === 'POST' && req.url === '/print') {
+    if (!lanBridge && req.method === 'POST' && req.url === '/print') {
       if (config.bridgeToken) {
-        const auth = req.headers.authorization ?? ''
-        if (auth !== `Bearer ${config.bridgeToken}`) {
+        if (!bridgeTokenMatches(config.bridgeToken, req.headers.authorization)) {
           res.writeHead(401, { 'Content-Type': 'application/json', ...cors })
           res.end(JSON.stringify({ error: 'Invalid bridge token' }))
           return
@@ -306,9 +369,14 @@ export function startBridge(configOverrides = {}, deps = {}) {
       }
       let raw = ''
       req.on('data', (chunk) => {
-        raw += chunk
+        if (raw.length <= 65536) raw += chunk
       })
       req.on('end', async () => {
+        if (raw.length > 65536) {
+          res.writeHead(413, { 'Content-Type': 'application/json', ...cors })
+          res.end(JSON.stringify({ error: 'Request too large' }))
+          return
+        }
         let body
         try {
           body = JSON.parse(raw)
@@ -342,7 +410,7 @@ export function startBridge(configOverrides = {}, deps = {}) {
           // Manual prints surface printer failures to the page immediately —
           // no silent retry queue (staff sees the error and can retry).
           const bytes = Buffer.from(rendered.bytes, 'base64')
-          await printer(new Uint8Array(bytes), config)
+          await sendToPrinter(bytes)
           lastPrintAt = new Date().toISOString()
           printedCount += 1
           log(`printed ${safeJobId(`${orderId}:${type}`)} (${bytes.length} bytes)`)
@@ -360,7 +428,7 @@ export function startBridge(configOverrides = {}, deps = {}) {
     res.end(JSON.stringify({ error: 'Not found' }))
   })
 
-  server.listen(config.bridgePort, '127.0.0.1')
+  server.listen(config.bridgePort, config.bridgeHost)
 
   function startPolling() {
     if (config.autoPrint === false || deps.noAutoPrint || config.pollMs <= 0) return
@@ -407,6 +475,12 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     appUrl: process.env.APP_URL || DEFAULTS.appUrl,
     bridgeSecret: process.env.PRINT_BRIDGE_SECRET,
     bridgeToken: process.env.BRIDGE_TOKEN,
+    bridgeHost: process.env.BRIDGE_HOST || DEFAULTS.bridgeHost,
+    bridgeAllowedOrigins: (process.env.BRIDGE_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
+    offlineSpoolDir: process.env.OFFLINE_PRINT_SPOOL_DIR,
+    offlinePrintToken: process.env.OFFLINE_PRINT_TOKEN,
+    offlineStoreName: process.env.OFFLINE_PRINT_STORE_NAME || undefined,
+    offlinePaperColumns: Number(process.env.OFFLINE_PRINT_PAPER_COLUMNS || 32),
     printerHost: process.env.PRINTER_HOST || DEFAULTS.printerHost,
     printerPort: Number(process.env.PRINTER_PORT || DEFAULTS.printerPort),
     bridgePort: Number(process.env.BRIDGE_PORT || DEFAULTS.bridgePort),
@@ -417,7 +491,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   })
   bridge.startPolling()
   console.log(
-    `[print-bridge] listening on 127.0.0.1:${bridge.config.bridgePort}, printer ${bridge.config.printerHost}:${bridge.config.printerPort}, polling ${bridge.config.appUrl} every ${bridge.config.pollMs}ms (${bridge.config.idlePollMs}ms outside ${bridge.config.activeHours} ${bridge.config.timeZone})`
+    `[print-bridge] listening on ${bridge.config.bridgeHost}:${bridge.config.bridgePort}, printer ${bridge.config.printerHost}:${bridge.config.printerPort}, polling ${bridge.config.appUrl} every ${bridge.config.pollMs}ms (${bridge.config.idlePollMs}ms outside ${bridge.config.activeHours} ${bridge.config.timeZone})`
   )
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {

@@ -54,6 +54,7 @@ interface PosSalePanelProps {
   onRemove: (lineKey: string) => void
   onClear: () => void
   paymentMethod: PosPaymentMethod
+  cashOnly?: boolean
   onPaymentMethodChange: (method: PosPaymentMethod) => void
   totalCents: number
   submitting: boolean
@@ -90,6 +91,7 @@ export function PosSalePanel({
   onRemove,
   onClear,
   paymentMethod,
+  cashOnly = false,
   onPaymentMethodChange,
   totalCents,
   submitting,
@@ -102,6 +104,7 @@ export function PosSalePanel({
   const canSubmit =
     cart.length > 0 &&
     !submitting &&
+    (!cashOnly || paymentMethod === 'cash') &&
     (orderType === 'take_away' || Boolean(selectedTableId)) &&
     (orderType === 'dine_in' || customerName.trim().length > 0)
 
@@ -384,6 +387,7 @@ export function PosSalePanel({
                 key={option.value}
                 type="button"
                 onClick={() => onPaymentMethodChange(option.value)}
+                disabled={cashOnly && option.value !== 'cash'}
                 className={cn(
                   'flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition',
                   paymentMethod === option.value

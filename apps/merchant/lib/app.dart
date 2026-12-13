@@ -28,6 +28,7 @@ import 'features/orders/presentation/screens/admin_order_detail_screen.dart';
 import 'features/orders/presentation/screens/kitchen_display_screen.dart';
 import 'features/analytics/presentation/screens/sales_reports_screen.dart';
 import 'features/pos/presentation/screens/pos_screen.dart';
+import 'features/pos/providers/offline_pos_providers.dart';
 import 'features/pos/presentation/screens/tables_management_screen.dart';
 import 'features/promos/presentation/screens/placeholder_more_screen.dart';
 import 'features/promos/presentation/screens/promo_list_screen.dart';
@@ -399,6 +400,7 @@ class MerchantApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    ref.watch(offlinePosWorkerProvider);
 
     return MaterialApp.router(
       title: 'MadKrapow Merchant',

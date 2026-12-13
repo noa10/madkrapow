@@ -1,0 +1,148 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { build } from 'vite'
+
+test('Counter POS durably keeps an offline cash pickup and replays one key after restart and lost reply', async ({ playwright }, testInfo) => {
+  const src = path.resolve('apps/web/src')
+  const stub = path.resolve('e2e/fixtures/pos-offline-stubs.tsx')
+  const bundles = await build({
+    configFile: false,
+    logLevel: 'error',
+    resolve: {
+      alias: [
+        { find: '@/lib/supabase/client', replacement: stub },
+        { find: 'next/link', replacement: '\0pos-offline:link' },
+        { find: 'next/image', replacement: '\0pos-offline:image' },
+        { find: '@', replacement: src },
+        { find: 'react-dom/client', replacement: require.resolve('react-dom/client', { paths: [src] }) },
+      ],
+    },
+    plugins: [{
+      name: 'pos-offline-fixture-next',
+      resolveId(id) { return id.startsWith('\0pos-offline:') ? id : null },
+      load(id) {
+        if (id === '\0pos-offline:link') return `export { Link as default } from ${JSON.stringify(stub)}`
+        if (id === '\0pos-offline:image') return `export { FixtureImage as default } from ${JSON.stringify(stub)}`
+        return null
+      },
+    }],
+    define: { 'process.env.NODE_ENV': '"production"', 'process.env.NEXT_PUBLIC_PRINT_BRIDGE_URL': 'undefined', 'process.env.NEXT_PUBLIC_PRINT_BRIDGE_TOKEN': 'undefined' },
+    build: { write: false, lib: { entry: 'e2e/fixtures/pos-offline.tsx', name: 'OfflinePOSFixture', formats: ['iife'] } },
+  })
+  if (!Array.isArray(bundles)) throw new Error('Expected fixture library bundle')
+  const code = bundles[0].output[0].code
+  const worker = await readFile('apps/web/public/pos-offline-sw.js', 'utf8')
+  const attempts: string[] = []
+  const stored = new Map<string, Record<string, unknown>>()
+  const server = createServer(async (req, res) => {
+    if (req.url === '/pos') {
+      res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' })
+      res.end('<!doctype html><meta charset=utf-8><div id="root"></div><script src="/_next/static/pos-fixture.js"></script>')
+    } else if (req.url === '/_next/static/pos-fixture.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(code)
+    } else if (req.url === '/pos-offline-sw.js') {
+      res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(worker)
+    } else if (req.url === '/api/pos/orders' && req.method === 'POST') {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      const body = JSON.parse(raw)
+      attempts.push(raw)
+      stored.set(body.idempotency_key, body)
+      // Pretend the server committed the first request and the response was lost.
+      if (attempts.length === 1) {
+        res.destroy()
+      } else {
+        res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+          idempotency_key: body.idempotency_key, display_code: 'OFFLINE-14', total_cents: 1400,
+          status: 'paid', payment_method: 'cash', order_id: 'fixture-order-14',
+        }))
+      }
+    } else {
+      res.writeHead(404).end()
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/pos`
+  const launch = () => playwright.chromium.launchPersistentContext(testInfo.outputPath('register-profile'), {
+    viewport: { width: 1280, height: 900 },
+  })
+  let context = await launch()
+  let page: Page
+  try {
+    await context.addInitScript(() => { window.print = () => {} })
+    page = context.pages()[0] ?? await context.newPage()
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(url)
+    await expect(page.getByRole('heading', { name: 'Counter POS' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose options for Fixture Chicken' })).toBeVisible()
+    await expect.poll(() => page.evaluate(async () => {
+      const shell = await caches.open('mk-pos-shell-1')
+      return Boolean(await shell.match(new URL('/pos', location.href).href) && navigator.serviceWorker.controller)
+    })).toBe(true)
+
+    await context.setOffline(true)
+    await expect(page.getByText('Offline · new cash sales only')).toBeVisible()
+    await page.getByRole('button', { name: 'Take-away', exact: true }).click()
+    await page.getByLabel('Customer name').fill('Synthetic Customer')
+    await page.getByRole('button', { name: 'Choose options for Fixture Chicken' }).click()
+    await expect(page.getByRole('button', { name: 'Choose required options' })).toBeDisabled()
+    await page.getByRole('radio', { name: /Extra egg/ }).check()
+    await page.getByRole('button', { name: 'Add 1 · RM 14.00', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Company QR', exact: true })).toBeDisabled()
+    await page.getByRole('button', { name: 'Charge RM 14.00', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Collect cash' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cash received' }).click()
+    await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
+    expect(attempts).toHaveLength(0)
+
+    await context.close()
+    context = await launch()
+    await context.addInitScript(() => { window.print = () => {} })
+    await context.setOffline(true)
+    page = context.pages()[0] ?? await context.newPage()
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(url)
+    await page.evaluate(() => localStorage.setItem('test-staff', 'other'))
+    await page.reload()
+    await expect(page.getByText(/Staff access required/)).toBeVisible()
+    await expect(page.getByText('1 pending sale', { exact: true })).toHaveCount(0)
+    await page.evaluate(() => localStorage.removeItem('test-staff'))
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Counter POS' })).toBeVisible()
+    await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose options for Fixture Chicken' })).toBeVisible()
+    await page.getByRole('button', { name: 'Reconciliation & print queue' }).click()
+    // No network or server job is needed to display either local print ticket.
+    for (const ticket of ['Cash receipt', 'Kitchen docket']) {
+      const opened = page.waitForEvent('popup')
+      await page.getByRole('button', { name: 'Print ticket', exact: true }).first().click()
+      const popup = await opened
+      await expect(popup.locator('pre')).toContainText(ticket)
+      await expect(popup.locator('pre')).toContainText('Fixture Chicken')
+      await expect(popup.locator('pre')).toContainText('Extra egg')
+      await popup.close()
+      await expect(page.getByText('Check paper before retrying').first()).toBeVisible()
+    }
+
+    await context.setOffline(false)
+    await expect.poll(() => attempts.length, { timeout: 30_000 }).toBe(2)
+    await expect(page.getByText('0 pending sales', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('OFFLINE-14', { exact: false })).toBeVisible()
+    expect(attempts[0]).toBe(attempts[1])
+    expect(stored.size).toBe(1)
+    expect([...stored.values()][0]).toMatchObject({
+      recorded_by_staff_id: '00000000-0000-4000-8000-000000000123',
+      payment_method: 'cash', order_type: 'take_away', print_locally: true, expected_total_cents: 1400,
+      items: [{ menu_item_id: '00000000-0000-4000-8000-000000000111', quantity: 1,
+        modifier_ids: ['00000000-0000-4000-8000-000000000222'] }],
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await context.close()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})

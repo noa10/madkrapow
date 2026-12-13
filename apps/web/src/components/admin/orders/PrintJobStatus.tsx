@@ -5,6 +5,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { isUncertainPrint } from '@/lib/printing/outcome'
 import type { PrintJob, PrintJobStatus as PrintJobState } from '@/lib/printing/ack'
 
 export const PRINT_JOB_POLL_INTERVAL_MS = 5000
@@ -40,8 +41,8 @@ export function isPrintJobPollingActive(jobs: PrintJob[]): boolean {
   return jobs.some((job) => job.status === 'pending' || job.status === 'printing')
 }
 
-function JobStatusBadge({ status }: { status: PrintJobState }) {
-  return <Badge variant={STATUS_BADGE_VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>
+function JobStatusBadge({ status, uncertain = false }: { status: PrintJobState; uncertain?: boolean }) {
+  return <Badge variant={STATUS_BADGE_VARIANTS[status]}>{uncertain ? 'Check printer' : STATUS_LABELS[status]}</Badge>
 }
 
 function PrintJobStatusSkeleton() {
@@ -175,12 +176,19 @@ export function PrintJobStatus({
     setRefreshToken((token) => token + 1)
   }
 
-  const handleRetry = async (jobId: string) => {
-    setRetryingId(jobId)
+  const handleRetry = async (job: PrintJob, resolution?: 'reprint' | 'verified_printed') => {
+    if (resolution && !window.confirm(resolution === 'reprint'
+      ? 'Have you checked the printer? Only reprint if the original did not come out or you need another copy.'
+      : 'Confirm that you physically checked and found the original print.')) return
+    setRetryingId(job.id)
     setRetryError(null)
     try {
-      const res = await fetch(`/api/print/jobs/${encodeURIComponent(jobId)}/retry`, {
+      const res = await fetch(`/api/print/jobs/${encodeURIComponent(job.id)}/retry`, {
         method: 'POST',
+        ...(resolution ? {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resolution, expected_updated_at: job.updated_at }),
+        } : {}),
       })
       const payload = (await res.json().catch(() => null)) as { error?: string } | null
       if (!res.ok) throw new Error(payload?.error || 'Failed to retry print job')
@@ -244,19 +252,33 @@ export function PrintJobStatus({
                 className="flex flex-wrap items-center gap-2 rounded-md border border-border/60 px-3 py-2"
               >
                 <span className="text-sm font-medium">{printJobTypeLabel(job.job_type)}</span>
-                <JobStatusBadge status={job.status} />
+                <JobStatusBadge status={job.status} uncertain={isUncertainPrint(job.last_error)} />
                 {job.attempts > 0 && (
                   <span className="text-xs text-muted-foreground">Attempts: {job.attempts}</span>
                 )}
                 {job.last_error && (
-                  <p className="w-full text-xs text-destructive">{job.last_error}</p>
+                  <p className="w-full text-xs text-destructive">{isUncertainPrint(job.last_error)
+                    ? 'No automatic reprint. Check the printer for the original before choosing an action.'
+                    : job.last_error}</p>
                 )}
-                {job.status === 'failed' && canRetry && (
+                {job.status === 'failed' && canRetry && isUncertainPrint(job.last_error) && (
+                  <div className="ml-auto flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" disabled={retryingId === job.id}
+                      onClick={() => void handleRetry(job, 'verified_printed')}>
+                      Confirm paper printed
+                    </Button>
+                    <Button variant="outline" size="sm" disabled={retryingId === job.id}
+                      onClick={() => void handleRetry(job, 'reprint')}>
+                      Reprint after checking
+                    </Button>
+                  </div>
+                )}
+                {job.status === 'failed' && canRetry && !isUncertainPrint(job.last_error) && (
                   <Button
                     variant="outline"
                     size="sm"
                     className="ml-auto"
-                    onClick={() => void handleRetry(job.id)}
+                    onClick={() => void handleRetry(job)}
                     disabled={retryingId === job.id}
                   >
                     {retryingId === job.id ? (

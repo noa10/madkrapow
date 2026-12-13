@@ -11,50 +11,18 @@ import '../../data/analytics_models.dart';
 import '../../data/sales_reports_repository.dart';
 import '../../providers/sales_reports_providers.dart';
 import '../../../../generated/database.dart';
-import '../../../orders/data/orders_row_billplz.dart';
 
-/// Single source of truth for the analytics/CSV payment-method label.
-String _paymentMethodLabel(OrdersRow order) {
-  if (order.stripePaymentIntentId != null &&
-      order.stripePaymentIntentId!.isNotEmpty) {
-    return 'Card (Stripe)';
-  }
-  if (order.billplzBillId != null) {
-    return 'Billplz (FPX)';
-  }
-  return 'Cash';
-}
-
-/// Applies payment-method and category filters to [data], returning
-/// the filtered orders and their order items.
-_FilteredOrders _applyFilters(SalesReportData data, WidgetRef ref) {
-  final paymentFilter = ref.read(salesPaymentFilterProvider);
-  final categoryFilter = ref.read(salesCategoryFilterProvider);
-
-  var orders = [...data.orders];
-
-  if (paymentFilter != null) {
-    if (paymentFilter == 'card') {
-      orders = orders
-          .where(
-            (o) =>
-                o.stripePaymentIntentId != null &&
-                o.stripePaymentIntentId!.isNotEmpty,
-          )
-          .toList();
-    } else if (paymentFilter == 'billplz') {
-      orders = orders.where((o) => o.billplzBillId != null).toList();
-    } else if (paymentFilter == 'cash') {
-      orders = orders
-          .where(
-            (o) =>
-                (o.stripePaymentIntentId == null ||
-                    o.stripePaymentIntentId!.isEmpty) &&
-                o.billplzBillId == null,
-          )
-          .toList();
-    }
-  }
+/// Applies report payment and category filters to the same data used by CSV.
+_FilteredOrders _applyFilters(
+  SalesReportData data, {
+  String? paymentFilter,
+  String? categoryFilter,
+}) {
+  var orders = data.orders
+      .where(
+        (o) => paymentFilter == null || o.reportPaymentMethod == paymentFilter,
+      )
+      .toList();
 
   final currentOrderIds = orders.map((o) => o.id).toSet();
   var orderItems = data.orderItems
@@ -85,7 +53,7 @@ _FilteredOrders _applyFilters(SalesReportData data, WidgetRef ref) {
 }
 
 class _FilteredOrders {
-  final List<OrdersRow> orders;
+  final List<SalesReportOrder> orders;
   final List<OrderItemsRow> orderItems;
 
   const _FilteredOrders({required this.orders, required this.orderItems});
@@ -142,25 +110,32 @@ class _SalesReportsScreenState extends ConsumerState<SalesReportsScreen> {
     final reportData = ref.read(salesReportProvider).valueOrNull;
     if (reportData == null) return;
 
-    final filtered = _applyFilters(reportData, ref);
+    final filtered = _applyFilters(
+      reportData,
+      paymentFilter: ref.read(salesPaymentFilterProvider),
+      categoryFilter: ref.read(salesCategoryFilterProvider),
+    );
     final orders = filtered.orders;
 
     final rows = orders.map((order) {
       return [
         order.orderNumber,
-        DateFormat('yyyy-MM-dd HH:mm').format(order.createdAt),
+        DateFormat(
+          'yyyy-MM-dd HH:mm',
+        ).format(salesReportMalaysiaTime(order.reportPaidAt)),
+        order.reportDateEstimated ? 'Yes' : 'No',
         order.status,
         _formatCentsValue(order.subtotalCents),
         _formatCentsValue(order.deliveryFeeCents),
         _formatCentsValue(order.discountCents),
-        _formatCentsValue(order.totalCents),
-        _paymentMethodLabel(order),
+        _formatCentsValue(order.reportAmountCents),
+        salesReportPaymentLabel(order.reportPaymentMethod),
       ];
     }).toList();
 
     final csvContent = StringBuffer();
     csvContent.writeln(
-      'Order Number,Date,Status,Subtotal (RM),Delivery Fee (RM),'
+      'Order Number,Sale Time (MYT),Estimated Time,Status,Subtotal (RM),Delivery Fee (RM),'
       'Discount (RM),Total (RM),Payment Method',
     );
     for (final row in rows) {
@@ -171,7 +146,7 @@ class _SalesReportsScreenState extends ConsumerState<SalesReportsScreen> {
       final dir = await getTemporaryDirectory();
       final file = File(
         '${dir.path}/sales-report-'
-        '${DateFormat('yyyy-MM-dd').format(DateTime.now())}.csv',
+        '${DateFormat('yyyy-MM-dd').format(salesReportMalaysiaTime(DateTime.now()))}.csv',
       );
       await file.writeAsString(csvContent.toString());
       await Share.shareXFiles([XFile(file.path)], text: 'Sales Report');
@@ -316,22 +291,16 @@ class _FilterSection extends ConsumerWidget {
                         vertical: 10,
                       ),
                     ),
-                    items: const [
-                      DropdownMenuItem<String?>(
+                    items: [
+                      const DropdownMenuItem<String?>(
                         value: null,
                         child: Text('All Methods'),
                       ),
-                      DropdownMenuItem<String?>(
-                        value: 'card',
-                        child: Text('Card (Stripe)'),
-                      ),
-                      DropdownMenuItem<String?>(
-                        value: 'billplz',
-                        child: Text('Billplz (FPX)'),
-                      ),
-                      DropdownMenuItem<String?>(
-                        value: 'cash',
-                        child: Text('Cash'),
+                      ...salesReportPaymentLabels.entries.map(
+                        (entry) => DropdownMenuItem<String?>(
+                          value: entry.key,
+                          child: Text(entry.value),
+                        ),
                       ),
                     ],
                     onChanged: (v) {
@@ -378,9 +347,11 @@ class _DatePickerButton extends StatelessWidget {
       onPressed: () async {
         final picked = await showDatePicker(
           context: context,
-          initialDate: initialDate ?? DateTime.now(),
+          initialDate: initialDate ?? salesReportMalaysiaTime(DateTime.now()),
           firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(days: 1)),
+          lastDate: salesReportMalaysiaTime(
+            DateTime.now(),
+          ).add(const Duration(days: 1)),
         );
         if (picked != null) {
           onPicked(DateTime(picked.year, picked.month, picked.day));
@@ -402,7 +373,11 @@ class _ReportContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final filtered = _applyFilters(data, ref);
+    final filtered = _applyFilters(
+      data,
+      paymentFilter: ref.watch(salesPaymentFilterProvider),
+      categoryFilter: ref.watch(salesCategoryFilterProvider),
+    );
 
     if (filtered.orders.isEmpty) {
       return const _EmptyView();
@@ -441,24 +416,15 @@ class _ReportContent extends ConsumerWidget {
     final totalRevenue = stats.totalRevenue;
     String formatRm(int cents) => (cents / 100).toStringAsFixed(2);
 
-    final cardOrders = filtered.orders.where(
-      (o) =>
-          o.stripePaymentIntentId != null &&
-          o.stripePaymentIntentId!.isNotEmpty,
-    );
-    final billplzOrders =
-        filtered.orders.where((o) => o.billplzBillId != null);
-    final cashOrders = filtered.orders.where(
-      (o) =>
-          (o.stripePaymentIntentId == null ||
-              o.stripePaymentIntentId!.isEmpty) &&
-          o.billplzBillId == null,
-    );
-
-    final cardRevenue = cardOrders.fold<int>(0, (s, o) => s + o.totalCents);
-    final billplzRevenue =
-        billplzOrders.fold<int>(0, (s, o) => s + o.totalCents);
-    final cashRevenue = cashOrders.fold<int>(0, (s, o) => s + o.totalCents);
+    final payments = <String, ({int count, int revenue})>{};
+    for (final order in filtered.orders) {
+      final label = salesReportPaymentLabel(order.reportPaymentMethod);
+      final existing = payments[label] ?? (count: 0, revenue: 0);
+      payments[label] = (
+        count: existing.count + 1,
+        revenue: existing.revenue + order.reportAmountCents,
+      );
+    }
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
@@ -583,31 +549,16 @@ class _ReportContent extends ConsumerWidget {
                                   _TableHeaderRight('Revenue'),
                                 ],
                               ),
-                              TableRow(
-                                children: [
-                                  const _TableCell('Card (Stripe)'),
-                                  _TableCellRight('${cardOrders.length}'),
-                                  _TableCellRight(
-                                    'RM ${formatRm(cardRevenue)}',
-                                  ),
-                                ],
-                              ),
-                              TableRow(
-                                children: [
-                                  const _TableCell('Billplz (FPX)'),
-                                  _TableCellRight('${billplzOrders.length}'),
-                                  _TableCellRight(
-                                      'RM ${formatRm(billplzRevenue)}'),
-                                ],
-                              ),
-                              TableRow(
-                                children: [
-                                  const _TableCell('Cash'),
-                                  _TableCellRight('${cashOrders.length}'),
-                                  _TableCellRight(
-                                    'RM ${formatRm(cashRevenue)}',
-                                  ),
-                                ],
+                              ...payments.entries.map(
+                                (entry) => TableRow(
+                                  children: [
+                                    _TableCell(entry.key),
+                                    _TableCellRight('${entry.value.count}'),
+                                    _TableCellRight(
+                                      'RM ${formatRm(entry.value.revenue)}',
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -651,7 +602,7 @@ class _ReportContent extends ConsumerWidget {
                       const TableRow(
                         children: [
                           _TableHeader('Order #'),
-                          _TableHeader('Date'),
+                          _TableHeader('Sale Time (MYT)'),
                           _TableHeader('Status'),
                           _TableHeaderRight('Subtotal'),
                           _TableHeaderRight('Delivery'),
@@ -667,9 +618,14 @@ class _ReportContent extends ConsumerWidget {
                               children: [
                                 _TableCell(order.orderNumber),
                                 _TableCell(
-                                  DateFormat(
-                                    'MMM dd, HH:mm',
-                                  ).format(order.createdAt),
+                                  DateFormat('MMM dd, HH:mm').format(
+                                        salesReportMalaysiaTime(
+                                          order.reportPaidAt,
+                                        ),
+                                      ) +
+                                      (order.reportDateEstimated
+                                          ? ' (est.)'
+                                          : ''),
                                 ),
                                 _StatusCell(status: order.status),
                                 _TableCellRight(
@@ -683,9 +639,13 @@ class _ReportContent extends ConsumerWidget {
                                   color: AppColors.dangerText,
                                 ),
                                 _TableCellRight(
-                                  'RM ${formatRm(order.totalCents)}',
+                                  'RM ${formatRm(order.reportAmountCents)}',
                                 ),
-                                _TableCell(_paymentMethodLabel(order)),
+                                _TableCell(
+                                  salesReportPaymentLabel(
+                                    order.reportPaymentMethod,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -716,7 +676,7 @@ class _ReportContent extends ConsumerWidget {
 
 _Stats _computeStats(_FilteredOrders filtered) {
   final orders = filtered.orders;
-  final totalRevenue = orders.fold<int>(0, (s, o) => s + o.totalCents);
+  final totalRevenue = orders.fold<int>(0, (s, o) => s + o.reportAmountCents);
   final totalOrders = orders.length;
   final avgOrderValue = totalOrders > 0 ? totalRevenue ~/ totalOrders : 0;
   final totalDeliveryFees = orders.fold<int>(

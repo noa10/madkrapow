@@ -1,9 +1,9 @@
 /**
- * Claim pending print jobs exactly once.
+ * Lease pending print jobs to one queue consumer.
  *
  * Every path that prints an order without being asked — the LAN bridge polling
- * and the merchant app's realtime auto-print — shares this routine so the two
- * can never disagree about what has already printed.
+ * and the merchant app's realtime auto-print — shares this routine so they share one authoritative
+ * job status without assuming it proves physical output.
  *
  * The durable `print_jobs` queue leases each row to one channel and only marks
  * it printed after an explicit ack. PRINT_JOBS_V2 doubles as a pause switch:
@@ -99,7 +99,7 @@ async function claimFromQueue(via: 'bridge' | 'staff'): Promise<ClaimedJob[]> {
       try {
         await ackPrintJob(row.id, false, message, row.claim_token)
       } catch (ackError) {
-        // The lease expires in 60 seconds and the job becomes claimable again.
+        // An expired unacknowledged lease is parked for staff review.
         console.error(
           `[Print] failed to release unrenderable job ${row.id}:`,
           ackError instanceof Error ? ackError.message : ackError

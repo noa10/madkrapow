@@ -58,7 +58,7 @@ final salesCustomEndProvider = StateProvider<DateTime?>((ref) => null);
 /// Selected category filter (null = all).
 final salesCategoryFilterProvider = StateProvider<String?>((ref) => null);
 
-/// Selected payment method filter: null=all, 'card', 'cash'.
+/// Selected ledger payment method filter (null = all).
 final salesPaymentFilterProvider = StateProvider<String?>((ref) => null);
 
 /// Sales report data provider (AsyncNotifier pattern).

@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,19 +21,25 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Download, FileSpreadsheet, Calendar, Filter, DollarSign, ShoppingCart, TrendingUp, Truck, Tag } from "lucide-react";
-import { format } from "date-fns";
+import {
+  malaysiaReportDate,
+  malaysiaReportDateTime,
+  paymentReportLabel,
+  reportPaymentLabels,
+  type DatePreset,
+} from "@/lib/reports/sales-report";
 
 interface Order {
   id: string;
   order_number: string;
   status: string;
-  total_cents: number;
+  report_amount_cents: number;
   subtotal_cents: number;
   delivery_fee_cents: number;
   discount_cents: number;
-  created_at: string;
-  stripe_payment_intent_id: string | null;
-  billplz_bill_id: string | null;
+  report_paid_at: string;
+  report_payment_method: string;
+  report_date_estimated: boolean;
 }
 
 interface OrderItem {
@@ -56,16 +62,6 @@ interface MenuItem {
   name: string;
 }
 
-/**
- * Single source of truth for the analytics/CSV payment-method label. Cash is
- * the fallback only when neither gateway left an identifier on the order.
- */
-function paymentMethodLabel(order: Order): string {
-  if (order.stripe_payment_intent_id) return "Stripe (Card/GrabPay/FPX)";
-  if (order.billplz_bill_id) return "Billplz (FPX)";
-  return "Cash";
-}
-
 interface ReportData {
   orders: Order[];
   orderItems: OrderItem[];
@@ -73,7 +69,6 @@ interface ReportData {
   menuItems: MenuItem[];
 }
 
-type DatePreset = "today" | "yesterday" | "last7days" | "last30days" | "thisWeek" | "thisMonth" | "custom";
 
 function convertCentsToRM(cents: number): string {
   return (cents / 100).toFixed(2);
@@ -81,6 +76,7 @@ function convertCentsToRM(cents: number): string {
 
 export default function SalesReportsPage() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [reportData, setReportData] = useState<ReportData | null>(null);
   const [datePreset, setDatePreset] = useState<DatePreset>("last7days");
   const [customStart, setCustomStart] = useState("");
@@ -88,26 +84,23 @@ export default function SalesReportsPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState<string>("all");
 
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-
+  const activeRequest = useRef<AbortController | null>(null);
   const fetchReportData = useCallback(async () => {
-    if (isInitialLoad) {
-      setIsInitialLoad(false);
-    }
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
     setLoading(true);
+    setLoadError(false);
 
     const params = new URLSearchParams({ preset: datePreset });
     if (datePreset === "custom" && customStart) params.set("start", customStart);
     if (datePreset === "custom" && customEnd) params.set("end", customEnd);
 
     try {
-      const res = await fetch(`/api/admin/sales-reports?${params}`);
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        console.error("[Sales Reports] API error:", body.error ?? res.status);
-        setReportData({ orders: [], orderItems: [], categories: [], menuItems: [] });
-      } else {
-        const data = await res.json();
+      const res = await fetch(`/api/admin/sales-reports?${params}`, { signal: request.signal });
+      if (!res.ok) throw new Error(`Sales report returned ${res.status}`);
+      const data = await res.json();
+      if (!request.signal.aborted) {
         setReportData({
           orders: data.orders ?? [],
           orderItems: data.orderItems ?? [],
@@ -116,15 +109,19 @@ export default function SalesReportsPage() {
         });
       }
     } catch (err) {
-      console.error("[Sales Reports] Fetch failed:", err);
-      setReportData({ orders: [], orderItems: [], categories: [], menuItems: [] });
+      if (!request.signal.aborted) {
+        console.error("[Sales Reports] Fetch failed:", err);
+        setReportData(null);
+        setLoadError(true);
+      }
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
     }
-
-    setLoading(false);
-  }, [datePreset, customStart, customEnd, isInitialLoad]);
+  }, [datePreset, customStart, customEnd]);
 
   useEffect(() => {
     fetchReportData();
+    return () => { activeRequest.current?.abort(); };
   }, [fetchReportData]);
 
   const filteredData = useMemo(() => {
@@ -133,19 +130,11 @@ export default function SalesReportsPage() {
     let orders = [...reportData.orders];
 
     if (paymentMethodFilter !== "all") {
-      if (paymentMethodFilter === "card") {
-        orders = orders.filter(o => o.stripe_payment_intent_id);
-      } else if (paymentMethodFilter === "billplz") {
-        orders = orders.filter(o => o.billplz_bill_id);
-      } else if (paymentMethodFilter === "cash") {
-        orders = orders.filter(
-          o => !o.stripe_payment_intent_id && !o.billplz_bill_id,
-        );
-      }
+      orders = orders.filter(o => o.report_payment_method === paymentMethodFilter);
     }
 
     const orderIds = new Set(orders.map(o => o.id));
-    const orderItems = reportData.orderItems.filter(oi => orderIds.has(oi.order_id));
+    let orderItems = reportData.orderItems.filter(oi => orderIds.has(oi.order_id));
 
     if (categoryFilter !== "all") {
       const menuItemIds = new Set(
@@ -158,10 +147,10 @@ export default function SalesReportsPage() {
           .filter(oi => menuItemIds.has(oi.menu_item_id))
           .map(oi => oi.id)
       );
-      orders = orders.filter(o => {
-        const oiIds = reportData.orderItems.filter(oi => oi.order_id === o.id).map(oi => oi.id);
-        return oiIds.some(id => filteredOrderItemIds.has(id));
-      });
+      const matchingOrders = new Set(orderItems
+        .filter(oi => filteredOrderItemIds.has(oi.id)).map(oi => oi.order_id));
+      orders = orders.filter(o => matchingOrders.has(o.id));
+      orderItems = orderItems.filter(oi => matchingOrders.has(oi.order_id));
     }
 
     return { orders, orderItems };
@@ -172,7 +161,7 @@ export default function SalesReportsPage() {
     
     const { orders, orderItems } = filteredData;
     
-    const totalRevenue = orders.reduce((sum, o) => sum + o.total_cents, 0);
+    const totalRevenue = orders.reduce((sum, o) => sum + o.report_amount_cents, 0);
     const totalOrders = orders.length;
     const avgOrderValue = totalOrders > 0 ? totalRevenue / totalOrders : 0;
     const totalDeliveryFees = orders.reduce((sum, o) => sum + o.delivery_fee_cents, 0);
@@ -197,16 +186,15 @@ export default function SalesReportsPage() {
       percentage: totalRevenue > 0 ? ((categoryRevenue[cat.id] || 0) / totalRevenue) * 100 : 0,
     })) || [];
 
-    const stripePayments = orders.filter(o => o.stripe_payment_intent_id).length;
-    const billplzPayments = orders.filter(o => o.billplz_bill_id).length;
-    const cashPayments = orders.filter(
-      o => !o.stripe_payment_intent_id && !o.billplz_bill_id,
-    ).length;
-    const stripeRevenue = orders.filter(o => o.stripe_payment_intent_id).reduce((sum, o) => sum + o.total_cents, 0);
-    const billplzRevenue = orders.filter(o => o.billplz_bill_id).reduce((sum, o) => sum + o.total_cents, 0);
-    const cashRevenue = orders.filter(
-      o => !o.stripe_payment_intent_id && !o.billplz_bill_id,
-    ).reduce((sum, o) => sum + o.total_cents, 0);
+    const payments = new Map<string, { count: number; revenue: number }>();
+    for (const order of orders) {
+      const label = paymentReportLabel(order.report_payment_method);
+      const entry = payments.get(label) ?? { count: 0, revenue: 0 };
+      payments.set(label, {
+        count: entry.count + 1,
+        revenue: entry.revenue + order.report_amount_cents,
+      });
+    }
 
     return {
       totalRevenue,
@@ -215,11 +203,7 @@ export default function SalesReportsPage() {
       totalDeliveryFees,
       totalDiscounts,
       categoryBreakdown: categoryBreakdown.sort((a, b) => b.revenue - a.revenue),
-      paymentMethodBreakdown: [
-        { method: "Stripe (Card/GrabPay/FPX)", count: stripePayments, revenue: stripeRevenue },
-        { method: "Billplz (FPX)", count: billplzPayments, revenue: billplzRevenue },
-        { method: "Cash", count: cashPayments, revenue: cashRevenue },
-      ],
+      paymentMethodBreakdown: [...payments].map(([method, value]) => ({ method, ...value })),
     };
   }, [filteredData, reportData]);
 
@@ -230,7 +214,8 @@ export default function SalesReportsPage() {
     
     const headers = [
       "Order Number",
-      "Date",
+      "Sale Time (MYT)",
+      "Estimated Time",
       "Status",
       "Subtotal (RM)",
       "Delivery Fee (RM)",
@@ -241,13 +226,14 @@ export default function SalesReportsPage() {
 
     const rows = orders.map(order => [
       order.order_number,
-      format(new Date(order.created_at), "yyyy-MM-dd HH:mm"),
+      malaysiaReportDateTime(order.report_paid_at),
+      order.report_date_estimated ? "Yes" : "No",
       order.status,
       convertCentsToRM(order.subtotal_cents),
       convertCentsToRM(order.delivery_fee_cents),
       convertCentsToRM(order.discount_cents),
-      convertCentsToRM(order.total_cents),
-      paymentMethodLabel(order),
+      convertCentsToRM(order.report_amount_cents),
+      paymentReportLabel(order.report_payment_method),
     ]);
 
     const csvContent = [
@@ -259,7 +245,7 @@ export default function SalesReportsPage() {
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
     link.setAttribute("href", url);
-    link.setAttribute("download", `sales-report-${format(new Date(), "yyyy-MM-dd")}.csv`);
+    link.setAttribute("download", `sales-report-${malaysiaReportDate(new Date())}.csv`);
     link.style.visibility = "hidden";
     document.body.appendChild(link);
     link.click();
@@ -349,9 +335,9 @@ export default function SalesReportsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Methods</SelectItem>
-                  <SelectItem value="card">Stripe (Card/GrabPay/FPX)</SelectItem>
-                  <SelectItem value="billplz">Billplz (FPX)</SelectItem>
-                  <SelectItem value="cash">Cash</SelectItem>
+                  {Object.entries(reportPaymentLabels).map(([method, label]) => (
+                    <SelectItem key={method} value={method}>{label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -370,6 +356,8 @@ export default function SalesReportsPage() {
         <div className="flex items-center justify-center py-12">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
         </div>
+      ) : loadError ? (
+        <p role="alert" className="text-destructive">Sales report couldn’t load. Refresh to try again.</p>
       ) : stats && (
         <>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
@@ -504,7 +492,7 @@ export default function SalesReportsPage() {
                   <TableHeader>
                     <TableRow className="border-border hover:bg-transparent">
                       <TableHead className="text-muted-foreground">Order #</TableHead>
-                      <TableHead className="text-muted-foreground">Date</TableHead>
+                      <TableHead className="text-muted-foreground">Sale Time (MYT)</TableHead>
                       <TableHead className="text-muted-foreground">Status</TableHead>
                       <TableHead className="text-right text-muted-foreground">Subtotal</TableHead>
                       <TableHead className="text-right text-muted-foreground">Delivery</TableHead>
@@ -517,7 +505,7 @@ export default function SalesReportsPage() {
                     {filteredData.orders.slice(0, 100).map((order) => (
                       <TableRow key={order.id} className="border-border hover:bg-secondary/50">
                         <TableCell className="font-medium">{order.order_number}</TableCell>
-                        <TableCell className="text-muted-foreground whitespace-nowrap">{format(new Date(order.created_at), "MMM dd, HH:mm")}</TableCell>
+                        <TableCell className="text-muted-foreground whitespace-nowrap">{malaysiaReportDateTime(order.report_paid_at)}{order.report_date_estimated ? " (est.)" : ""}</TableCell>
                         <TableCell>
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
                             order.status === "delivered" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" :
@@ -531,8 +519,8 @@ export default function SalesReportsPage() {
                         <TableCell className="text-right">RM {convertCentsToRM(order.subtotal_cents)}</TableCell>
                         <TableCell className="text-right text-muted-foreground">RM {convertCentsToRM(order.delivery_fee_cents)}</TableCell>
                         <TableCell className="text-right text-destructive">-RM {convertCentsToRM(order.discount_cents)}</TableCell>
-                        <TableCell className="text-right font-bold text-foreground">RM {convertCentsToRM(order.total_cents)}</TableCell>
-                        <TableCell className="text-muted-foreground">{paymentMethodLabel(order)}</TableCell>
+                        <TableCell className="text-right font-bold text-foreground">RM {convertCentsToRM(order.report_amount_cents)}</TableCell>
+                        <TableCell className="text-muted-foreground">{paymentReportLabel(order.report_payment_method)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

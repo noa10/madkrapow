@@ -18,6 +18,7 @@ Future<bool> showPosPayNowSheet(
   required String label,
   required Future<String?> Function() onConfirm,
   bool outcomeUncertain = false,
+  bool localCash = false,
 }) async {
   final paid = await showModalBottomSheet<bool>(
     context: context,
@@ -37,6 +38,7 @@ Future<bool> showPosPayNowSheet(
       label: label,
       onConfirm: onConfirm,
       outcomeUncertain: outcomeUncertain,
+      localCash: localCash,
     ),
   );
   return paid ?? false;
@@ -49,6 +51,7 @@ class _PosPayNowSheet extends StatefulWidget {
     required this.label,
     required this.onConfirm,
     required this.outcomeUncertain,
+    required this.localCash,
   });
 
   final PosPaymentMethod method;
@@ -56,6 +59,7 @@ class _PosPayNowSheet extends StatefulWidget {
   final String label;
   final Future<String?> Function() onConfirm;
   final bool outcomeUncertain;
+  final bool localCash;
 
   @override
   State<_PosPayNowSheet> createState() => _PosPayNowSheetState();
@@ -200,8 +204,11 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Text(
-                        'Take the cash from the customer, then confirm. The '
-                        'order is sent to the kitchen and recorded as paid.',
+                        widget.localCash
+                            ? 'Take cash, then confirm to save the paid sale on '
+                                  'this device. It syncs when the server is reachable.'
+                            : 'Take the cash from the customer, then confirm. The '
+                                  'order is sent to the kitchen and recorded as paid.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppColors.muted,

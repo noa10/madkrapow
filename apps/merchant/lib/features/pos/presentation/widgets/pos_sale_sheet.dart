@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
@@ -40,7 +41,11 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
   static const _expandedFraction = 1.0;
   static const _handleHeight = 48.0;
   static const _handleBarHeight = 4.0;
+  static const _dismissDistance = 96.0;
+  static const _expandDistance = 48.0;
+  static const _flingSpeed = 350.0;
 
+  late VelocityTracker _velocity;
   double _fraction = _defaultFraction;
   bool _fromHeader = false;
   int? _pointer;
@@ -53,14 +58,17 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
       return;
     }
     _pointer = event.pointer;
+    _velocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
     _origin = event.position;
     _fromHeader = event.localPosition.dy <= _handleHeight;
   }
 
   void _updatePull(PointerMoveEvent event) {
     if (_pointer != event.pointer) return;
+    _velocity.addPosition(event.timeStamp, event.position);
     final delta = event.position - _origin;
-    if (_pull == 0 && delta.distance < 18) return;
+    if (_pull == 0 && delta.distance < kTouchSlop) return;
     if (delta.dy.abs() <= delta.dx.abs() || (delta.dy < 0 && !_fromHeader)) {
       _endPull(false);
       return;
@@ -72,11 +80,21 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
     _pointer = null;
     if (_pull == 0) return;
     final distance = _pull;
+    final speed = released ? _velocity.getVelocity().pixelsPerSecond.dy : 0.0;
+    if (released &&
+        (distance >= _dismissDistance ||
+            (distance > 0 && speed >= _flingSpeed))) {
+      widget.onClose();
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+    }
     setState(() {
       _pull = 0;
-      if (released && distance <= -48) _fraction = _expandedFraction;
+      if (released &&
+          distance < 0 &&
+          (distance <= -_expandDistance || speed <= -_flingSpeed)) {
+        _fraction = _expandedFraction;
+      }
     });
-    if (released && distance >= 96) widget.onClose();
   }
 
   bool _onScrollStart(ScrollStartNotification notification) {
@@ -103,7 +121,7 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
         .clamp(0.0, double.infinity)
         .toDouble();
     final handleHeight = _handleHeight < available ? _handleHeight : available;
-    final requestedHeight = available * _fraction;
+    final requestedHeight = available * _fraction - (_pull < 0 ? _pull : 0);
     final sheetHeight = available <= handleHeight
         ? available
         : requestedHeight.clamp(handleHeight, available).toDouble();
@@ -133,69 +151,71 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
             sheetHeight > 0 && _pull > 0 ? _pull / sheetHeight : 0,
           ),
           child: AnimatedContainer(
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(AppRadii.xl),
-              ),
-            ),
-            duration: const Duration(milliseconds: 220),
+            duration: _pull < 0
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
             height: sheetHeight,
-            child: Column(
-              children: [
-                SizedBox(
-                  height: handleHeight,
-                  child: Row(
-                    children: [
-                      SizedBox(width: handleHeight),
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          label: _fraction >= 0.95
-                              ? 'Collapse current sale'
-                              : 'Expand current sale',
-                          child: GestureDetector(
-                            key: const Key('pos-sale-sheet-handle'),
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _toggle,
-                            child: Center(
-                              child: Container(
-                                width: 40,
-                                height: _handleBarHeight,
-                                decoration: BoxDecoration(
-                                  color: AppColors.muted.withValues(
-                                    alpha: 0.55,
+            child: Material(
+              color: AppColors.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppRadii.xl),
+              ),
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: handleHeight,
+                    child: Row(
+                      children: [
+                        SizedBox(width: handleHeight),
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: _fraction >= 0.95
+                                ? 'Collapse current sale'
+                                : 'Expand current sale',
+                            child: GestureDetector(
+                              key: const Key('pos-sale-sheet-handle'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _toggle,
+                              child: Center(
+                                child: Container(
+                                  width: 40,
+                                  height: _handleBarHeight,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.muted.withValues(
+                                      alpha: 0.55,
+                                    ),
+                                    borderRadius: BorderRadius.circular(2),
                                   ),
-                                  borderRadius: BorderRadius.circular(2),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        key: const Key('pos-sale-sheet-close'),
-                        onPressed: widget.onClose,
-                        tooltip: 'Close sale',
-                        constraints: BoxConstraints.tightFor(
-                          width: handleHeight,
-                          height: handleHeight,
+                        IconButton(
+                          key: const Key('pos-sale-sheet-close'),
+                          onPressed: widget.onClose,
+                          tooltip: 'Close sale',
+                          constraints: BoxConstraints.tightFor(
+                            width: handleHeight,
+                            height: handleHeight,
+                          ),
+                          padding: EdgeInsets.zero,
+                          iconSize: 20,
+                          icon: const Icon(Icons.close),
                         ),
-                        padding: EdgeInsets.zero,
-                        iconSize: 20,
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: NotificationListener<ScrollStartNotification>(
-                    onNotification: _onScrollStart,
-                    child: widget.child,
+                  Expanded(
+                    child: NotificationListener<ScrollStartNotification>(
+                      onNotification: _onScrollStart,
+                      child: widget.child,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

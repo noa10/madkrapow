@@ -126,6 +126,11 @@ export default function AdminTablesPage() {
     }
   }, [rotating, addToast, loadTables])
 
+  function openAddForm() {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
   if (accessLoading || loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -151,10 +156,7 @@ export default function AdminTablesPage() {
           <TablesPageHeader
             printDisabled={activeTables.length === 0}
             onPrint={() => window.print()}
-            onAdd={() => {
-              setEditing(null)
-              setFormOpen(true)
-            }}
+            onAdd={openAddForm}
           />
 
           <Card className="border-border bg-card">
@@ -189,12 +191,7 @@ export default function AdminTablesPage() {
                     Add your first table to generate its QR code.
                   </p>
                 </div>
-                <Button
-                  onClick={() => {
-                    setEditing(null)
-                    setFormOpen(true)
-                  }}
-                >
+                <Button onClick={openAddForm}>
                   <Plus className="h-4 w-4" />
                   Add table
                 </Button>

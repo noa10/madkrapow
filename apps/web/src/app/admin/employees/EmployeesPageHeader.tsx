@@ -9,7 +9,7 @@ export function EmployeesPageHeader() {
         <Users className="h-5 w-5 sm:h-6 sm:w-6" />
         Employees
       </h1>
-      <Button asChild className="gap-1 px-3 shadow-gold sm:gap-4 sm:px-4">
+      <Button asChild className="gap-1 px-3 shadow-gold sm:gap-2 sm:px-4">
         <Link href="/admin/employees/new" aria-label="Add Employee">
           <Plus className="h-4 w-4" />
           <span className="sm:hidden">Add</span>

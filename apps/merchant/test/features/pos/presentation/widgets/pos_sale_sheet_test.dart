@@ -12,7 +12,10 @@ Future<void> _pumpSheet(
   WidgetTester tester, {
   double height = _screenHeight,
   VoidCallback? onClose,
-  Widget child = const SizedBox.expand(key: Key('sheet-child')),
+  Widget child = const SizedBox.expand(
+    key: Key('sheet-child'),
+    child: ColoredBox(color: Colors.transparent),
+  ),
 }) async {
   tester.view.physicalSize = Size(800, height);
   tester.view.devicePixelRatio = 1;
@@ -116,22 +119,116 @@ void main() {
     expect(closes, 1);
   });
 
-  testWidgets('a cancelled drag snaps back to the nearest fraction', (
+  testWidgets('a short fast flick dismisses but a slow pull does not', (
+    tester,
+  ) async {
+    var closes = 0;
+    await _pumpSheet(tester, onClose: () => closes++);
+    final body = find.byKey(const Key('sheet-child'));
+    await tester.timedDrag(
+      body,
+      const Offset(0, 60),
+      const Duration(milliseconds: 600),
+    );
+    await tester.pumpAndSettle();
+    expect(closes, 0);
+    await tester.fling(body, const Offset(0, 60), 1200);
+    await tester.pumpAndSettle();
+    expect(closes, 1);
+  });
+
+  testWidgets('the modal keeps its pull offset while the route exits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    showPosSaleSheet(
+      tester.element(find.byType(Scaffold)),
+      builder: (_) => const SizedBox.expand(),
+    );
+    await tester.pumpAndSettle();
+    final handle = find.byKey(const Key('pos-sale-sheet-handle'));
+    final slide = find.descendant(
+      of: find.byType(PosSaleSheet),
+      matching: find.byType(AnimatedSlide),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await gesture.moveBy(const Offset(0, 150));
+    await tester.pumpAndSettle();
+    final dragged = tester.widget<AnimatedSlide>(slide).offset.dy;
+    expect(dragged, greaterThan(0));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.widget<AnimatedSlide>(slide).offset.dy, dragged);
+    await tester.pumpAndSettle();
+    expect(handle, findsNothing);
+  });
+
+  testWidgets('sheet provides a Material for ink above its surface', (
+    tester,
+  ) async {
+    await _pumpSheet(tester);
+    final surface = find.descendant(
+      of: find.byType(PosSaleSheet),
+      matching: find.byType(Material),
+    );
+    expect(
+      find.descendant(
+        of: surface,
+        matching: find.byKey(const Key('sheet-child')),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('upward body and horizontal pulls leave the sheet unchanged', (
+    tester,
+  ) async {
+    var closes = 0;
+    await _pumpSheet(tester, onClose: () => closes++);
+    final body = find.byKey(const Key('sheet-child'));
+    for (final offset in [const Offset(0, -140), const Offset(180, 120)]) {
+      await tester.drag(body, offset);
+      await tester.pumpAndSettle();
+      expect(_childHeight(tester), closeTo(_defaultHeight, 0.1));
+      expect(closes, 0);
+    }
+  });
+
+  testWidgets('the header expands during an upward pull before release', (
     tester,
   ) async {
     await _pumpSheet(tester);
     final handle = find.byKey(const Key('pos-sale-sheet-handle'));
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await gesture.moveBy(const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(_childHeight(tester), greaterThan(_defaultHeight));
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(_childHeight(tester), closeTo(_defaultHeight, 0.1));
+  });
 
+  testWidgets('cancelling a downward pull restores the original position', (
+    tester,
+  ) async {
+    var closes = 0;
+    await _pumpSheet(tester, onClose: () => closes++);
+    final handle = find.byKey(const Key('pos-sale-sheet-handle'));
+    final initial = tester.getCenter(handle);
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await gesture.moveBy(const Offset(0, 20));
     await tester.pump();
     await gesture.moveBy(const Offset(0, 20));
     await tester.pump();
     await gesture.moveBy(const Offset(0, 210));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(handle).dy, greaterThan(initial.dy));
     await gesture.cancel();
     await tester.pumpAndSettle();
 
+    expect(closes, 0);
+    expect(tester.getCenter(handle), initial);
     expect(_childHeight(tester), closeTo(_defaultHeight, 0.1));
   });
 

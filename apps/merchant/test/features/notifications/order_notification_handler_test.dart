@@ -284,6 +284,7 @@ void main() {
     final opened = StreamController<RemoteMessage>.broadcast(sync: true);
     final fcm = MockFcmRepository();
     final navigatorKey = GlobalKey<NavigatorState>();
+    when(() => fcm.invalidate()).thenAnswer((_) async {});
     var orderReads = 0;
     var countReads = 0;
     var kitchenReads = 0;
@@ -380,6 +381,15 @@ void main() {
     expect(orderReads, 4);
     expect(countReads, 4);
     expect(kitchenReads, 4);
+    auth.add(const AuthState(AuthChangeEvent.signedOut, null));
+    await tester.pumpAndSettle();
+    auth.add(AuthState(AuthChangeEvent.signedIn, staffSession('manager')));
+    await tester.pumpAndSettle();
+    foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pumpAndSettle();
+    expect(orderReads, 5);
+    expect(countReads, 5);
+    expect(kitchenReads, 5);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

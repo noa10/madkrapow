@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../data/merchant_order_repository.dart' show orderListLimit;
+
 /// Pill-style status tabs matching the web admin order list.
 ///
 /// Wraps an existing [TabController] so swiping the page and tapping a pill
@@ -110,7 +112,7 @@ class _StatusTab extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          '$count',
+                          count! > orderListLimit ? '$orderListLimit+' : '$count',
                           style: TextStyle(
                             color: foreground,
                             fontSize: 10,

@@ -33,6 +33,8 @@ class TokenRegistrationManager {
   StreamSubscription<String>? _subscription;
   Timer? _retryTimer;
   Future<void> _work = Future.value();
+  bool _lookingUp = false;
+  String? _refreshDuringLookup;
   String? _userId;
   int _generation = 0;
   bool _disposed = false;
@@ -48,6 +50,8 @@ class TokenRegistrationManager {
     _generation++;
     final generation = _generation;
     _userId = userId;
+    _lookingUp = false;
+    _refreshDuringLookup = null;
     _retryTimer?.cancel();
     _retryTimer = null;
     unawaited(_subscription?.cancel());
@@ -55,29 +59,54 @@ class TokenRegistrationManager {
     if (userId == null) return;
 
     _subscription = _tokenRefreshes.listen(
-      (token) => _enqueue(userId, generation, token),
+      (token) {
+        if (!_isCurrent(userId, generation)) return;
+        if (_lookingUp) _refreshDuringLookup = token;
+        _enqueue(userId, generation, token);
+      },
       onError: (Object _) {
         debugPrint('FCM token refresh failed; registration will be retried.');
         _scheduleRetry(userId, generation);
       },
     );
-    _enqueue(userId, generation);
+    retry();
   }
 
   /// Used on resume as well as by the timer after a failed attempt.
   void retry() {
     final userId = _userId;
-    if (userId != null) _enqueue(userId, _generation);
+    if (userId == null || !_isCurrent(userId, _generation)) return;
+    if (_lookingUp) {
+      final token = _refreshDuringLookup;
+      if (token != null) _enqueue(userId, _generation, token);
+      return;
+    }
+    unawaited(_lookup(userId, _generation));
   }
 
-  void _enqueue(String userId, int generation, [String? refreshedToken]) {
+  Future<void> _lookup(String userId, int generation) async {
+    _lookingUp = true;
+    try {
+      final token = await _getToken();
+      if (_isCurrent(userId, generation) && _refreshDuringLookup == null) {
+        _enqueue(userId, generation, token);
+      }
+    } catch (_) {
+      if (_isCurrent(userId, generation) && _refreshDuringLookup == null) {
+        _scheduleRetry(userId, generation);
+      }
+    } finally {
+      if (_generation == generation) {
+        _lookingUp = false;
+        _refreshDuringLookup = null;
+      }
+    }
+  }
+
+  void _enqueue(String userId, int generation, String? token) {
     _work = _work.then((_) async {
       if (!_isCurrent(userId, generation)) return;
       try {
-        final token =
-            refreshedToken ??
-            await _getToken().timeout(const Duration(seconds: 30));
-        if (!_isCurrent(userId, generation)) return;
         if (token == null || token.isEmpty) {
           throw StateError('FCM did not provide a token');
         }
@@ -106,7 +135,7 @@ class TokenRegistrationManager {
     if (!_isCurrent(userId, generation) || _retryTimer != null) return;
     _retryTimer = Timer(retryDelay, () {
       _retryTimer = null;
-      if (_isCurrent(userId, generation)) _enqueue(userId, generation);
+      if (_isCurrent(userId, generation)) retry();
     });
   }
 

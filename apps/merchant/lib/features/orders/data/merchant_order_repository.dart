@@ -5,6 +5,8 @@ import 'merchant_api_client.dart';
 
 enum OrderTab { preparing, ready, upcoming, history }
 
+const orderListLimit = 200;
+
 const _terminalStatuses = ['picked_up', 'delivered', 'cancelled'];
 
 PostgrestFilterBuilder<Result> _filterTab<Result>(
@@ -126,7 +128,7 @@ class MerchantOrderRepository {
 
     final response = await query
         .order('created_at', ascending: false)
-        .limit(200);
+        .limit(orderListLimit);
     return response.map(OrdersRow.fromJson).toList();
   }
 

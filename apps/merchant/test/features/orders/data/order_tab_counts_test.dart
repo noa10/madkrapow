@@ -57,6 +57,7 @@ void main() {
         expect(requests.last.url.queryParameters, entry.value);
         await container.read(adminOrdersProvider(entry.key).future);
         expect(requests.last.method, 'GET');
+        expect(requests.last.url.queryParameters['limit'], '$orderListLimit');
         final query = Map.of(requests.last.url.queryParameters)
           ..remove('limit')
           ..remove('order')

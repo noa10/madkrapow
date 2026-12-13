@@ -115,6 +115,7 @@ describe('transactional order notification outbox', () => {
       ]) {
         await db.query("UPDATE vault.decrypted_secrets SET decrypted_secret=$1 WHERE name='merchant_notification_worker_url'", [invalidUrl])
         await expect(db.query('SELECT merchant_notification_private.wake_worker()')).rejects.toThrow('Merchant notification scheduler is not configured')
+        expect((await db.query('SELECT url FROM net.http_request_queue')).rows).toEqual([])
       }
       await db.query("UPDATE vault.decrypted_secrets SET decrypted_secret=$1 WHERE name='merchant_notification_worker_url'", [workerUrl])
       // An unavailable optional secret cannot roll back an otherwise valid source event.

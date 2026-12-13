@@ -106,13 +106,45 @@ void main() {
     registration.updateUser('staff-a');
     await tester.pump();
     refreshes.add('rotated');
-    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
     final beforeRecovery = registrations.toList();
     stalled.complete('obsolete');
     await tester.pump(const Duration(minutes: 1));
     await registration.dispose();
     expect(beforeRecovery, ['staff-a:rotated']);
     expect(registrations, beforeRecovery);
+  });
+
+  testWidgets('retries share a pending lookup and stop skips it', (
+    tester,
+  ) async {
+    final stalled = Completer<String?>();
+    var lookups = 0;
+    final registration = TokenRegistrationManager(
+      tokenRefreshes: refreshes.stream,
+      currentUserId: () => currentUser,
+      getToken: () {
+        lookups++;
+        return stalled.future;
+      },
+      register: (userId, token) async => registrations.add('$userId:$token'),
+    );
+    registration.updateUser('staff-a');
+    await tester.pump();
+    registration.retry();
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 31));
+    var stopped = false;
+    final stopping = registration.stop().then((_) => stopped = true);
+    await tester.pump();
+    final stoppedBeforeLookup = stopped;
+    stalled.complete('obsolete');
+    await tester.pump();
+    await stopping;
+    await registration.dispose();
+    expect(lookups, 1);
+    expect(stoppedBeforeLookup, isTrue);
+    expect(registrations, isEmpty);
   });
 
   test('serializes in-flight registrations across account switches', () async {

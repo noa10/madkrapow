@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/core/constants/roles.dart';
 import 'package:madkrapow_merchant/features/auth/providers/admin_auth_providers.dart';
+import 'package:madkrapow_merchant/features/orders/data/merchant_order_repository.dart';
 import 'package:madkrapow_merchant/features/orders/presentation/widgets/cancel_order_button.dart';
+import 'package:madkrapow_merchant/features/orders/providers/admin_order_providers.dart';
+import 'package:madkrapow_merchant/features/orders/providers/kitchen_providers.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockRepository extends Mock implements MerchantOrderRepository {}
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -33,6 +41,52 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('refreshes orders, counts and kitchen after leaving detail', (
+    tester,
+  ) async {
+    final repo = _MockRepository();
+    final cancellation = Completer<void>();
+    when(
+      () => repo.cancelOrder('order-1'),
+    ).thenAnswer((_) => cancellation.future);
+    when(
+      () => repo.fetchOrders(OrderTab.preparing),
+    ).thenAnswer((_) async => []);
+    when(() => repo.countOrders(OrderTab.preparing)).thenAnswer((_) async => 0);
+    when(() => repo.fetchKitchenOrders()).thenAnswer((_) async => []);
+    final container = ProviderContainer(
+      overrides: [
+        staffRoleProvider.overrideWithValue(StaffRole.admin),
+        merchantOrderRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(adminOrdersProvider(OrderTab.preparing), (_, _) {});
+    container.listen(orderTabCountProvider(OrderTab.preparing), (_, _) {});
+    container.listen(kitchenOrderCardsProvider, (_, _) {});
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: CancelOrderButton(orderId: 'order-1', currentStatus: 'paid'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Cancel Order'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes, Cancel'));
+    await tester.pumpAndSettle();
+    verify(() => repo.cancelOrder('order-1')).called(1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    cancellation.complete();
+    await tester.pumpAndSettle();
+    verify(() => repo.fetchOrders(OrderTab.preparing)).called(2);
+    verify(() => repo.countOrders(OrderTab.preparing)).called(2);
+    verify(() => repo.fetchKitchenOrders()).called(2);
+  });
+
   testWidgets('shows for an admin on a delivered counter pickup', (
     tester,
   ) async {

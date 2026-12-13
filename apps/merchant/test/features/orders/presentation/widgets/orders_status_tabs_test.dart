@@ -9,16 +9,16 @@ void main() {
   ) async {
     await tester.pumpWidget(const _TabsHost());
     expect(find.text('0'), findsOneWidget);
-    expect(find.text('201'), findsOneWidget);
+    expect(find.text('200+'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
     expect(
       tester.getCenter(find.text('0')).dx,
       greaterThan(tester.getCenter(find.text('Preparing')).dx),
     );
-    await tester.tap(find.text('201'));
+    await tester.tap(find.text('200+'));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const _TabsHost(counts: [1, 200, null, null]));
-    expect(find.text('201'), findsNothing);
+    expect(find.text('200+'), findsNothing);
     expect(find.text('3'), findsNothing);
     expect(find.text('1'), findsOneWidget);
     expect(
@@ -59,8 +59,9 @@ void main() {
   });
 
   testWidgets('stretches the four tabs across the full bar', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(400, 800));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(const _TabsHost());
 
@@ -72,7 +73,7 @@ void main() {
       expect(tester.getSize(pill).width, closeTo(86, 0.5));
     }
     expect(
-      tester.getCenter(find.text('201')).dy,
+      tester.getCenter(find.text('200+')).dy,
       greaterThan(tester.getCenter(find.text('Ready')).dy),
     );
     expect(tester.takeException(), isNull);

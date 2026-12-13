@@ -11,12 +11,6 @@ export async function primePosShell(): Promise<boolean> {
     const reg = await navigator.serviceWorker.register('/pos-offline-sw.js', { scope: '/pos' })
     const active = reg.active ?? (await navigator.serviceWorker.ready).active
     if (!active) return false
-    const assets = performance.getEntriesByType('resource')
-      .map((entry) => entry.name)
-      .filter((asset) => {
-        const url = new URL(asset)
-        return url.origin === location.origin && url.pathname.startsWith('/_next/static/')
-      })
     const channel = new MessageChannel()
     return await new Promise((resolve) => {
       const timer = setTimeout(() => { channel.port1.close(); resolve(false) }, 4500)
@@ -25,7 +19,7 @@ export async function primePosShell(): Promise<boolean> {
         channel.port1.close()
         resolve(Boolean(event.data?.ready && persisted))
       }
-      active.postMessage({ type: 'POS_PRIME', assets }, [channel.port2])
+      active.postMessage({ type: 'POS_PRIME' }, [channel.port2])
     })
   } catch {
     return false

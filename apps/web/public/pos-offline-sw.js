@@ -8,12 +8,14 @@ function sameOriginStatic(raw) {
   return url.origin === self.location.origin && url.pathname.startsWith('/_next/static/')
 }
 
-async function cacheAsset(raw) {
+async function cacheShellAsset(raw) {
+  const url = new URL(raw, self.location.origin)
+  if (!sameOriginStatic(url.href)) throw new Error('Invalid POS boot asset')
   const cache = await caches.open(STATIC)
-  if (await cache.match(raw)) return
-  const response = await fetch(raw, { credentials: 'omit' })
+  if (await cache.match(url.href)) return
+  const response = await fetch(url.href, { credentials: 'omit', mode: 'same-origin', redirect: 'error' })
   if (!response.ok || response.redirected) throw new Error('POS asset could not be cached')
-  await cache.put(raw, response)
+  await cache.put(url.href, response)
 }
 
 async function saveShell(response) {
@@ -23,7 +25,7 @@ async function saveShell(response) {
   const html = await response.clone().text()
   const paths = [...new Set(html.match(/\/_next\/static\/[^"'<>\s\\]+\.(?:js|css)(?:\?[^"'<>\s\\]*)?/g) ?? [])]
   if (paths.length === 0) throw new Error('POS shell has no boot assets')
-  await Promise.all(paths.map((path) => cacheAsset(path.replaceAll('&amp;', '&'))))
+  await Promise.all(paths.map((path) => cacheShellAsset(path.replaceAll('&amp;', '&'))))
   const shell = await caches.open(SHELL)
   const contentType = response.headers.get('Content-Type')
   await shell.put(posUrl, new Response(html, {
@@ -34,13 +36,13 @@ async function saveShell(response) {
 self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 self.addEventListener('message', (event) => {
-  if (event.data?.type !== 'POS_PRIME' || !event.source?.url ||
-      new URL(event.source.url).pathname !== '/pos') return
-  const assets = Array.isArray(event.data.assets) ? event.data.assets.filter(sameOriginStatic).slice(0, 100) : []
-  event.waitUntil(Promise.all([
-    fetch(posUrl, { cache: 'no-store' }).then(saveShell),
-    ...assets.map((asset) => cacheAsset(asset).catch(() => {})),
-  ]).then(() => event.ports[0]?.postMessage({ ready: true }))
+  if (event.origin !== self.location.origin || event.data?.type !== 'POS_PRIME' || !event.source?.url) return
+  const source = new URL(event.source.url)
+  if (source.origin !== self.location.origin || source.pathname !== '/pos') return
+  // Boot assets come from the actual POS shell. The fetch handler caches static
+  // chunks requested by the browser; messages never supply fetch destinations.
+  event.waitUntil(fetch(posUrl, { cache: 'no-store' }).then(saveShell)
+    .then(() => event.ports[0]?.postMessage({ ready: true }))
     .catch(() => event.ports[0]?.postMessage({ ready: false })))
 })
 self.addEventListener('fetch', (event) => {

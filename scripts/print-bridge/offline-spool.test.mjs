@@ -2,7 +2,7 @@ import net from 'node:net'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { describe, it, expect, afterEach } from 'vitest'
@@ -158,6 +158,21 @@ describe('authenticated local offline print bridge', () => {
     })
     expect(replacement.bridge.stats().printedCount).toBe(0)
   }, 10_000)
+
+  it('preserves original and explicit reprint statuses across restart without changing the disk format', () => {
+    const dir = makeDir()
+    const a = makeOfflineSpool(dir)
+    const recovery = '45d67f32-7100-46be-95a4-8e4935910649'
+    const retry = { ...order, reprint: true, recovery_id: recovery }
+    a.start(order).finish('uncertain')
+    a.start(retry).finish('sent')
+    const stored = JSON.parse(readFileSync(join(dir, `${order.transaction_id}_receipt.json`), 'utf8'))
+    expect(stored.attempts).toEqual({ original: 'uncertain', [recovery]: 'sent' })
+    const b = makeOfflineSpool(dir)
+    expect(b.start(order)).toMatchObject({ kind: 'existing', job: { status: 'sent' } })
+    expect(b.start(retry)).toMatchObject({ kind: 'existing', job: { status: 'sent' } })
+    expect(b.status(order.transaction_id, 'receipt', recovery)).toMatchObject({ status: 'sent' })
+  })
 
   it('recovers a process interrupted after durable send intent as uncertain, not as a new print', () => {
     const dir = makeDir()

@@ -36,6 +36,7 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
   const code = bundles[0].output[0].code
   const worker = await readFile('apps/web/public/pos-offline-sw.js', 'utf8')
   const attempts: string[] = []
+  let unlistedAssetRequests = 0
   const stored = new Map<string, Record<string, unknown>>()
   const server = createServer(async (req, res) => {
     if (req.url === '/pos') {
@@ -43,6 +44,9 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
       res.end('<!doctype html><meta charset=utf-8><div id="root"></div><script src="/_next/static/pos-fixture.js"></script>')
     } else if (req.url === '/_next/static/pos-fixture.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(code)
+    } else if (req.url === '/_next/static/not-in-pos-shell.js') {
+      unlistedAssetRequests++
+      res.writeHead(200, { 'Content-Type': 'application/javascript' }).end('')
     } else if (req.url === '/pos-offline-sw.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(worker)
     } else if (req.url === '/api/pos/orders' && req.method === 'POST') {
@@ -83,6 +87,21 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
       const shell = await caches.open('mk-pos-shell-1')
       return Boolean(await shell.match(new URL('/pos', location.href).href) && navigator.serviceWorker.controller)
     })).toBe(true)
+
+    expect(await page.evaluate(() => new Promise((resolve, reject) => {
+      const channel = new MessageChannel()
+      const timer = setTimeout(() => { channel.port1.close(); reject(new Error('POS priming timed out')) }, 4500)
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer)
+        channel.port1.close()
+        resolve(event.data)
+      }
+      navigator.serviceWorker.controller!.postMessage({
+        type: 'POS_PRIME',
+        assets: [new URL('/_next/static/not-in-pos-shell.js', location.href).href],
+      }, [channel.port2])
+    }))).toEqual({ ready: true })
+    expect(unlistedAssetRequests).toBe(0)
 
     await context.setOffline(true)
     await expect(page.getByText('Offline · new cash sales only')).toBeVisible()

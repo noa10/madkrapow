@@ -96,7 +96,7 @@ export function makeOfflineSpool(dir) {
         !Object.hasOwn(record, 'attempts') || !record.attempts || !Object.hasOwn(record.attempts, record.latest)) {
         throw new Error('Invalid local print record')
       }
-      return record
+      return { ...record, attempts: new Map(Object.entries(record.attempts)) }
     } catch (error) {
       if (error.code === 'ENOENT') return null
       // Do not treat unreadable/corrupt files as missing and print again.
@@ -104,7 +104,7 @@ export function makeOfflineSpool(dir) {
     }
   }
   const publicJob = (record, attempt = record.latest) => {
-    const status = record.attempts[attempt]
+    const status = record.attempts.get(attempt)
     return {
       job_id: record.job_id,
       status: status === 'sending' && !active.has(record.job_id) ? 'uncertain' : status,
@@ -112,11 +112,13 @@ export function makeOfflineSpool(dir) {
   }
   const save = (record, isNew = false) => {
     const filename = pathOf(record.job_id)
-    if (isNew) writeSyncFile(filename, record)
+    // Keep the existing on-disk format so older send intents remain recoverable.
+    const stored = { ...record, attempts: Object.fromEntries(record.attempts) }
+    if (isNew) writeSyncFile(filename, stored)
     else {
       const staged = join(dir, `.${randomUUID()}.tmp`)
       try {
-        writeSyncFile(staged, record)
+        writeSyncFile(staged, stored)
         renameSync(staged, filename)
       } finally { rmSync(staged, { force: true }) }
     }
@@ -130,7 +132,7 @@ export function makeOfflineSpool(dir) {
       const record = read(id)
       if (!record) return null
       const attempt = recoveryId?.toLowerCase() ?? record.latest
-      return Object.hasOwn(record.attempts, attempt) ? publicJob(record, attempt) : null
+      return record.attempts.has(attempt) ? publicJob(record, attempt) : null
     },
     start(body) {
       const snapshot = parseOfflineJob(body)
@@ -141,16 +143,16 @@ export function makeOfflineSpool(dir) {
       if (!previous && snapshot.reprint) return { kind: 'missing' }
       if (previous && !snapshot.reprint) return { kind: 'existing', job: publicJob(previous) }
       const attempt = snapshot.reprint ? snapshot.recovery_id : 'original'
-      if (previous && Object.hasOwn(previous.attempts, attempt)) {
+      if (previous && previous.attempts.has(attempt)) {
         return { kind: 'existing', job: publicJob(previous, attempt) }
       }
       if (previous && active.has(id)) return { kind: 'existing', job: publicJob(previous) }
-      if (previous && Object.keys(previous.attempts).length >= 20) return { kind: 'limit' }
+      if (previous && previous.attempts.size >= 20) return { kind: 'limit' }
       const record = {
         job_id: id,
         hash,
         latest: attempt,
-        attempts: { ...previous?.attempts, [attempt]: 'sending' },
+        attempts: new Map(previous?.attempts).set(attempt, 'sending'),
       }
       save(record, !previous)
       active.add(id)
@@ -160,7 +162,7 @@ export function makeOfflineSpool(dir) {
         finish(status) {
           try {
             if (!['sent', 'uncertain', 'failed'].includes(status)) throw new Error('Invalid print result')
-            save({ ...record, attempts: { ...record.attempts, [attempt]: status } })
+            save({ ...record, attempts: new Map(record.attempts).set(attempt, status) })
             return { job_id: id, status }
           } finally { active.delete(id) }
         },

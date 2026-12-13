@@ -52,6 +52,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/eslintrc": "^3.3.7",
     "@next/bundle-analyzer": "^16.5.1",
     "@playwright/test": "^1.65.2",

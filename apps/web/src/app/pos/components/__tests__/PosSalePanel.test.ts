@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { PosSalePanel } from '../PosSalePanel'
+import { shouldDismissSale } from '../SaleSheet'
+
+describe('Review sale', () => {
+  it('provides a mobile trigger even before adding items', () => {
+    expect(render()).toContain('Review sale')
+  })
+
+  it('accepts deliberate pulls and short downward flicks', () => {
+    expect(shouldDismissSale(110, 800)).toBe(true)
+    expect(shouldDismissSale(50, 55)).toBe(true)
+    expect(shouldDismissSale(50, 500)).toBe(false)
+    expect(shouldDismissSale(8, 5)).toBe(false)
+    expect(shouldDismissSale(-100, 50)).toBe(false)
+  })
+})
 
 const noop = () => {}
 

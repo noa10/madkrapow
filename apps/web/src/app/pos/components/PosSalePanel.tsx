@@ -1,5 +1,7 @@
 'use client'
 
+import { useRef } from 'react'
+import { SaleSheet } from './SaleSheet'
 import {
   Banknote,
   CreditCard,
@@ -93,6 +95,7 @@ export function PosSalePanel({
   submitting,
   onSubmit,
 }: PosSalePanelProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
   const selectedTable = selectedTableId
     ? tables.find((table) => table.id === selectedTableId)
     : null
@@ -103,7 +106,7 @@ export function PosSalePanel({
     (orderType === 'dine_in' || customerName.trim().length > 0)
 
   return (
-    <aside className="flex w-full shrink-0 flex-col gap-3 border-t border-white/10 p-3 lg:h-screen lg:w-96 lg:border-l lg:border-t-0">
+    <SaleSheet dialogRef={dialogRef} total={formatPrice(totalCents)}>
       {/* Sale type */}
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -222,7 +225,10 @@ export function PosSalePanel({
               </div>
               <button
                 type="button"
-                onClick={() => onCollectUnpaid(pendingTarget)}
+                onClick={() => {
+                  dialogRef.current?.close()
+                  onCollectUnpaid(pendingTarget)
+                }}
                 className="shrink-0 rounded-md border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
               >
                 Collect
@@ -264,7 +270,7 @@ export function PosSalePanel({
       </label>
 
       {/* Cart */}
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-col lg:min-h-32 lg:flex-1">
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <ShoppingBag className="h-4 w-4 text-muted-foreground" />
@@ -369,7 +375,7 @@ export function PosSalePanel({
       </div>
 
       {/* Payment + submit */}
-      <div className="space-y-2 border-t border-white/10 pt-3">
+      <footer className="space-y-2 border-t border-white/10 pt-3">
         <div className="grid grid-cols-2 gap-2">
           {PAYMENT_OPTIONS.map((option) => {
             const Icon = option.icon
@@ -409,7 +415,10 @@ export function PosSalePanel({
         </div>
 
         <Button
-          onClick={onSubmit}
+          onClick={() => {
+            dialogRef.current?.close()
+            onSubmit()
+          }}
           disabled={!canSubmit}
           className="min-h-11 w-full text-[15px] font-bold"
         >
@@ -419,7 +428,7 @@ export function PosSalePanel({
             `Charge ${formatPrice(totalCents)}`
           )}
         </Button>
-      </div>
-    </aside>
+      </footer>
+    </SaleSheet>
   )
 }

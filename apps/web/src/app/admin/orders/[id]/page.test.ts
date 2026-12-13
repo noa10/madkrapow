@@ -111,6 +111,26 @@ const containsText = (node: unknown, text: string): boolean => {
   return containsText((node as ElementLike).props?.children, text)
 }
 
+describe('order detail layout', () => {
+  it('gives print actions a separate mobile row and keeps status steps in reading order', () => {
+    state.index = 0; state.id = 'one'
+    state.values = [{ ...order, created_at: '2026-01-01T12:00:00' }, null, false, null, [], null, false]
+    const view = renderDetail()
+    const header = view.props.children[2].props.children[0]
+    expect(header.props.className).toContain('flex-col')
+    expect(findByAriaLabel(header, 'Print actions')?.props?.className).toContain('w-full')
+    const flow = findByAriaLabel(view, 'Order status history')
+    expect(flow?.props?.className).toContain('flex-col')
+    expect(flow?.props?.className).toContain('md:flex-row')
+    const steps = flow?.props?.children as ElementLike[]
+    expect(steps.map(step => step.props?.['aria-current'])).toEqual([
+      undefined, 'step', undefined, undefined, undefined, undefined,
+    ])
+    expect(containsText(steps[1], 'Paid')).toBe(true)
+    expect(containsText(steps[1], 'Jan 1')).toBe(true)
+  })
+})
+
 describe('order detail refresh errors', () => {
   it.each(['grabfood', 'web'])('shows the Grab delivery card only for GrabFood (source %s)', (source) => {
     state.index = 0; state.id = 'one'

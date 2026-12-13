@@ -46,10 +46,10 @@ export function NewOrderAlert({ onNewOrder }: NewOrderAlertProps) {
   }, [isMuted, onNewOrder]);
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2">
+    <div className="relative flex shrink-0 items-center gap-2 lg:fixed lg:bottom-4 lg:right-4 lg:z-50">
       {/* Visual Indicator */}
       {hasNewOrder && (
-        <div className="animate-pulse bg-red-500 text-white px-3 py-1 rounded-full text-sm font-semibold">
+        <div role="status" className="absolute right-0 top-full mt-2 animate-pulse whitespace-nowrap bg-red-500 text-white px-3 py-1 rounded-full text-sm font-semibold lg:static lg:mt-0">
           New Order!
         </div>
       )}
@@ -59,7 +59,8 @@ export function NewOrderAlert({ onNewOrder }: NewOrderAlertProps) {
         variant="outline"
         size="icon"
         onClick={() => setIsMuted(!isMuted)}
-        className="rounded-full"
+        className="size-11 rounded-full lg:size-9"
+        aria-label={isMuted ? "Unmute new order alerts" : "Mute new order alerts"}
         title={isMuted ? "Unmute" : "Mute"}
       >
         {isMuted ? (

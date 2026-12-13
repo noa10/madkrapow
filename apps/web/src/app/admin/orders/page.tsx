@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Loader2, ShieldAlert } from "lucide-react"
 import { useRoleGuard } from "@/hooks/use-role-guard"
-import { NewOrderAlert } from "@/components/admin/NewOrderAlert"
 import { DateRangePicker, type DateRange as PickerDateRange } from "@/components/admin/orders/DateRangePicker"
 import { HistoryTabSummary } from "@/components/admin/orders/HistoryTabSummary"
 import { OrderCard } from "@/components/admin/orders/OrderCard"
@@ -171,7 +170,6 @@ export default function AdminOrdersPage() {
 
   return (
     <>
-      <NewOrderAlert />
       <div className="space-y-4">
         <h1 className="text-xl font-bold font-heading text-foreground">Orders</h1>
 

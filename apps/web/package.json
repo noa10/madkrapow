@@ -24,7 +24,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@fontsource/inter": "^5.3.0",
-    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
     "@madkrapow/shared-types": "1.0.0",
     "@radix-ui/react-dropdown-menu": "2.2.1",
     "@radix-ui/react-slot": "^1.4.0",

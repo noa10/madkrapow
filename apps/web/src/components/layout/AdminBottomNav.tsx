@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { findActiveNavItem } from "@/lib/admin/nav-active";
 import type { StaffRole } from "@/lib/auth/roles";
 
 interface NavItem {
@@ -19,6 +20,7 @@ interface AdminBottomNavProps {
 
 export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
   const pathname = usePathname();
+  const activeItem = findActiveNavItem(pathname, navItems);
 
   return (
     <nav
@@ -28,7 +30,7 @@ export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
     >
       <div className="flex w-max min-w-full items-center justify-around px-2 py-1">
         {navItems.map((item) => {
-          const isActive = pathname === item.href || pathname?.startsWith(item.href + "/");
+          const isActive = activeItem?.key === item.key;
           return (
             <Link
               key={item.key}

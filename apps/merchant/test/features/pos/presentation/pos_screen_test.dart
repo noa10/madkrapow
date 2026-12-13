@@ -355,7 +355,9 @@ void main() {
     final initialHeight = tester.getSize(find.byType(PosSalePanel)).height;
     expect(initialHeight, closeTo(1200 * 0.85 - 48, 0.1));
 
-    await tester.drag(handle, const Offset(0, 700));
+    await tester.tap(handle);
+    await tester.pumpAndSettle();
+    await tester.tap(handle);
     await tester.pumpAndSettle();
     final halfHeight = tester.getSize(find.byType(PosSalePanel)).height;
     expect(halfHeight, closeTo(1200 * 0.5 - 48, 0.1));
@@ -365,7 +367,7 @@ void main() {
     final fullHeight = tester.getSize(find.byType(PosSalePanel)).height;
     expect(fullHeight, closeTo(1200 - 48, 0.1));
 
-    await tester.tap(find.byKey(const Key('pos-sale-sheet-close')));
+    await tester.drag(handle, const Offset(0, 200));
     await tester.pumpAndSettle();
     expect(find.byType(PosSalePanel), findsNothing);
     expect(tester.takeException(), isNull);

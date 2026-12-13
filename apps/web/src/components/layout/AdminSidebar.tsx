@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { Store } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { groupNavItems } from "@/lib/admin/nav-groups"
+import { findActiveNavItem } from "@/lib/admin/nav-active"
 import { ResponsiveSidebar } from "@/components/layout/ResponsiveSidebar"
 import { SidebarHeader } from "@/components/layout/SidebarHeader"
 import { Tooltip } from "@/components/ui/Tooltip"
@@ -29,13 +30,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
 
   const desktopWidth = collapsed ? "w-[72px]" : "w-[260px]"
 
-  const activeItem = navItems
-    .filter(
-      (item) =>
-        pathname === item.href ||
-        (item.href !== "/admin" && pathname.startsWith(item.href + "/"))
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0]
+  const activeItem = findActiveNavItem(pathname, navItems)
 
   return (
     <ResponsiveSidebar mobileOpen={mobileOpen} onMobileClose={onMobileClose} desktopWidth={desktopWidth}>

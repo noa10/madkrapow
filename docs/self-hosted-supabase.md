@@ -186,16 +186,19 @@ existing database:
    The script creates the schema/table with the CLI's column shape and inserts
    one row per `supabase/migrations/*.sql` file (`on conflict do nothing`, so it
    is idempotent), and it refuses to run on duplicate or non-numeric versions.
-5. Re-create the Vault secrets — they are encrypted with the source stack's key
-   and do not survive a restore: `merchant_notification_worker_url` and
-   `merchant_notification_worker_secret`.
-6. Re-create the cron jobs (`supabase/functions/notify-admin/scheduler.sql` is
-   idempotent), then confirm `select jobname, schedule from cron.job;`.
-7. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
+5. Follow the [notification backlog check](../supabase/functions/notify-admin/README.md#scheduler-and-low-latency)
+   before re-enabling worker access. The restored prompt trigger can wake the
+   worker as soon as Vault is configured.
+6. Point `api.madkrapow.com` at the new stack (Cloudflare Tunnel / DNS). This is
    the only way to keep already-installed apps working — every installed build
    has `https://api.madkrapow.com` baked in and ignores GitHub secrets. Editing
    `SUPABASE_URL_MOBILE`/`SUPABASE_URL_MERCHANT` only affects future builds;
    `NEXT_PUBLIC_SUPABASE_URL` on Vercel only takes effect after a redeploy.
+7. Confirm `https://api.madkrapow.com/functions/v1/notify-admin` routes to the
+   restored worker. Re-create `merchant_notification_worker_url` and
+   `merchant_notification_worker_secret` in Vault because the original values
+   were encrypted with the source stack's key. Re-run
+   `supabase/functions/notify-admin/scheduler.sql` and confirm `select jobname, schedule from cron.job;`.
 8. `curl -sS https://madkrapow.com/api/health/db` and log in to the merchant app
    before calling it done.
 

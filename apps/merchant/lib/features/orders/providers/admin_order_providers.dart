@@ -7,13 +7,11 @@ import '../data/merchant_order_repository.dart';
 import '../data/order_detail_cache.dart';
 import '../models/date_filter.dart';
 
-/// Tab categories for the orders screen.
-enum OrderTab {
-  preparing,
-  ready,
-  upcoming,
-  history,
-}
+export '../data/merchant_order_repository.dart' show OrderTab;
+
+final orderTabCountProvider = FutureProvider.autoDispose.family<int, OrderTab>(
+  (ref, tab) => ref.watch(merchantOrderRepositoryProvider).countOrders(tab),
+);
 
 /// Provides the MerchantApiClient instance.
 final merchantApiClientProvider = Provider<MerchantApiClient>((ref) {
@@ -68,36 +66,13 @@ final adminOrdersProvider = FutureProvider.family<List<OrdersRow>, OrderTab>(
 
     switch (tab) {
       case OrderTab.preparing:
-        return repo.fetchOrders(
-          statuses: ['pending', 'paid', 'accepted', 'preparing'],
-          fulfillmentType: 'asap',
-        );
       case OrderTab.ready:
-        return repo.fetchOrders(
-          statuses: ['ready'],
-          fulfillmentType: 'asap',
-        );
       case OrderTab.upcoming:
-        // Both queries are independent; awaiting them in sequence doubled the
-        // Upcoming tab's load time for no reason.
-        final [bulk, scheduled] = await Future.wait([
-          repo.fetchOrders(orderKind: 'bulk'),
-          repo.fetchOrders(fulfillmentType: 'schedule'),
-        ]);
-        final merged = <String, OrdersRow>{};
-        for (final o in [...bulk, ...scheduled]) {
-          merged[o.id] = o;
-        }
-        final result = merged.values.toList()
-          ..removeWhere(
-            (o) => ['picked_up', 'delivered', 'cancelled'].contains(o.status),
-          )
-          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-        return result.take(200).toList();
+        return repo.fetchOrders(tab);
       case OrderTab.history:
         final dateFilter = ref.watch(dateFilterProvider);
         return repo.fetchOrders(
-          statuses: ['picked_up', 'delivered', 'cancelled'],
+          tab,
           startDate: dateFilter.dayStart,
           endDate: dateFilter.dayEnd,
         );

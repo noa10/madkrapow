@@ -4,6 +4,7 @@ import 'package:madkrapow_orders/order_status.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../providers/admin_order_providers.dart';
+import '../../providers/kitchen_providers.dart';
 import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../../../core/constants/roles.dart';
 import '../../../../core/utils/order_fields.dart';
@@ -60,7 +61,7 @@ class CancelOrderButton extends ConsumerWidget {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: () => _cancelOrder(context, ref),
+        onPressed: () => _cancelOrder(context),
         icon: Icon(
           Icons.cancel_outlined,
           color: Theme.of(context).colorScheme.error,
@@ -77,7 +78,7 @@ class CancelOrderButton extends ConsumerWidget {
     );
   }
 
-  Future<void> _cancelOrder(BuildContext context, WidgetRef ref) async {
+  Future<void> _cancelOrder(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -96,15 +97,16 @@ class CancelOrderButton extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true) return;
+    if (confirmed != true || !context.mounted) return;
 
     try {
-      final repo = ref.read(merchantOrderRepositoryProvider);
+      final container = ProviderScope.containerOf(context, listen: false);
+      final repo = container.read(merchantOrderRepositoryProvider);
       await repo.cancelOrder(orderId);
-      ref.invalidate(adminOrderDetailProvider(orderId));
-      ref.invalidate(adminOrdersProvider(OrderTab.preparing));
-      ref.invalidate(adminOrdersProvider(OrderTab.ready));
-      ref.invalidate(adminOrdersProvider(OrderTab.history));
+      container.invalidate(adminOrderDetailProvider(orderId));
+      container.invalidate(adminOrdersProvider);
+      container.invalidate(orderTabCountProvider);
+      container.invalidate(kitchenOrderCardsProvider);
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

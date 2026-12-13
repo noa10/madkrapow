@@ -121,10 +121,25 @@ The script installs an `AFTER INSERT` outbox wake trigger. It only inserts a `pg
 
 Using a privileged operator workflow, create two Vault secrets with these exact names (do not paste values into this document or a committed SQL file):
 
-- `merchant_notification_worker_url`: `https://<PROJECT_REF>.supabase.co/functions/v1/notify-admin`.
+- `merchant_notification_worker_url` must be `https://api.madkrapow.com/functions/v1/notify-admin` for self-hosted production or `https://<PROJECT_REF>.supabase.co/functions/v1/notify-admin` for hosted Supabase.
 - `merchant_notification_worker_secret`: exactly the Edge Function's `MERCHANT_NOTIFICATION_WORKER_SECRET`.
 
-Then execute `scheduler.sql` as the trusted database operator. It installs prompt wakeup and creates/updates named cron job `merchant-order-notifications`. On pg_cron 1.5 or newer the schedule is 10 seconds, which keeps 10-second repeats close to their target; older versions keep a one-minute recovery schedule. Successful prompt wakeup starts after source commit, without waiting for cron; there is no guaranteed FCM receipt latency. If prompt wakeup cannot enqueue, polling normally adds up to one minute plus backlog/retry time. The job wakes the worker only when unexpanded or due deliveries exist. The cron command stores no credentials; its function reads Vault at execution. `pg_net` sends only an empty body and the dedicated worker secret, never the Supabase service-role key or order data. Vault access must remain restricted after installation; the platform-owned `net` queue is not API-reachable (see above) but is readable by any role with a direct database connection, so do not add login roles without reviewing that grant. Its URL validation intentionally supports standard hosted Supabase origins only.
+**Before enabling or repairing the scheduler**, check the backlog on the target database. Restoring wakeups can immediately send old alerts. Initial claims check device eligibility and order views but have no age or order-status cutoff. A successful delayed delivery can start a fresh 15-minute repeat window. Even a diagnostic POST can drain the queue.
+
+```sql
+SELECT orders.status, count(*) AS queued_orders, min(events.created_at) AS oldest_event
+FROM public.merchant_notification_outbox events
+JOIN public.orders ON orders.id = events.order_id
+WHERE events.expanded_at IS NULL OR EXISTS (
+  SELECT 1 FROM public.merchant_notification_deliveries deliveries
+  WHERE deliveries.outbox_id = events.id AND deliveries.status IN ('pending', 'leased')
+)
+GROUP BY orders.status;
+```
+
+If stale or completed orders appear, pause rollout and obtain explicit approval for replay or selective retirement. Preserve current orders and delivery history. Unscheduling cron alone still leaves the prompt trigger active. Verify the worker is installed on the same stack and its secret matches Vault before re-enabling either wake path.
+
+Execute `scheduler.sql` as the trusted database operator, including on installations with the old hosted-only URL check. It installs prompt wakeup and creates/updates named cron job `merchant-order-notifications`. On pg_cron 1.5 or newer the schedule is 10 seconds, which keeps 10-second repeats close to their target; older versions keep a one-minute recovery schedule. Successful prompt wakeup starts after source commit, without waiting for cron; there is no guaranteed FCM receipt latency. If prompt wakeup cannot enqueue, polling normally adds up to one minute plus backlog/retry time. The job wakes the worker only when unexpanded or due deliveries exist. The cron command stores no credentials; its function reads Vault at execution. `pg_net` sends only an empty body and the dedicated worker secret, never the Supabase service-role key or order data. Vault access must remain restricted after installation; the platform-owned `net` queue is not API-reachable (see above) but is readable by any role with a direct database connection, so do not add login roles without reviewing that grant.
 
 The script selects the ten-second schedule automatically when `pg_extension.pg_cron.extversion` is 1.5 or newer. On older versions retain the minute schedule or use a trusted external scheduler with an encrypted secret store; repeat cadence then degrades to roughly a minute or more. A trusted application server can alternatively POST after a successful source commit for immediate wakeup if the optional database trigger is not installed; failed wakeups cannot lose the durable event, and cron remains the recovery path. Do not give worker credentials to merchant/customer clients. Leases make overlapping prompt/scheduled runs safe. With the notification migrations alone and no installed wakeup or scheduler, the queue is durable but nothing sends it.
 

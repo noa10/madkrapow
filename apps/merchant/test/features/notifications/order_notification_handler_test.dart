@@ -27,6 +27,7 @@ class MockUser extends Mock implements User {}
 class MockSession extends Mock implements Session {}
 
 class RecordingLocalNotifications extends LocalOrderNotifications {
+  int failuresRemaining = 0;
   final shown = <String>[];
   final dedupeKeys = <String>[];
   final preferences = <NotificationPreferences>[];
@@ -37,6 +38,10 @@ class RecordingLocalNotifications extends LocalOrderNotifications {
     RemoteNotification? message,
     NotificationPreferences preferences,
   ) async {
+    if (failuresRemaining > 0) {
+      failuresRemaining--;
+      throw StateError('Display failed');
+    }
     shown.add(order.eventId);
     dedupeKeys.add(order.dedupeKey);
     this.preferences.add(preferences);
@@ -271,7 +276,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('refreshes orders on resume and initial delivery, not repeats', (
+  testWidgets('refreshes on resume and the first delivery of each event', (
     tester,
   ) async {
     final auth = StreamController<AuthState>.broadcast(sync: true);
@@ -279,7 +284,9 @@ void main() {
     final opened = StreamController<RemoteMessage>.broadcast(sync: true);
     final fcm = MockFcmRepository();
     final navigatorKey = GlobalKey<NavigatorState>();
+    when(() => fcm.invalidate()).thenAnswer((_) async {});
     var orderReads = 0;
+    var countReads = 0;
     var kitchenReads = 0;
     final router = GoRouter(
       navigatorKey: navigatorKey,
@@ -290,6 +297,7 @@ void main() {
           builder: (_, _) => Consumer(
             builder: (_, ref, _) {
               ref.watch(adminOrdersProvider(OrderTab.preparing));
+              ref.watch(orderTabCountProvider(OrderTab.ready));
               ref.watch(kitchenOrderCardsProvider);
               return const Text('Orders');
             },
@@ -311,6 +319,10 @@ void main() {
           adminOrdersProvider(OrderTab.preparing).overrideWith((ref) async {
             orderReads++;
             return [];
+          }),
+          orderTabCountProvider(OrderTab.ready).overrideWith((ref) async {
+            countReads++;
+            return 0;
           }),
           kitchenOrderCardsProvider.overrideWith((ref) async {
             kitchenReads++;
@@ -337,22 +349,47 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(orderReads, 1);
+    expect(countReads, 1);
     expect(kitchenReads, 1);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(orderReads, 2);
+    expect(countReads, 2);
     expect(kitchenReads, 2);
     verify(() => fcm.retry()).called(1);
 
     foreground.add(const RemoteMessage(data: payload));
     await tester.pumpAndSettle();
     expect(orderReads, 3);
+    expect(countReads, 3);
     expect(kitchenReads, 3);
 
     foreground.add(const RemoteMessage(data: {...payload, 'repeat': '1'}));
     await tester.pumpAndSettle();
     expect(orderReads, 3);
     expect(kitchenReads, 3);
+
+    foreground.add(
+      const RemoteMessage(data: {...secondOrderPayload, 'repeat': '2'}),
+    );
+    await tester.pumpAndSettle();
+    expect(orderReads, 4);
+    expect(kitchenReads, 4);
+
+    foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pumpAndSettle();
+    expect(orderReads, 4);
+    expect(countReads, 4);
+    expect(kitchenReads, 4);
+    auth.add(const AuthState(AuthChangeEvent.signedOut, null));
+    await tester.pumpAndSettle();
+    auth.add(AuthState(AuthChangeEvent.signedIn, staffSession('manager')));
+    await tester.pumpAndSettle();
+    foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pumpAndSettle();
+    expect(orderReads, 5);
+    expect(countReads, 5);
+    expect(kitchenReads, 5);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -420,6 +457,56 @@ void main() {
     foreground.add(const RemoteMessage(data: payload));
     await tester.pumpAndSettle();
     expect(local.shown, ['event-1']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('retries a failed display once and suppresses duplicates', (
+    tester,
+  ) async {
+    final harness = await pumpForegroundAlert(tester, storedPreferences: {});
+    harness.local.failuresRemaining = 1;
+    harness.foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pump();
+    expect(harness.local.shown, ['event-1']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(harness.local.shown, ['event-1', 'event-2']);
+    harness.foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pumpAndSettle();
+    expect(harness.local.shown, ['event-1', 'event-2']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('does not retry a failed display across sign-out', (
+    tester,
+  ) async {
+    final harness = await pumpForegroundAlert(tester, storedPreferences: {});
+    harness.local.failuresRemaining = 1;
+    harness.foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pump();
+    harness.auth.add(const AuthState(AuthChangeEvent.signedOut, null));
+    await tester.pump();
+    harness.auth.add(
+      AuthState(AuthChangeEvent.signedIn, staffSession('manager')),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(harness.local.shown, ['event-1']);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a newer reminder supersedes failed and late alerts', (
+    tester,
+  ) async {
+    final harness = await pumpForegroundAlert(tester, storedPreferences: {});
+    harness.local.failuresRemaining = 1;
+    harness.foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pump();
+    harness.foreground.add(
+      const RemoteMessage(data: {...secondOrderPayload, 'repeat': '2'}),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    harness.foreground.add(const RemoteMessage(data: secondOrderPayload));
+    await tester.pumpAndSettle();
+    expect(harness.local.dedupeKeys, ['event-1#0', 'event-2#2']);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

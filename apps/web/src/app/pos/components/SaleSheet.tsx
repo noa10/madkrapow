@@ -9,7 +9,7 @@ export function shouldDismissSale(distance: number, elapsed: number) {
 }
 
 function bindSwipe(sheet: HTMLDialogElement) {
-  let start: { x: number; y: number; time: number } | null = null
+  let start: { x: number; y: number; time: number; threshold: number } | null = null
   let dragging = false
 
   function reset() {
@@ -26,7 +26,13 @@ function bindSwipe(sheet: HTMLDialogElement) {
       if (element.scrollTop > 0) return
     }
     const touch = event.touches[0]
-    start = { x: touch.clientX, y: touch.clientY, time: event.timeStamp }
+    const control = event.target instanceof Element && event.target.closest('button, input, label')
+    start = {
+      x: touch.clientX,
+      y: touch.clientY,
+      time: event.timeStamp,
+      threshold: control ? 12 : 6,
+    }
   }
 
   function move(event: TouchEvent) {
@@ -36,7 +42,7 @@ function bindSwipe(sheet: HTMLDialogElement) {
     const distance = touch.clientY - start.y
     const sideways = Math.abs(touch.clientX - start.x)
     if (!dragging) {
-      if (Math.max(Math.abs(distance), sideways) < 6) return
+      if (Math.max(Math.abs(distance), sideways) < start.threshold) return
       if (distance <= sideways) return reset()
       dragging = true
     }
@@ -78,12 +84,15 @@ export function SaleSheet({ dialogRef, total, children }: SaleSheetProps) {
     const sheet = dialogRef.current
     if (!sheet || !open) return
     sheet.showModal()
-    const desktop = window.matchMedia('(min-width: 1024px)')
-    const close = () => sheet.close()
-    desktop.addEventListener('change', close)
+    const desktop = window.matchMedia('(min-width: 64rem)')
+    const closeOnDesktop = () => {
+      if (desktop.matches) sheet.close()
+    }
+    desktop.addEventListener('change', closeOnDesktop)
+    closeOnDesktop()
     const unbind = bindSwipe(sheet)
     return () => {
-      desktop.removeEventListener('change', close)
+      desktop.removeEventListener('change', closeOnDesktop)
       unbind()
     }
   }, [dialogRef, open])

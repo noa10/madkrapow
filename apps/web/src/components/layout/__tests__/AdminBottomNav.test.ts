@@ -1,14 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import {
-  BarChart3,
-  ClipboardList,
-  FileBarChart2,
-  LayoutDashboard,
-  Users,
-} from "lucide-react"
-import type { StaffRole } from "@/lib/auth/roles"
+import { allNavItems } from "@/lib/admin/nav-items"
+import { ALL_STAFF_ROLES, type StaffRole } from "@/lib/auth/roles"
 
 const navState = vi.hoisted(() => ({ pathname: "/admin/orders" }))
 
@@ -26,30 +20,8 @@ vi.mock("next/link", () => ({
 
 const { AdminBottomNav } = await import("../AdminBottomNav")
 
-interface TestNavItem {
-  key: string
-  href: string
-  label: string
-  icon: React.ElementType
-  roles: StaffRole[]
-}
-
-const navItems: TestNavItem[] = [
-  { key: "dashboard", href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["admin"] },
-  { key: "orders", href: "/admin/orders", label: "Orders", icon: ClipboardList, roles: ["admin"] },
-  { key: "pos", href: "/pos", label: "POS", icon: ClipboardList, roles: ["admin"] },
-  { key: "tables", href: "/admin/tables", label: "Tables", icon: ClipboardList, roles: ["admin"] },
-  { key: "kitchen", href: "/admin/kitchen", label: "Kitchen", icon: ClipboardList, roles: ["admin"] },
-  { key: "printing", href: "/admin/printing", label: "Printing", icon: ClipboardList, roles: ["admin"] },
-  { key: "menu", href: "/admin/menu", label: "Menu", icon: ClipboardList, roles: ["admin"] },
-  { key: "analytics", href: "/admin/analytics", label: "Analytics", icon: BarChart3, roles: ["admin"] },
-  { key: "reports", href: "/admin/analytics/reports", label: "Reports", icon: FileBarChart2, roles: ["admin"] },
-  { key: "employees", href: "/admin/employees", label: "Employees", icon: Users, roles: ["admin"] },
-  { key: "promos", href: "/admin/promos", label: "Promos", icon: ClipboardList, roles: ["admin"] },
-  { key: "settings", href: "/admin/settings", label: "Settings", icon: ClipboardList, roles: ["admin"] },
-]
-
-function render(items = navItems): string {
+function render(role: StaffRole = "admin"): string {
+  const items = allNavItems.filter(item => item.roles.includes(role))
   return renderToStaticMarkup(
     React.createElement(AdminBottomNav, { navItems: items })
   )
@@ -60,6 +32,12 @@ function labels(markup: string): string[] {
 }
 
 describe("AdminBottomNav mobile destinations", () => {
+  it.each(ALL_STAFF_ROLES)("renders each allowed href exactly once for %s", (role) => {
+    const allowed = allNavItems.filter(item => item.roles.includes(role)).map(item => item.href)
+    const hrefs = Array.from(render(role).matchAll(/<a\b[^>]*\bhref="([^"]+)"/g), match => match[1])
+    expect(hrefs.sort()).toEqual([...new Set(allowed)].sort())
+  })
+
   it("keeps four direct links and More in the bar with a separate closed dialog", () => {
     navState.pathname = "/admin/orders"
     const [bar, sheet] = render().split("</nav>")
@@ -85,9 +63,7 @@ describe("AdminBottomNav mobile destinations", () => {
 
   it("omits inaccessible destinations and empty groups for kitchen staff", () => {
     navState.pathname = "/admin/kitchen"
-    const [bar, sheet] = render(navItems.filter(({ key }) =>
-      ["dashboard", "kitchen"].includes(key)
-    )).split("</nav>")
+    const [bar, sheet] = render("kitchen").split("</nav>")
     expect(labels(bar)).toEqual(["Kitchen", "More"])
     expect(sheet).toContain("Overview")
     expect(sheet).toContain("Dashboard")

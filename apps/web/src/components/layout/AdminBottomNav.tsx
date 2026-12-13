@@ -6,15 +6,7 @@ import { Ellipsis, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { findActiveNavItem } from "@/lib/admin/nav-active";
-import type { StaffRole } from "@/lib/auth/roles";
-
-interface NavItem {
-  key: string;
-  href: string;
-  label: string;
-  icon: React.ElementType;
-  roles: StaffRole[];
-}
+import type { NavItem } from "@/lib/admin/nav-items";
 
 interface AdminBottomNavProps {
   navItems: NavItem[];
@@ -93,7 +85,7 @@ export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
       <dialog
         ref={dialog}
         aria-labelledby="admin-more-title"
-        className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[85dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/65"
+        className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[85dvh] w-full max-w-lg scroll-pt-[3.75rem] overflow-y-auto overscroll-contain rounded-t-3xl bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/65"
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}

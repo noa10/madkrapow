@@ -26,7 +26,13 @@
 ## Rollout and rollback
 
 - Use a new test database with synthetic data only. Before an approved rollout, capture a restorable database backup including order/payment/audit tables, print jobs/events and the transaction ledger, all local spools, and the release versions. Rehearse restore separately. Pause new transactions and drain older app/bridge queues. Review every uncertain job before changing print ownership.
-- Apply migrations in this order after the repository's prior migrations: `20261213181000_pos_idempotency.sql`, `20261213182000_pos_payment_date_reports.sql`, `20261213183000_guard_uncertain_print_jobs.sql`. Verify RPC grants, reports and API schema visibility. Roll out the **API first**, then bridge, browser and merchant. Do not enable offline clients against an older API: a legacy endpoint can ignore the UUID and duplicate a sale. Reload old tabs and confirm all active registers use the keyed path. The unkeyed compatibility path for legacy clients does not protect against a lost response.
+- Apply these migrations in order after the repository's prior migrations:
+  1. `20261213181000_pos_idempotency.sql`
+  2. `20261213182000_pos_payment_date_reports.sql`
+  3. `20261213183000_guard_uncertain_print_jobs.sql`
+  4. `20261214100000_pos_restore_permissions.sql` (repeatable, permissions only).
+- Before opening the API, run the [permission check](../../scripts/backups/verify_pos_permissions.sql) using `psql -X -v ON_ERROR_STOP=1` on the explicit target and verify staff reports. After a restore without privileges follow the [isolated repair and verification procedure](../self-hosted-supabase.md#disaster-restore-host-lost); the old two permission scripts alone are insufficient. Stop on any failure.
+- Roll out the **API first**, then bridge, browser and merchant. Do not enable offline clients against an older API: a legacy endpoint can ignore the UUID and duplicate a sale. Reload old tabs and confirm all active registers use the keyed path. The unkeyed compatibility path for legacy clients does not protect against a lost response.
 - A keyed request freezes `idempotency_key`, `recorded_by_staff_id`, `expected_total_cents`, UTC `sold_at`, `print_locally` and order fields. Only an identical replay by the same cashier returns the existing result. Reusing an ID with changed details is a conflict. A new sale more than 5 minutes ahead of the server or over 31 days old is held for review. QR must be checked online and sent promptly; no local-print or backdated QR beyond 5 minutes. A previously committed replay is checked before current menu or clock rules.
 - For rollback, stop new captures and workers first. Preserve unsynced devices and private print spools. Reconcile in-flight jobs and retain the keyed API, ledger and print guards until every recorded UUID is accounted for. Prefer an application-only rollback with the compatible new server; never replay the queue into an old endpoint. A database restore can lose recent commitments. Recover on an isolated host and reconcile all later transactions before cutover. Do not erase the ledger, operator decisions or device records to clear a warning.
 
@@ -45,6 +51,10 @@ RUN_POS_JOURNEY=1 RUN_MERCHANT_JOURNEY=1 npm test -- scripts/pos-offline-journey
 # Real concurrent PostgreSQL sessions using only a fresh, network-disabled
 # disposable container and an already cached postgres:17-alpine image.
 bash scripts/verify-pos-offline-concurrency.sh
+
+# Synthetic logical backup and permission recovery, including same-key replay.
+bash scripts/verify-pos-offline-restore.sh
+npm test -- scripts/pos-restore-permissions.test.mjs
 
 npm test -- apps/web/src/app/api/pos/orders apps/web/src/lib/pos/offline \
   apps/web/src/app/api/admin/sales-reports apps/web/src/lib/reports \

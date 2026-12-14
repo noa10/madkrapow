@@ -74,118 +74,119 @@ optional Telegram, same channel as the DB probe) when the newest dump is older
 than 30 hours. A user `systemd` timer is not enough on its own — check the
 workflow's last run after any host change.
 
-Restoring a cloud copy (idempotent; safe to re-run):
+### Restore drill
+
+Run `bash scripts/verify-pos-offline-restore.sh` from the repository root with
+a **local** Docker engine and an already cached `postgres:17-alpine`. It creates
+a network-disabled, disposable server with synthetic staff, storage and sales;
+it accepts neither a backup path nor a database URL. It exercises a pre-upgrade
+restore, all four POS migrations, a second restore without privileges, refusal
+of the old permission procedure, two repair passes and two keyed replays.
+Compare orders, payments, event logs, print states and MYT totals, not just the
+order count. Fast permission regressions run in CI under
+`npm test -- scripts/pos-restore-permissions.test.mjs`.
+
+That drill does **not** prove that the current backup is recoverable. For an
+approved recovery exercise, retrieve the chosen archive using the backup
+operator's credentials into a private directory on an **isolated** restore
+host. Record its version, timestamp and checksum. `pg_restore --list` checks the
+archive catalogue only. Restore the full database on a matching stack and
+verify steps 1–4 below before comparing the restored ledger, known sales,
+payment totals, print queue and operator decisions to the source snapshot.
+Do not use a partial public-schema restore or ignore missing dependencies.
+A database dump does not recover printer spools, unsynced devices, secrets or
+storage object bytes; retain and test those separately.
+
+For an approved off-site retrieval, choose the exact object name from the
+backup log or bucket inventory, not a date guessed from local files. On the
+trusted recovery host, with backup credentials supplied separately:
 
 ```bash
-ssh bakaris
-set -a && . ~/backups/.cloud.env && set +a
-LATEST=$(basename "$(ls -t ~/backups/supabase/madkrapow-*.dump | head -1)")
-curl -sS -o /tmp/restore.dump \
-  "$CLOUD_SUPABASE_URL/storage/v1/object/db-backups/$LATEST" \
+set -euo pipefail
+umask 077
+: "${ARCHIVE_NAME:?Select the approved daily dump}"
+[[ "$ARCHIVE_NAME" =~ ^madkrapow-[0-9]{8}-[0-9]{6}\.dump$ ]] || exit 1
+RESTORE_ARCHIVE="$(mktemp -d)/$ARCHIVE_NAME"
+curl --fail --silent --show-error --max-time 300 -o "$RESTORE_ARCHIVE" \
+  "$CLOUD_SUPABASE_URL/storage/v1/object/db-backups/$ARCHIVE_NAME" \
   -H "Authorization: Bearer $CLOUD_SERVICE_KEY" -H "apikey: $CLOUD_SERVICE_KEY"
-pg_restore --list /tmp/restore.dump >/dev/null   # integrity check
-
-# Drill: restore into a scratch database, never straight over production.
-docker exec supabase-db dropdb -U postgres --if-exists restore_check
-docker exec supabase-db createdb -U postgres restore_check
-docker exec supabase-db psql -U postgres -d restore_check -q \
-  -c 'create schema if not exists auth; create publication supabase_realtime;'
-docker cp /tmp/restore.dump supabase-db:/tmp/restore.dump
-docker exec supabase-db pg_restore -U postgres --schema=public \
-  --no-owner --no-privileges -d restore_check /tmp/restore.dump
-docker exec supabase-db psql -U postgres -d restore_check -tAc 'select count(*) from orders'
-docker exec supabase-db dropdb -U postgres restore_check
+pg_restore --list "$RESTORE_ARCHIVE" >/dev/null
 ```
-
-A bare scratch database has no `auth.users` table or `auth.jwt()`/`auth.uid()`
-functions, so the restore prints errors for those objects; it still restores all
-`public` data (exit status stays 0). The `select count(*) from orders` line is
-the real check — compare it with production.
-
-`--no-privileges` also drops every function's `GRANT`s, so a `--no-privileges`
-restore leaves all RPCs executable by `PUBLIC` (that is harmless inside a
-throwaway drill database). Any restore that becomes production must run step 3
-of [Disaster restore](#disaster-restore-host-lost) afterwards.
 
 ## Disaster restore (host lost)
 
-The nightly dump is a **cluster-level** backup. Restore it into a fresh
-self-hosted stack, not into a bare scratch DB and not into the hosted project's
-existing database:
+The nightly `pg_dump` is a logical backup of one database, not the cluster's
+roles or global configuration. Keep API access, workers, print consumers,
+schedulers and register sync **off** until reconciliation and sign-off.
+Use a new, isolated stack, never the live database or the hosted standby.
 
-1. Stand up the same compose stack on new hardware (`docker compose up -d` runs
-   the image's init, creating extensions, roles and the `auth`/`storage`
-   schemas). Do not change `JWT_SECRET`, the JWT keys, or the anon/service keys
-   — every installed app and session depends on them.
-2. Restore as the superuser role `supabase_admin` (the `postgres` role cannot
-   restore realtime functions or `vault` rows):
-   ```bash
-   docker cp <dump> supabase-db:/tmp/restore.dump
-   docker exec supabase-db pg_restore -U supabase_admin --no-owner \
-     --no-privileges -d postgres /tmp/restore.dump
-   ```
-3. Restore the ACLs — functions **and** tables. `pg_restore --no-privileges`
-   does not carry `GRANT`s, so everything comes back with the stack's defaults
-   instead of the least-privilege grants the migrations set:
+1. Prepare the matching stack's roles, extensions and managed schemas. Use the
+   original trusted JWT configuration. Identify the archive's actual schema
+   version and check out the corresponding release. Verify the restore host,
+   Docker context and container by hand before running any commands. Keep any
+   archive and credential files outside the repository.
+2. As `supabase_admin`, restore to the isolated container only. Review existing
+   bootstrap objects first: if they conflict, stop and prepare a compatible
+   target instead of discarding errors.
 
-   - Functions fall back to the Postgres default `EXECUTE` for `PUBLIC`, which
-     makes every RPC (including the `SECURITY DEFINER` ones that bypass RLS)
-     callable with the anon key.
-   - Tables fall back to the image's default ACL — `GRANT ALL` to `anon`,
-     `authenticated` and `service_role` for every table the restore created.
-     RLS still gates rows, but `TRUNCATE` is a table privilege and is **not**
-     filtered by RLS, and staff-only/service-only tables are writable again.
+   ```bash
+   set -euo pipefail
+   : "${RESTORE_DB_CONTAINER:?Name the isolated replacement container}"
+   : "${RESTORE_ARCHIVE:?Path to the validated archive}"
+   docker exec -i "$RESTORE_DB_CONTAINER" pg_restore -U supabase_admin \
+     --exit-on-error --no-owner --no-privileges -d postgres < "$RESTORE_ARCHIVE"
+   ```
 
-   Apply both files, then check them:
-   ```bash
-   for f in supabase/migrations/20261209190000_restore_function_execute_acls.sql \
-            supabase/migrations/20261209230000_restore_table_privileges.sql; do
-     ssh bakaris 'cd ~/supabase/docker && docker compose exec -T db sh -c \
-       "PGPASSWORD=\$POSTGRES_PASSWORD psql -U postgres -d postgres -q \
-        -v ON_ERROR_STOP=1 -f -"' < "$f"
-   done
-   ```
-   ```bash
-   docker exec supabase-db psql -U postgres -d postgres -tAc "
-     select count(*),
-            count(*) filter (where has_function_privilege('anon', p.oid, 'EXECUTE'))
-       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and p.prokind = 'f';"
-   # 78|12 on 2026-12-09 — the second number is the shared trigger/helper
-   # functions only (update_updated_at_column, kl_today, is_admin_or_manager,
-   # validate_admin_write, menu_items_slugify, ...). If it is anywhere near the
-   # first number the ACLs were lost.
+3. **Repair permissions before reconnecting clients.** A restore with
+   `--no-privileges` can reintroduce permissive defaults. The December 9 scripts
+   alone do not cover offline POS. For a **post-upgrade** dump, run the following
+   in Bash from the repo root. For a **pre-upgrade** dump, first restore the
+   permissions appropriate to that older release, then apply the missing
+   [migrations in order](runbooks/offline-pos.md#rollout-and-rollback) on the
+   isolated target. Never rerun the original table/trigger migrations over an
+   already upgraded database. Do not enable a queued register against an older API.
 
-   docker exec supabase-db psql -U postgres -d postgres -tAc "
-     select r,
-            count(*) filter (where has_table_privilege(r, c.oid, 'SELECT')),
-            count(*) filter (where has_table_privilege(r, c.oid, 'INSERT')),
-            count(*) filter (where has_table_privilege(r, c.oid, 'UPDATE')),
-            count(*) filter (where has_table_privilege(r, c.oid, 'DELETE')),
-            count(*) filter (where has_table_privilege(r, c.oid, 'TRUNCATE'))
-       from pg_class c
-       join pg_namespace n on n.oid = c.relnamespace
-      cross join unnest(array['anon','authenticated']) as r
-      where n.nspname = 'public' and c.relkind = 'r'
-      group by r order by r;"
-   # anon|42|41|41|41|33 and authenticated|44|42|42|42|33 on 2026-12-09
-   # (54 public tables). Anything near 54 across the board means the default
-   # ACL came back.
-   ```
-   Quick end-to-end probe: an anon PostgREST read of `menu_items` must return
-   rows and of `print_jobs` must answer `42501 permission denied`.
-4. Rebuild the migration ledger. `pg_restore` cannot restore
-   `supabase_migrations.schema_migrations` either (the CLI's own schema), so the
-   stack comes up with no migration history at all — `supabase migration list`
-   shows everything as unapplied and a later `db push` would re-run 100+ files.
-   Rebuild it from the repo, which is the source of truth:
    ```bash
-   ./scripts/ops/sync-migration-ledger.sh --apply   # 125 versions on 2026-12-09
-   ./scripts/ops/sync-migration-ledger.sh --check   # exits 0 when repo == ledger
+   set -euo pipefail
+   : "${RESTORE_DB_CONTAINER:?Name the isolated replacement container}"
+   restore_psql() {
+     docker exec -i "$RESTORE_DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 \
+       -U supabase_admin -d postgres -f -
+   }
+   # A missing file ends the pipe without COMMIT. A SQL error aborts psql.
+   {
+     echo 'BEGIN;'
+     for f in supabase/migrations/20261209190000_restore_function_execute_acls.sql \
+              supabase/migrations/20261209230000_restore_table_privileges.sql \
+              supabase/migrations/20261214100000_pos_restore_permissions.sql \
+              scripts/backups/verify_pos_permissions.sql; do
+       cat "$f" || exit 1
+       echo
+     done
+     echo 'COMMIT;'
+   } | restore_psql
+   # Reconnect and check the committed state without changing it.
+   restore_psql < scripts/backups/verify_pos_permissions.sql
    ```
-   The script creates the schema/table with the CLI's column shape and inserts
-   one row per `supabase/migrations/*.sql` file (`on conflict do nothing`, so it
-   is idempotent), and it refuses to run on duplicate or non-numeric versions.
+
+   The [POS verifier](../scripts/backups/verify_pos_permissions.sql) fails on
+   missing objects, unintended grants, missing privileges or mismatched role,
+   row-security, invoker or trigger settings. The POS write functions are
+   service-only; the local print trigger has no direct API grants. Only the
+   service role can read the transaction ledger. Staff reports retain
+   authenticated SELECT/EXECUTE through existing row policies. The verifier is
+   scoped to POS, not a substitute for reviewing all other grants and services.
+   On **any** failure, keep the target isolated. Check the archive version,
+   ownership, role memberships and object-specific grants. Reconcile unexpected
+   roles explicitly; do not disable RLS or grant broad access to pass the gate.
+4. Compare the restored migration ledger with the exact schema versions
+   **actually present**. If it is missing, rebuild it only from a matching
+   release and only against the verified replacement host. Check the target
+   explicitly: the [ledger helper](../scripts/ops/sync-migration-ledger.sh)
+   otherwise defaults to a configured remote host. Do not mark newer files
+   applied just because they exist in the checkout. Reconcile any sales recorded
+   after the snapshot and preserve unsynced stations and spools until each
+   transaction and uncertain print is accounted for.
 5. Follow the [notification backlog check](../supabase/functions/notify-admin/README.md#scheduler-and-low-latency)
    before re-enabling worker access. The restored prompt trigger can wake the
    worker as soon as Vault is configured.

@@ -10,6 +10,12 @@
 4. **Merchant:** configure the receipt printer's actual LAN address and port in the app, enable direct printing, and use its test function on the rehearsal printer. The phone sends local ESC/POS directly, not through the web bridge. Without a configured printer at sale creation, the sale relies on server printing after sync instead. A later settings change doesn't transfer ownership.
 5. Test one receipt and one kitchen docket on each register. Check the printer has power, paper and reachable LAN. Keep a numbered paper log available for device, power, LAN or storage failure. Do not use real customer data or money for rehearsal.
 
+## Adding special instructions to a new order
+
+In the **Merchant POS** or **web POS**, open the current sale (on a phone, **Review sale**). Enter up to 500 characters in **Special instructions for this order** below the cutlery choice, before **Charge**. This applies to the entire dine-in or take-away order. Keep dish-specific notes on the dish itself. The instructions appear on **both the customer receipt and kitchen docket**; do not enter private staff notes.
+
+The saved draft, local prints and later upload use the same text, even after a restart. A completed or cleared sale starts with an empty field. Existing tickets are not edited during settlement. For web registers, update the local bridge before enabling this client: an older bridge will ignore whole-order instructions. Test both slips with a synthetic instruction such as “Pack sauces separately”.
+
 ## During an outage
 
 - Keep the local network powered. Losing outside internet is different from losing all Wi-Fi. Record **new cash** pickup/take-away sales; new cash dine-in also requires a known cached table. Check table occupancy in person. Do not settle existing tickets, accept QR/transfers or change tables while offline.

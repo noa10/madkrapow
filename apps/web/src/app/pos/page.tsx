@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { useToastStore } from '@/stores/toast'
-import { MAX_ITEM_NOTES_LENGTH, MAX_MERGED_QUANTITY, MAX_MODIFIERS_PER_ITEM } from '@/lib/pos/table-orders'
+import { MAX_ITEM_NOTES_LENGTH, MAX_MERGED_QUANTITY, MAX_MODIFIERS_PER_ITEM, MAX_ORDER_NOTES_LENGTH } from '@/lib/pos/table-orders'
 import {
   posCartLineKey,
   posLineTotalCents,
@@ -114,6 +114,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [pax, setPax] = useState(2)
   const [customerName, setCustomerName] = useState('')
+  const [orderNotes, setOrderNotes] = useState('')
   const [includeCutlery, setIncludeCutlery] = useState(false)
   const [cart, setCart] = useState<PosCartLine[]>([])
   const [optionsItem, setOptionsItem] = useState<{
@@ -308,6 +309,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
   const resetSale = useCallback(() => {
     setCart([])
     setCustomerName('')
+    setOrderNotes('')
     setPaymentMethod('cash')
     setIncludeCutlery(false)
     setPayNowOpen(false)
@@ -338,7 +340,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
       addToast({ type: 'error', title: 'Enter the customer name for take-away' })
       return
     }
-    if (cart.length > 50 || customerName.trim().length > 120 ||
+    if (cart.length > 50 || customerName.trim().length > 120 || orderNotes.trim().length > MAX_ORDER_NOTES_LENGTH ||
         cart.some((line) => line.modifiers.length > MAX_MODIFIERS_PER_ITEM || line.notes.trim().length > MAX_ITEM_NOTES_LENGTH) ||
         !Number.isSafeInteger(totalCents) || totalCents < 0 || totalCents > 2_147_483_647) {
       addToast({
@@ -376,6 +378,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
           table_id: orderType === 'dine_in' ? selectedTableId ?? undefined : undefined,
           pax: orderType === 'dine_in' ? pax : undefined,
           customer_name: customerName.trim() || undefined,
+          ...(orderNotes.trim() ? { notes: orderNotes.trim() } : {}),
           include_cutlery: includeCutlery,
         },
         lines: cart.map((line) => ({
@@ -574,7 +577,10 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
         description: `${json.closed} order${json.closed === 1 ? '' : 's'} marked served.`,
       })
       setCloseTableTarget(null)
-      if (selectedTableId === table.id) setSelectedTableId(null)
+      if (selectedTableId === table.id) {
+        setSelectedTableId(null)
+        if (orderType === 'dine_in') setOrderNotes('')
+      }
       await refresh()
     } catch {
       addToast({ type: 'error', title: 'Network error' })
@@ -728,6 +734,8 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
             onPaxChange={setPax}
             customerName={customerName}
             onCustomerNameChange={setCustomerName}
+            orderNotes={orderNotes}
+            onOrderNotesChange={setOrderNotes}
             includeCutlery={includeCutlery}
             onIncludeCutleryChange={setIncludeCutlery}
             pendingTarget={pendingTargetAtTable}
@@ -771,6 +779,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
         method={prepared?.draft.payment_method ?? paymentMethod}
         amountCents={prepared?.draft.expected_total_cents ?? totalCents}
         label={qrLabel}
+        orderNotes={prepared?.draft.notes}
         busy={submitting}
         error={submitError}
         onClose={() => {

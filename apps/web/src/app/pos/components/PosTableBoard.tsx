@@ -386,7 +386,16 @@ export function PosTableBoard({
                               )}
                             </div>
                             <div id={`pos-order-items-${order.id}`}>
-                              {expanded && <OrderItems items={order.items} />}
+                              {expanded && (
+                                <>
+                                  <OrderItems items={order.items} />
+                                  {order.source === 'counter' && order.notes && (
+                                    <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-amber-200">
+                                      <strong>Special instructions: </strong>{order.notes}
+                                    </p>
+                                  )}
+                                </>
+                              )}
                             </div>
                           </li>
                         )

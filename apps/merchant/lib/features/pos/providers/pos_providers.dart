@@ -77,6 +77,7 @@ class PosSaleState {
     this.selectedTableId,
     this.pax = 2,
     this.customerName = '',
+    this.orderNotes = '',
     this.cart = const [],
     this.paymentMethod = PosPaymentMethod.cash,
     this.includeCutlery = false,
@@ -91,6 +92,7 @@ class PosSaleState {
   final String? selectedTableId;
   final int pax;
   final String customerName;
+  final String orderNotes;
   final List<PosCartLine> cart;
   final PosPaymentMethod paymentMethod;
 
@@ -128,6 +130,7 @@ class PosSaleState {
     Object? selectedTableId = _unset,
     int? pax,
     String? customerName,
+    String? orderNotes,
     List<PosCartLine>? cart,
     PosPaymentMethod? paymentMethod,
     bool? includeCutlery,
@@ -144,6 +147,7 @@ class PosSaleState {
           : selectedTableId as String?,
       pax: pax ?? this.pax,
       customerName: customerName ?? this.customerName,
+      orderNotes: orderNotes ?? this.orderNotes,
       cart: cart ?? this.cart,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       includeCutlery: includeCutlery ?? this.includeCutlery,
@@ -186,6 +190,10 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
     state = state.copyWith(customerName: name);
   }
 
+  void setOrderNotes(String notes) {
+    state = state.copyWith(orderNotes: notes);
+  }
+
   /// Adds a dish to the sale. Returns false when the sale already holds the
   /// API's maximum number of distinct lines.
   bool addItem(
@@ -224,7 +232,7 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
     state = state.copyWith(cart: removePosCartLine(state.cart, lineKey));
   }
 
-  /// Clear the sale after a submit: cart, take-away name and payment choice.
+  /// Clear the sale after a submit: cart, take-away name, order notes and payment choice.
   /// Order type, table and pax persist so a cashier can key another round for
   /// the same table.
   ///
@@ -235,6 +243,7 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
     state = state.copyWith(
       cart: const [],
       customerName: '',
+      orderNotes: '',
       paymentMethod: PosPaymentMethod.cash,
       includeCutlery: false,
       submitError: null,
@@ -288,6 +297,7 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
       pax: tablePax ?? 2,
       cart: const [],
       customerName: '',
+      orderNotes: '',
       paymentMethod: PosPaymentMethod.cash,
       includeCutlery: false,
       submitError: null,

@@ -166,6 +166,15 @@ describe('cutlery on the kitchen docket', () => {
 })
 
 describe('buildReceipt', () => {
+  it('prints counter instructions separately from item notes on receipts and dockets without changing web receipts', () => {
+    const counter = { ...ORDER, source: 'counter', orderNotes: 'Pack separately' }
+    for (const job of [buildKitchenDocket(counter), buildReceipt(counter, STORE), buildReceipt(counter, STORE, { reprint: true })]) {
+      expect(job.lines).toContainEqual(expect.objectContaining({ text: 'NOTE: Pack separately' }))
+      expect(job.lines).toContainEqual(expect.objectContaining({ text: '   * less rice' }))
+    }
+    expect(JSON.stringify(buildReceipt({ ...counter, source: 'web' }, STORE))).not.toContain('Pack separately')
+  })
+
   it('contains the store header, item money rows and totals', () => {
     const job = buildReceipt(ORDER, STORE)
     const texts = job.lines.map((l) => (l.kind === 'text' ? l.text : l.kind === 'columns' ? `${l.label}|${l.value}` : l.kind))

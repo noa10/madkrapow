@@ -59,6 +59,8 @@ Future<ProviderContainer> _pump(
 }) async {
   final controller = TextEditingController();
   addTearDown(controller.dispose);
+  final notesController = TextEditingController();
+  addTearDown(notesController.dispose);
 
   // A tall surface so the whole panel (controls, cart and payment section)
   // is laid out without the lazy ListView skipping the cart lines.
@@ -77,6 +79,7 @@ Future<ProviderContainer> _pump(
               tables: tables,
               summaries: summaries,
               customerNameController: controller,
+              orderNotesController: notesController,
               onCollectUnpaid: onCollectUnpaid ?? (_) {},
               onSubmit: onSubmit ?? () {},
               onClear: onClear ?? () {},
@@ -124,7 +127,10 @@ void main() {
     final charge = find.widgetWithText(FilledButton, 'Charge RM 12.50');
     expect(tester.widget<FilledButton>(charge).onPressed, isNull);
 
-    await tester.enterText(find.byType(TextField), 'Aina');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Name for the order'),
+      'Aina',
+    );
     await tester.pump();
 
     expect(tester.widget<FilledButton>(charge).onPressed, isNotNull);

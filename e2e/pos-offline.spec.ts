@@ -61,7 +61,7 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
       } else {
         res.writeHead(201, { 'Content-Type': 'application/json' }).end(JSON.stringify({
           idempotency_key: body.idempotency_key, display_code: 'OFFLINE-14', total_cents: 1400,
-          status: 'paid', payment_method: 'cash', order_id: 'fixture-order-14',
+          status: 'paid', payment_method: body.payment_method, order_id: 'fixture-order-14',
         }))
       }
     } else {
@@ -110,12 +110,19 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     await page.getByRole('button', { name: 'Choose options for Fixture Chicken' }).click()
     await expect(page.getByRole('button', { name: 'Choose required options' })).toBeDisabled()
     await page.getByRole('radio', { name: /Extra egg/ }).check()
+    await page.getByRole('dialog').getByLabel('Special Instructions', { exact: true }).fill('Less rice')
     await page.getByRole('button', { name: 'Add 1 · RM 14.00', exact: true }).click()
+    const instructions = 'Pack separately\nSauce on side <mild>'
+    const notes = page.getByLabel('Special instructions for this order', { exact: true })
+    await expect(notes).toHaveAttribute('maxlength', '500')
+    await notes.fill('  ' + instructions + '  ')
     await expect(page.getByRole('button', { name: 'Company QR', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: 'Charge RM 14.00', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Collect cash' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toContainText(instructions)
     await page.getByRole('button', { name: 'Cash received' }).click()
     await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
+    await expect(notes).toHaveValue('')
     expect(attempts).toHaveLength(0)
 
     await context.close()
@@ -135,6 +142,7 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Choose options for Fixture Chicken' })).toBeVisible()
     await page.getByRole('button', { name: 'Reconciliation & print queue' }).click()
+    await expect(page.locator('#pos-reconciliation')).toContainText(instructions)
     // No network or server job is needed to display either local print ticket.
     for (const ticket of ['Cash receipt', 'Kitchen docket']) {
       const opened = page.waitForEvent('popup')
@@ -143,6 +151,9 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
       await expect(popup.locator('pre')).toContainText(ticket)
       await expect(popup.locator('pre')).toContainText('Fixture Chicken')
       await expect(popup.locator('pre')).toContainText('Extra egg')
+      await expect(popup.locator('pre')).toContainText('Note: Less rice')
+      await expect(popup.locator('pre')).toContainText(instructions)
+      await expect(popup.locator('pre mild')).toHaveCount(0)
       await popup.close()
       await expect(page.getByText('Check paper before retrying').first()).toBeVisible()
     }
@@ -156,9 +167,35 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     expect([...stored.values()][0]).toMatchObject({
       recorded_by_staff_id: '00000000-0000-4000-8000-000000000123',
       payment_method: 'cash', order_type: 'take_away', print_locally: true, expected_total_cents: 1400,
+      notes: instructions,
       items: [{ menu_item_id: '00000000-0000-4000-8000-000000000111', quantity: 1,
+        notes: 'Less rice',
         modifier_ids: ['00000000-0000-4000-8000-000000000222'] }],
     })
+
+    // The next order is a fresh table round, not an edit of the pickup.
+    await page.getByRole('button', { name: 'Reconciliation & print queue' }).click()
+    await page.getByRole('button', { name: 'Dine-in', exact: true }).click()
+    await page.getByRole('button', { name: /T1/ }).click()
+    const nextNote = page.getByLabel('Special instructions for this order', { exact: true })
+    await expect(nextNote).toHaveValue('')
+    await nextNote.fill('Do not carry this forward')
+    await page.getByRole('button', { name: 'Clear', exact: true }).click()
+    await expect(nextNote).toHaveValue('')
+    await page.getByRole('button', { name: 'Choose options for Fixture Chicken' }).click()
+    await page.getByRole('radio', { name: /Extra egg/ }).check()
+    await page.getByRole('button', { name: 'Add 1 · RM 14.00', exact: true }).click()
+    await nextNote.fill('Serve together')
+    await page.getByRole('button', { name: 'Company QR', exact: true }).click()
+    await page.getByRole('button', { name: 'Charge RM 14.00', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Scan to pay' })).toContainText('Serve together')
+    await page.getByRole('button', { name: 'Payment received', exact: true }).click()
+    await expect.poll(() => stored.size).toBe(2)
+    expect([...stored.values()][1]).toMatchObject({
+      order_type: 'dine_in', payment_method: 'qr_pay', print_locally: false,
+      table_id: '00000000-0000-4000-8000-000000000333', notes: 'Serve together',
+    })
+    await expect(nextNote).toHaveValue('')
     expect(errors).toEqual([])
   } finally {
     await context.close()

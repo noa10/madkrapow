@@ -15,6 +15,8 @@ library;
 
 import 'pos_models.dart';
 
+const maxPosOrderNotesLength = 500;
+
 /// The body of `POST /api/pos/orders`.
 ///
 /// `payment_method` is always present; `table_id` and `pax` only ride along
@@ -28,9 +30,14 @@ Map<String, dynamic> buildPosOrderPayload({
   String? tableId,
   int? pax,
   String? customerName,
+  String? orderNotes,
   bool includeCutlery = false,
 }) {
   final name = customerName?.trim() ?? '';
+  final notes = orderNotes?.trim() ?? '';
+  if (notes.length > maxPosOrderNotesLength) {
+    throw ArgumentError('Special instructions exceed the 500-character limit.');
+  }
 
   return {
     'items': items,
@@ -39,6 +46,7 @@ Map<String, dynamic> buildPosOrderPayload({
     if (orderType == PosOrderType.dineIn && tableId != null) 'table_id': tableId,
     if (orderType == PosOrderType.dineIn && pax != null) 'pax': pax,
     if (name.isNotEmpty) 'customer_name': name,
+    if (notes.isNotEmpty) 'notes': notes,
     'include_cutlery': includeCutlery,
   };
 }

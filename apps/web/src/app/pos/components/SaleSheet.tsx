@@ -21,6 +21,8 @@ function bindSwipe(sheet: HTMLDialogElement) {
   function begin(event: TouchEvent) {
     reset()
     if (event.touches.length !== 1) return
+    // Let a cashier scroll through a long instruction without dismissing the sale.
+    if (event.target instanceof HTMLTextAreaElement) return
     for (let element = event.target as Element | null; element && element !== sheet; element = element.parentElement) {
       if (element.tagName === 'FOOTER') break
       if (element.scrollTop > 0) return

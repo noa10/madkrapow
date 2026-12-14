@@ -235,6 +235,7 @@ async function runCashJourney(client) {
         draft: {
           idempotency_key: key, expected_total_cents: 1250, include_cutlery: true,
           payment_method: 'cash', order_type: 'take_away', customer_name: 'Walk-in',
+          notes: 'Pack separately',
           items: [{ menu_item_id: dishId, quantity: 1, modifier_ids: [] }],
         },
         jobs: [],
@@ -268,8 +269,11 @@ async function runCashJourney(client) {
     expect(attempts).toHaveLength(2)
     expect(attempts[0].status).toBe(201)
     expect(attempts[0].body.idempotency_key).toBe(key)
+    expect(attempts[0].body.notes).toBe('Pack separately')
     expect(attempts[1]).toEqual(attempts[0])
     expect(received).toHaveLength(2)
+    for (const ticket of received) expect(ticket).toContain('Pack separately')
+    expect((await db.query('SELECT notes FROM public.orders')).rows).toEqual([{ notes: 'Pack separately' }])
     expect(errors).toEqual([])
     const { rows } = await db.query(`
       SELECT o.report_payment_method AS method, o.report_amount_cents::int AS cents,

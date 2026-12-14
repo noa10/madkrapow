@@ -16,6 +16,8 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { MAX_ORDER_NOTES_LENGTH } from '@/lib/pos/table-orders'
 import { cn } from '@/lib/utils'
 import { posLineTotalCents, type PosCartModifier } from '@/lib/pos/cart'
 import { MAX_PAX, MIN_PAX } from '@/lib/pos/tables'
@@ -44,6 +46,8 @@ interface PosSalePanelProps {
   onPaxChange: (pax: number) => void
   customerName: string
   onCustomerNameChange: (name: string) => void
+  orderNotes: string
+  onOrderNotesChange: (notes: string) => void
   includeCutlery: boolean
   onIncludeCutleryChange: (include: boolean) => void
   /** Grouped unpaid total at the selected table, if any. */
@@ -82,6 +86,8 @@ export function PosSalePanel({
   onPaxChange,
   customerName,
   onCustomerNameChange,
+  orderNotes,
+  onOrderNotesChange,
   includeCutlery,
   onIncludeCutleryChange,
   pendingTarget,
@@ -272,6 +278,31 @@ export function PosSalePanel({
         />
       </label>
 
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <label htmlFor="pos-order-notes" className="font-semibold">
+            Special instructions for this order
+          </label>
+          <span className="tabular-nums text-muted-foreground" aria-hidden="true">
+            {orderNotes.length}/{MAX_ORDER_NOTES_LENGTH}
+          </span>
+        </div>
+        <Textarea
+          id="pos-order-notes"
+          aria-describedby="pos-order-notes-hint"
+          placeholder="e.g. Pack sauces separately"
+          value={orderNotes}
+          onChange={(event) => onOrderNotesChange(event.target.value)}
+          rows={2}
+          maxLength={MAX_ORDER_NOTES_LENGTH}
+          className="resize-none bg-white/5"
+          disabled={submitting}
+        />
+        <p id="pos-order-notes-hint" className="text-[11px] text-muted-foreground">
+          Printed on the receipt and kitchen docket.
+        </p>
+      </div>
+
       {/* Cart */}
       <div className="flex flex-col lg:min-h-32 lg:flex-1">
         <div className="mb-2 flex items-center justify-between">
@@ -279,7 +310,7 @@ export function PosSalePanel({
             <ShoppingBag className="h-4 w-4 text-muted-foreground" />
             Current sale
           </div>
-          {cart.length > 0 && (
+          {(cart.length > 0 || orderNotes.length > 0) && (
             <button
               type="button"
               onClick={onClear}

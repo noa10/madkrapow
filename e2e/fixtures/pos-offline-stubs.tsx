@@ -27,7 +27,10 @@ const entities: Record<string, unknown[]> = {
     id: '00000000-0000-4000-8000-000000000222', modifier_group_id: 'group-required', name: 'Extra egg',
     price_delta_cents: 150, is_default: false, is_available: true, sort_order: 1,
   }],
-  restaurant_tables: [],
+  restaurant_tables: [{
+    id: '00000000-0000-4000-8000-000000000333', label: 'T1', seats: 4,
+    zone: null, is_active: true, sort_order: 1,
+  }],
   orders: [],
 }
 class Query {

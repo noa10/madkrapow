@@ -435,6 +435,7 @@ class PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) => _apiClient.createOrder(
     items: items,
@@ -443,6 +444,7 @@ class PosRepository {
     tableId: tableId,
     pax: pax,
     customerName: customerName,
+    orderNotes: orderNotes,
     includeCutlery: includeCutlery,
   );
 

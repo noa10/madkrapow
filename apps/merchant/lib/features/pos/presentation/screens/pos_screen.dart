@@ -43,6 +43,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     with WidgetsBindingObserver {
   _PosView _view = _PosView.sale;
   final _customerNameController = TextEditingController();
+  final _orderNotesController = TextEditingController();
 
   String? _busyId;
   bool _refreshing = false;
@@ -104,6 +105,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _customerNameController.dispose();
+    _orderNotesController.dispose();
     super.dispose();
   }
 
@@ -372,6 +374,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             orderType: sale.orderType,
             paymentMethod: sale.paymentMethod,
             customerName: sale.customerName,
+            orderNotes: sale.orderNotes,
             includeCutlery: sale.includeCutlery,
             printLocally:
                 sale.paymentMethod == PosPaymentMethod.cash &&
@@ -398,6 +401,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
         method: sale.paymentMethod,
         amountCents: sale.totalCents,
         label: _saleLabel(sale, board),
+        orderNotes: local == null
+            ? sale.orderNotes.trim()
+            : local.body['notes'] as String? ?? '',
         outcomeUncertain: sale.outcomeUncertain && local == null,
         localCash: local?.isCash == true,
         onConfirm: local == null
@@ -455,6 +461,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (!recovering) {
         notifier.resetSale(orderConfirmed: true);
         _customerNameController.clear();
+        _orderNotesController.clear();
       }
       setState(() => _lastOrderCode = recorded.localCode);
       final printNote = recorded.isCash && recorded.printJobs.isEmpty
@@ -571,6 +578,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     OfflinePosService journal,
     OfflinePosSale sale,
   ) {
+    final orderNotes = sale.body['notes'];
     final status = switch (sale.state) {
       OfflineSaleState.awaitingCash =>
         sale.isCash
@@ -605,6 +613,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
           children: [
             Text('${sale.localCode} · ${formatPrice(sale.totalCents)}'),
             Text(status),
+            if (orderNotes is String && orderNotes.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              const Text('Special instructions:'),
+              Text(orderNotes),
+            ],
             if (sale.message case final String message) Text(message),
             if (sale.state == OfflineSaleState.awaitingCash)
               Wrap(
@@ -794,6 +807,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             pax: sale.orderType == PosOrderType.dineIn ? sale.pax : null,
             paymentMethod: sale.paymentMethod,
             customerName: customerName.isEmpty ? null : customerName,
+            orderNotes: sale.orderNotes,
             includeCutlery: sale.includeCutlery,
           );
 
@@ -827,6 +841,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       // Only safe once the screen is still mounted — a disposed
       // TextEditingController must not be touched.
       _customerNameController.clear();
+      _orderNotesController.clear();
 
       showPosSnackBar(
         context,
@@ -1073,9 +1088,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (sale.selectedTableId == table.id) {
         // The guests have left; their unsent dishes must not leak into the
         // next table's sale.
-        if (sale.orderType == PosOrderType.dineIn && sale.cart.isNotEmpty) {
+        if (sale.orderType == PosOrderType.dineIn &&
+            (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty)) {
           ref.read(posSaleProvider.notifier).resetSale();
           _customerNameController.clear();
+          _orderNotesController.clear();
         }
         ref.read(posSaleProvider.notifier).selectTable(null);
       }
@@ -1113,13 +1130,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   Future<void> _startTableOrder(TableSummary summary) async {
-    if (ref.read(posSaleProvider).cart.isNotEmpty) {
+    final sale = ref.read(posSaleProvider);
+    if (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty) {
       final confirmed = await showPosConfirmDialog(
         context,
         title: 'Discard current sale?',
         message:
-            'Starting a new table order will remove the dishes in the '
-            'current sale.',
+            'Starting a new table order will discard the current sale and its '
+            'special instructions.',
         confirmLabel: 'Discard and continue',
         destructive: true,
       );
@@ -1129,12 +1147,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
         .read(posSaleProvider.notifier)
         .startTableOrder(summary.table, summary.pax);
     _customerNameController.clear();
+    _orderNotesController.clear();
     setState(() => _view = _PosView.sale);
   }
 
   void _clearSale() {
     ref.read(posSaleProvider.notifier).resetSale();
     _customerNameController.clear();
+    _orderNotesController.clear();
   }
 
   // ---------------------------------------------------------------------------
@@ -1296,6 +1316,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       tables: board.tables,
       summaries: summariesById,
       customerNameController: _customerNameController,
+      orderNotesController: _orderNotesController,
       onCollectUnpaid: _openSettle,
       onSubmit: _handleSubmit,
       onClear: _clearSale,
@@ -1347,6 +1368,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         tables: board.tables,
         summaries: summariesById,
         customerNameController: _customerNameController,
+        orderNotesController: _orderNotesController,
         onCollectUnpaid: (target) {
           Navigator.of(sheetContext).pop();
           _openSettle(target);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -82,6 +83,7 @@ class _PendingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) => pending.future;
 }
@@ -97,6 +99,7 @@ class _FailingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) async {
     calls++;
@@ -109,6 +112,8 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
 
   final String? orderStatus;
   bool? lastIncludeCutlery;
+  String? lastOrderNotes;
+  List<Map<String, dynamic>>? lastItems;
 
   @override
   Future<PosCreateOrderResult> createOrder({
@@ -118,9 +123,12 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) async {
     lastIncludeCutlery = includeCutlery;
+    lastOrderNotes = orderNotes;
+    lastItems = items;
     return PosCreateOrderResult(
       orderId: 'o1',
       orderNumber: 'MK-1',
@@ -224,11 +232,15 @@ void main() {
       container.read(posSaleProvider.notifier)
         ..setOrderType(PosOrderType.takeAway)
         ..setCustomerName('Fixture')
-        ..addItem(_item);
+        ..addItem(_item, notes: 'Dish only note');
       await tester.pump();
+      final orderNotesField = find.byKey(const Key('pos-order-notes'));
+      await tester.enterText(orderNotesField, '  Pack separately  ');
       await tester.tap(find.text('Charge RM 12.50'));
       await tester.pumpAndSettle();
       expect(store.data.values.single.state, OfflineSaleState.awaitingCash);
+      expect(store.data.values.single.body['notes'], 'Pack separately');
+      expect(find.text('Pack separately'), findsOneWidget);
       expect(localPrints, isEmpty);
 
       await tester.tap(find.text('Cash received'));
@@ -236,10 +248,22 @@ void main() {
       expect(store.data.values.single.state, OfflineSaleState.pending);
       expect(container.read(posSaleProvider).cart, isEmpty);
       expect(localPrints, hasLength(2));
+      for (final slip in localPrints) {
+        expect(
+          ascii.decode(slip),
+          contains('Special instructions:\nPack separately'),
+        );
+        expect(ascii.decode(slip), contains('Note: Dish only note'));
+      }
+      expect(
+        tester.widget<TextField>(orderNotesField).controller!.text,
+        isEmpty,
+      );
       expect(find.textContaining('1 pending or needs review'), findsOneWidget);
       await tester.tap(find.byTooltip('Pending sales'));
       await tester.pumpAndSettle();
       expect(find.text('Cash saved locally · awaiting sync'), findsOneWidget);
+      expect(find.text('Pack separately'), findsOneWidget);
     },
   );
 
@@ -880,6 +904,36 @@ void main() {
 
     expect(repository.lastIncludeCutlery, isTrue);
   });
+
+  testWidgets(
+    'dine-in order instructions reach checkout and do not carry over',
+    (tester) async {
+      final repository = _SuccessfulOrderRepository();
+      final container = await _pumpTakeAwaySale(tester, repository);
+      container.read(posSaleProvider.notifier)
+        ..setOrderType(PosOrderType.dineIn)
+        ..selectTable('t1');
+      await tester.pump();
+      final notes = find.byKey(const Key('pos-order-notes'));
+      await tester.ensureVisible(notes);
+      await tester.enterText(notes, 'Serve together');
+      await _submitCashSale(tester);
+      expect(repository.lastOrderNotes, 'Serve together');
+      expect(tester.widget<TextField>(notes).controller!.text, isEmpty);
+      ScaffoldMessenger.of(
+        tester.element(find.byType(PosScreen)),
+      ).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      container
+          .read(posSaleProvider.notifier)
+          .addItem(_item, notes: 'No spoon');
+      await tester.pump();
+      await _submitCashSale(tester);
+      expect(repository.lastOrderNotes, isEmpty);
+      expect(repository.lastItems!.single['notes'], 'No spoon');
+    },
+  );
 
   testWidgets('cutlery stays off when the cashier does not opt in', (
     tester,

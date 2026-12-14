@@ -11,6 +11,7 @@ import {
   MAX_ITEM_NOTES_LENGTH,
   MAX_MERGED_QUANTITY,
   MAX_MODIFIERS_PER_ITEM,
+  MAX_ORDER_NOTES_LENGTH,
   mergeTableOrderItems,
 } from '@/lib/pos/table-orders'
 
@@ -59,7 +60,7 @@ const PosOrderSchema = z
      */
     payment_method: z.enum(['cash', 'qr_pay']),
     customer_name: z.string().trim().max(120).optional(),
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().max(MAX_ORDER_NOTES_LENGTH).optional(),
     /**
      * The cashier's cutlery choice. Optional so older merchant clients keep
      * the RPC's legacy default (take-away true, dine-in false); the POS sends

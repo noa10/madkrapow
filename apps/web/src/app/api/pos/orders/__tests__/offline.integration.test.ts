@@ -114,6 +114,40 @@ describe('offline cash synchronisation through POST /api/pos/orders', () => {
 
   afterAll(async () => { await db?.close() })
 
+  it.each(['cash', 'qr_pay'])('keeps %s order instructions separate from dish notes on replay', async (method) => {
+    const dineIn = method === 'qr_pay'
+    const tableId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    if (dineIn) await db.query("INSERT INTO public.restaurant_tables (id, label) VALUES ($1, 'T1')", [tableId])
+    const sale = requestBody({
+      payment_method: method,
+      ...(dineIn ? { order_type: 'dine_in', table_id: tableId, pax: 2, sold_at: new Date().toISOString(), print_locally: false } : {}),
+      notes: '  Pack separately\nNo peanuts  ',
+      items: [{ menu_item_id: menuId, quantity: 1, notes: 'Less rice' }],
+    })
+    const first = await POST(request(sale))
+    expect(first.status).toBe(201)
+    const retry = await POST(request(sale))
+    expect(await retry.json()).toEqual(await first.json())
+    const changed = await POST(request({ ...sale, notes: 'Changed after collection' }))
+    expect(changed.status).toBe(409)
+    expect(await changed.json()).toMatchObject({ code: 'pos_idempotency_conflict' })
+    expect((await db.query(
+      'SELECT o.notes AS instructions, i.notes AS dish FROM public.orders o JOIN public.order_items i ON i.order_id = o.id'
+    )).rows).toEqual([{ instructions: 'Pack separately\nNo peanuts', dish: 'Less rice' }])
+    expect(await counts()).toEqual({ orders: 1, items: 1, payments: 1, print_jobs: dineIn ? 2 : 0 })
+  })
+
+  it('enforces the order note limit before committing and treats whitespace as absent', async () => {
+    const long = await POST(request(requestBody({ notes: 'a'.repeat(501) })))
+    expect(long.status).toBe(400)
+    expect(rpc).not.toHaveBeenCalled()
+    for (const notes of ['   \n ', 'a'.repeat(500)]) {
+      expect((await POST(request(requestBody({ notes })))).status).toBe(201)
+    }
+    expect((await db.query('SELECT notes FROM public.orders ORDER BY notes NULLS FIRST')).rows)
+      .toEqual([{ notes: null }, { notes: 'a'.repeat(500) }])
+  })
+
   it('returns the original sale when the first reply was lost, even if the menu changed', async () => {
     const frozen = requestBody()
     const first = await POST(request(frozen))

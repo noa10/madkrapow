@@ -109,6 +109,7 @@ void main() {
         ],
         orderType: PosOrderType.takeAway,
         customerName: 'Walk-in',
+        orderNotes: 'Pack separately',
         includeCutlery: true,
         printLocally: true,
       );

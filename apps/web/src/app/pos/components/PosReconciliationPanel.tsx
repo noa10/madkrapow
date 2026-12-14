@@ -91,6 +91,9 @@ export function PosReconciliationPanel(props: Props) {
               <p className="text-muted-foreground">{sale.draft.payment_method === 'cash' ? 'Cash' : 'Company QR'} · {
                 new Date(sale.request?.sold_at ?? sale.startedAt).toLocaleString('en-MY', { timeZone: 'Asia/Kuala_Lumpur' })
               }</p>
+              {sale.draft.notes && (
+                <p className="whitespace-pre-wrap break-words"><strong>Special instructions: </strong>{sale.draft.notes}</p>
+              )}
               {sale.problem && <div className="text-amber-300">
                 <p>{sale.problem} Do not ring up a replacement sale. Check with a manager.</p>
                 <button type="button" className="underline" disabled={!props.online || busy}

@@ -70,6 +70,11 @@ OFFLINE_PRINT_PAPER_COLUMNS=32             # optional: 32, 42 or 48
   `BRIDGE_ALLOWED_ORIGINS` for explicitly trusted additional origins (a
   comma-separated list, no wildcard). A caller without an Origin still
   requires the offline bearer. Protect the station and LAN accordingly.
+- Update the bridge before enabling POS order instructions. The optional
+  `order_note` field (up to 500 characters) in the offline snapshot is
+  printed on both slips, separate from each dish's `item_note`. It is
+  part of the saved fingerprint; a change on retry is a conflict. Blank
+  or omitted instructions preserve older tickets' fingerprints.
 - `POST /offline-print` accepts a structured cash sale snapshot, a
   `transaction_id` UUID and either `receipt` or `kitchen_docket`. Repeating the
   same transaction and type reads the outcome rather than sending another

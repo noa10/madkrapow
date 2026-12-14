@@ -79,6 +79,8 @@ export interface PosOpenOrder {
   /** `dine_in` or `self_pickup` (pending counter take-away). */
   delivery_type?: string | null
   source?: string | null
+  /** Whole-order instructions on the expanded dine-in ticket. */
+  notes?: string | null
   /** Dishes on the ticket, newest fetch from the embedded select. */
   items?: PosOrderItem[] | null
 }

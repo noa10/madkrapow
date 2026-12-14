@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { build } from 'vite'
 
-test('Counter POS durably keeps an offline cash pickup and replays one key after restart and lost reply', async ({ playwright }, testInfo) => {
+async function startPosFixture() {
   const src = path.resolve('apps/web/src')
   const stub = path.resolve('e2e/fixtures/pos-offline-stubs.tsx')
   const bundles = await build({
@@ -70,6 +70,11 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/pos`
+  return { server, url, attempts, stored, unlistedAssetRequests: () => unlistedAssetRequests }
+}
+
+test('Counter POS durably keeps an offline cash pickup and replays one key after restart and lost reply', async ({ playwright }, testInfo) => {
+  const { server, url, attempts, stored, unlistedAssetRequests } = await startPosFixture()
   const launch = () => playwright.chromium.launchPersistentContext(testInfo.outputPath('register-profile'), {
     viewport: { width: 1280, height: 900 },
   })
@@ -101,7 +106,7 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
         assets: [new URL('/_next/static/not-in-pos-shell.js', location.href).href],
       }, [channel.port2])
     }))).toEqual({ ready: true })
-    expect(unlistedAssetRequests).toBe(0)
+    expect(unlistedAssetRequests()).toBe(0)
 
     await context.setOffline(true)
     await expect(page.getByText('Offline · new cash sales only')).toBeVisible()
@@ -199,6 +204,128 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     expect(errors).toEqual([])
   } finally {
     await context.close()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+async function addDish(page: Page) {
+  await page.getByRole('button', { name: 'Choose options for Fixture Chicken' }).click()
+  await page.getByRole('radio', { name: /Extra egg/ }).check()
+  await page.getByRole('button', { name: 'Add 1 · RM 14.00', exact: true }).click()
+}
+
+test('Reconciliation only clears the unchanged sale that reserved the payment', async ({ page, context }) => {
+  const { server, url, attempts } = await startPosFixture()
+  try {
+    await page.goto(url)
+    const notes = page.getByLabel('Special instructions for this order', { exact: true })
+    const name = page.getByLabel('Customer name')
+    const queue = page.getByRole('button', { name: 'Reconciliation & print queue' })
+    const charge = page.getByRole('button', { name: 'Charge RM 14.00', exact: true })
+    await page.getByRole('button', { name: 'Take-away', exact: true }).click()
+    await context.setOffline(true)
+    await expect(page.getByText('Offline · new cash sales only')).toBeVisible()
+
+    for (const scenario of ['unchanged', 'edited', 'replaced']) {
+      await name.fill('Customer')
+      await addDish(page)
+      await notes.fill('Pack separately')
+      await charge.click()
+      await page.getByRole('dialog', { name: 'Collect cash' }).getByText('Close', { exact: true }).click()
+      await expect(page.getByText('1 need review')).toBeVisible()
+      if (scenario === 'edited') {
+        await notes.fill('New instructions')
+      } else if (scenario === 'replaced') {
+        // An identical-looking replacement is still a separate sale.
+        await page.getByRole('button', { name: 'Clear', exact: true }).click()
+        await name.fill('Customer')
+        await addDish(page)
+        await notes.fill('Pack separately')
+      }
+      await queue.click()
+      page.once('dialog', (dialog) => void dialog.accept())
+      await page.getByRole('button', { name: 'Payment was received', exact: true }).click()
+      await expect(page.getByText('1 need review')).toHaveCount(0)
+      await expect(page.locator('#pos-reconciliation')).toContainText('Pack separately')
+      await queue.click()
+      if (scenario === 'unchanged') {
+        await expect(notes).toHaveValue('')
+        await expect(name).toHaveValue('')
+        await expect(page.getByText('Tap dishes to add them.')).toBeVisible()
+        await expect(page.getByRole('button', { name: 'Charge RM 0.00' })).toBeDisabled()
+      } else {
+        await expect(notes).toHaveValue(scenario === 'edited' ? 'New instructions' : 'Pack separately')
+        await expect(name).toHaveValue('Customer')
+        await expect(charge).toBeEnabled()
+        await page.getByRole('button', { name: 'Clear', exact: true }).click()
+      }
+    }
+    await expect(page.getByText('3 pending sales', { exact: true })).toBeVisible()
+    expect(attempts).toHaveLength(0)
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('Table actions protect unsent dishes and instructions, including notes-only drafts', async ({ page }) => {
+  const { server, url } = await startPosFixture()
+  let closes = 0
+  try {
+    await page.route('**/api/pos/tables/*/close', async (route) => {
+      expect(route.request().postDataJSON()).toEqual({ order_ids: ['table-round'] })
+      closes++
+      await route.fulfill(closes === 1
+        ? { status: 409, json: { code: 'stale_close' } }
+        : { json: { closed: 1 } })
+    })
+    await page.goto(url)
+    const sale = page.getByRole('button', { name: 'Sale', exact: true })
+    const tables = page.getByRole('button', { name: 'Tables', exact: true })
+    const notes = page.getByLabel('Special instructions for this order', { exact: true })
+    const table = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'T2' }) })
+    const newOrder = table.getByRole('button', { name: 'New order' })
+    const closeTable = table.getByRole('button', { name: 'Close table' })
+    const modal = page.getByRole('dialog')
+    await page.getByRole('button', { name: /T1/ }).click()
+    await page.getByRole('button', { name: 'Fewer diners' }).click()
+    await notes.fill('No peanuts')
+    await tables.click()
+    await table.getByRole('button', { name: 'View items for FIX-02' }).click()
+    await expect(table).toContainText('Less rice')
+    await expect(table).toContainText('Special instructions: Serve together')
+    await newOrder.click()
+    await expect(modal).toContainText('instructions')
+    await modal.getByRole('button', { name: 'Cancel' }).click()
+    await sale.click()
+    await expect(notes).toHaveValue('No peanuts')
+    await expect(page.getByRole('button', { name: 'Fewer diners' })).toBeDisabled()
+    await expect(page.getByText('T1', { exact: true })).toHaveCount(2)
+    await tables.click()
+    await newOrder.click()
+    await modal.getByRole('button', { name: 'Discard and start' }).click()
+    await expect(notes).toHaveValue('')
+    await expect(page.getByText('T2', { exact: true })).toHaveCount(2)
+
+    await addDish(page)
+    await notes.fill('Serve last')
+    for (const action of ['cancel', 'stale', 'success']) {
+      await tables.click()
+      await closeTable.click()
+      await expect(modal).toContainText('still in the kitchen')
+      await expect(modal).toContainText('instructions')
+      await modal.getByRole('button', { name: action === 'cancel' ? 'Cancel' : 'Close table' }).click()
+      await expect(modal).toHaveCount(0)
+      await sale.click()
+      if (action !== 'success') {
+        await expect(notes).toHaveValue('Serve last')
+        await expect(page.getByRole('button', { name: 'Charge RM 14.00' })).toBeEnabled()
+      }
+    }
+    expect(closes).toBe(2)
+    await expect(notes).toHaveValue('')
+    await expect(page.getByText('Tap dishes to add them.')).toBeVisible()
+    await expect(page.getByText('T2', { exact: true })).toHaveCount(1)
+  } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
 })

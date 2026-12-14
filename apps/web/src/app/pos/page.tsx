@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,7 +21,6 @@ import {
 import type {
   PosOpenOrder,
   PosSettleTarget,
-  RestaurantTable,
   TableSummary,
 } from '@/lib/pos/types'
 import { cn } from '@/lib/utils'
@@ -123,14 +122,24 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
   } | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('cash')
   const [payNowOpen, setPayNowOpen] = useState(false)
-  const [prepared, setPrepared] = useState<PosLocalSale | null>(null)
+  const [reservation, setReservation] = useState<{ sale: PosLocalSale; revision: number } | null>(null)
+  const prepared = reservation?.sale
+  // Reopening Reconciliation must not clear another sale, even an identical
+  // one. Only changes to the editable order advance its in-memory revision.
+  const saleRevision = useRef(0)
+  useLayoutEffect(() => {
+    saleRevision.current += 1
+  }, [cart, orderType, selectedTableId, pax, customerName, orderNotes, includeCutlery, paymentMethod])
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [lastOrderNumber, setLastOrderNumber] = useState<string | null>(null)
   const [settleTarget, setSettleTarget] = useState<PosSettleTarget | null>(null)
   const [settleError, setSettleError] = useState<string | null>(null)
   const [voidOrder, setVoidOrder] = useState<PosOpenOrder | null>(null)
+  const [newOrderTarget, setNewOrderTarget] = useState<TableSummary | null>(null)
   const [closeTableTarget, setCloseTableTarget] = useState<TableSummary | null>(null)
+  const hasDraft = cart.length > 0 || orderNotes.length > 0
+  const closingDraft = hasDraft && orderType === 'dine_in' && closeTableTarget?.table.id === selectedTableId
   const [reopenTableTarget, setReopenTableTarget] = useState<TableSummary | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -313,7 +322,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
     setPaymentMethod('cash')
     setIncludeCutlery(false)
     setPayNowOpen(false)
-    setPrepared(null)
+    setReservation(null)
     setSubmitError(null)
   }, [])
 
@@ -360,6 +369,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
     setSubmitting(true)
     setSubmitError(null)
     try {
+      const revision = saleRevision.current
       const id = crypto.randomUUID()
       const sale: PosLocalSale = {
         id, staffId: lease.id, startedAt: new Date().toISOString(), status: 'awaiting_cash', jobs: [],
@@ -390,7 +400,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
         })),
       }
       await outbox.prepare(sale)
-      setPrepared(sale)
+      setReservation({ sale, revision })
       setPayNowOpen(true)
     } catch {
       addToast({
@@ -403,25 +413,39 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
     }
   }
 
-  const handlePayNowConfirm = async () => {
-    if (!prepared || submitLock.current) return
+  const confirmPayment = async (sale: PosLocalSale, recoveredAt?: string) => {
+    if (submitLock.current) return
     submitLock.current = true
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const saved = await outbox.confirm(prepared)
+      const saved = await outbox.confirm(sale, recoveredAt)
       setLastOrderNumber(saved.orderCode ?? saved.id.slice(0, 8))
       addToast({
         type: 'success',
         title: saved.status === 'synced' ? 'Sale synced' : 'Payment saved on this device',
-        description: `${formatPrice(prepared.draft.expected_total_cents)} · Reconciliation shows sync and print status.`,
+        description: `${formatPrice(sale.draft.expected_total_cents)} · Reconciliation shows sync and print status.`,
       })
-      resetSale()
-    } catch {
-      setSubmitError('This device could not confirm the saved payment. Do not collect again. Check Reconciliation before taking another sale.')
+      if (reservation?.sale.id === saved.id) {
+        if (reservation.revision === saleRevision.current) {
+          resetSale()
+        } else {
+          setReservation(null)
+          setPayNowOpen(false)
+        }
+      }
     } finally {
       setSubmitting(false)
       submitLock.current = false
+    }
+  }
+
+  const handlePayNowConfirm = async () => {
+    if (!prepared) return
+    try {
+      await confirmPayment(prepared)
+    } catch {
+      setSubmitError('This device could not confirm the saved payment. Do not collect again. Check Reconciliation before taking another sale.')
     }
   }
 
@@ -579,7 +603,8 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
       setCloseTableTarget(null)
       if (selectedTableId === table.id) {
         setSelectedTableId(null)
-        if (orderType === 'dine_in') setOrderNotes('')
+        if (closingDraft) resetSale()
+        if (orderType === 'dine_in') setPax(2)
       }
       await refresh()
     } catch {
@@ -621,9 +646,10 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
     }
   }
 
-  const startTableOrder = (table: RestaurantTable, summary: TableSummary) => {
+  const startTableOrder = (summary: TableSummary) => {
+    setNewOrderTarget(null)
     setOrderType('dine_in')
-    setSelectedTableId(table.id)
+    setSelectedTableId(summary.table.id)
     setPax(summary.pax ?? 2)
     resetSale()
     setView('sale')
@@ -698,7 +724,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
         problem={outbox.problem}
         automaticPrinting={autoPrint}
         onPrinterChange={setAutoPrint}
-        confirm={outbox.confirm}
+        confirm={confirmPayment}
         cancel={outbox.cancelDraft}
         retry={() => outbox.sync(true)}
         retryReviewed={outbox.retryReviewed}
@@ -762,7 +788,10 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
           role={role}
           busyId={busyId}
           refreshing={refreshing}
-          onNewOrder={startTableOrder}
+          onNewOrder={(_, summary) => {
+            if (hasDraft) setNewOrderTarget(summary)
+            else startTableOrder(summary)
+          }}
           onSettle={(target) => {
             setSettleError(null)
             setSettleTarget(target)
@@ -836,15 +865,26 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
       />
 
       <ConfirmModal
+        open={newOrderTarget !== null}
+        onClose={() => setNewOrderTarget(null)}
+        title={`Start a new order for table ${newOrderTarget?.table.label ?? ''}?`}
+        description="This will discard the current sale’s unsent dishes and special instructions."
+        confirmLabel="Discard and start"
+        variant="warning"
+        onConfirm={() => { if (newOrderTarget) startTableOrder(newOrderTarget) }}
+      />
+
+      <ConfirmModal
         open={closeTableTarget !== null}
         onClose={() => {
           if (!busyId) setCloseTableTarget(null)
         }}
         title={`Close table ${closeTableTarget?.table.label ?? ''}?`}
-        description={
+        description={[
           closeTableWarning(closeTableTarget?.kitchenActiveOrderCount ?? 0) ??
-          'Closing marks every order served and frees the table for the next guests.'
-        }
+            'Closing marks every order served and frees the table for the next guests.',
+          closingDraft && 'This will also discard the unsent dishes and special instructions for this table.',
+        ].filter(Boolean).join(' ')}
         confirmLabel="Close table"
         variant="warning"
         loading={busyId !== null && busyId === closeTableTarget?.table.id}

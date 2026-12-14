@@ -30,18 +30,32 @@ const entities: Record<string, unknown[]> = {
   restaurant_tables: [{
     id: '00000000-0000-4000-8000-000000000333', label: 'T1', seats: 4,
     zone: null, is_active: true, sort_order: 1,
+  }, {
+    id: '00000000-0000-4000-8000-000000000444', label: 'T2', seats: 6,
+    zone: null, is_active: true, sort_order: 2,
   }],
-  orders: [],
+  orders: [{
+    id: 'table-round', display_code: 'FIX-02', status: 'paid', total_cents: 1400,
+    created_at: '2026-12-14T08:00:00.000Z', pax: 4, delivery_type: 'dine_in',
+    table_id: '00000000-0000-4000-8000-000000000444', source: 'counter',
+    notes: 'Serve together', order_items: [{
+      id: 'dish', menu_item_name: 'Fixture Chicken', quantity: 1, line_total_cents: 1400, notes: 'Less rice',
+    }],
+  }],
 }
 class Query {
+  private skip = false
   constructor(private name: string) {}
   select() { return this }
-  eq() { return this }
+  eq(column: string, value: string) {
+    if (this.name === 'orders' && column === 'delivery_type' && value !== 'dine_in') this.skip = true
+    return this
+  }
   is() { return this }
   order() { return this }
   in() { return this }
   then<T>(apply: (response: { data: unknown[]; error: null }) => T) {
-    return Promise.resolve({ data: entities[this.name] ?? [], error: null }).then(apply)
+    return Promise.resolve({ data: this.skip ? [] : entities[this.name] ?? [], error: null }).then(apply)
   }
 }
 const channel = {

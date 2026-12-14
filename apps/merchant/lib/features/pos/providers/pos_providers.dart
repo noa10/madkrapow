@@ -166,6 +166,15 @@ class PosSaleState {
 
 class PosSaleNotifier extends Notifier<PosSaleState> {
   int _sessionGeneration = 0;
+  int _saleRevision = 0;
+
+  /// Identifies a draft across payment sheet dismissal and recovery.
+  int get saleRevision => _saleRevision;
+
+  void _updateDraft(PosSaleState updated) {
+    _saleRevision++;
+    state = updated;
+  }
 
   /// Identifies the session that owns an asynchronous create request.
   int get sessionGeneration => _sessionGeneration;
@@ -174,24 +183,29 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
   PosSaleState build() => const PosSaleState();
 
   void setOrderType(PosOrderType type) {
-    state = state.copyWith(orderType: type);
+    if (state.orderType == type) return;
+    _updateDraft(state.copyWith(orderType: type));
   }
 
   void selectTable(String? tableId) {
-    state = state.copyWith(selectedTableId: tableId);
+    if (state.selectedTableId == tableId) return;
+    _updateDraft(state.copyWith(selectedTableId: tableId));
   }
 
   void setPax(int pax) {
     final clamped = pax.clamp(minPax, maxPax);
-    state = state.copyWith(pax: clamped);
+    if (state.pax == clamped) return;
+    _updateDraft(state.copyWith(pax: clamped));
   }
 
   void setCustomerName(String name) {
-    state = state.copyWith(customerName: name);
+    if (state.customerName == name) return;
+    _updateDraft(state.copyWith(customerName: name));
   }
 
   void setOrderNotes(String notes) {
-    state = state.copyWith(orderNotes: notes);
+    if (state.orderNotes == notes) return;
+    _updateDraft(state.copyWith(orderNotes: notes));
   }
 
   /// Adds a dish to the sale. Returns false when the sale already holds the
@@ -210,26 +224,35 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
     )) {
       return false;
     }
-    state = state.copyWith(
-      cart: addPosCartLine(
-        state.cart,
-        item: item,
-        modifiers: modifiers,
-        notes: notes,
-        quantity: quantity,
+    _updateDraft(
+      state.copyWith(
+        cart: addPosCartLine(
+          state.cart,
+          item: item,
+          modifiers: modifiers,
+          notes: notes,
+          quantity: quantity,
+        ),
       ),
     );
     return true;
   }
 
   void changeQuantity(String lineKey, int delta) {
-    state = state.copyWith(
-      cart: changePosCartQuantity(state.cart, lineKey, delta),
+    final line = state.cart.where((line) => line.key == lineKey).firstOrNull;
+    if (line == null ||
+        delta == 0 ||
+        (delta > 0 && line.quantity == maxPosLineQuantity)) {
+      return;
+    }
+    _updateDraft(
+      state.copyWith(cart: changePosCartQuantity(state.cart, lineKey, delta)),
     );
   }
 
   void removeLine(String lineKey) {
-    state = state.copyWith(cart: removePosCartLine(state.cart, lineKey));
+    if (!state.cart.any((line) => line.key == lineKey)) return;
+    _updateDraft(state.copyWith(cart: removePosCartLine(state.cart, lineKey)));
   }
 
   /// Clear the sale after a submit: cart, take-away name, order notes and payment choice.
@@ -240,16 +263,18 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
   /// only true after the server confirmed a create, so tapping Clear (or
   /// reopening the screen) cannot silently forget an order that may exist.
   void resetSale({bool orderConfirmed = false}) {
-    state = state.copyWith(
-      cart: const [],
-      customerName: '',
-      orderNotes: '',
-      paymentMethod: PosPaymentMethod.cash,
-      includeCutlery: false,
-      submitError: null,
-      reviewRequired: false,
-      reviewMessage: null,
-      outcomeUncertain: orderConfirmed ? false : state.outcomeUncertain,
+    _updateDraft(
+      state.copyWith(
+        cart: const [],
+        customerName: '',
+        orderNotes: '',
+        paymentMethod: PosPaymentMethod.cash,
+        includeCutlery: false,
+        submitError: null,
+        reviewRequired: false,
+        reviewMessage: null,
+        outcomeUncertain: orderConfirmed ? false : state.outcomeUncertain,
+      ),
     );
   }
 
@@ -260,10 +285,13 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
   /// Adopt a cart matched against the live menu. The cashier must confirm the
   /// updated total before the next Charge.
   void applyCartReconciliation(PosCartReconciliation result) {
-    state = state.copyWith(
-      cart: result.cart,
-      reviewRequired: result.reviewRequired,
-      reviewMessage: result.reviewRequired ? result.message : null,
+    if (!result.reviewRequired) return;
+    _updateDraft(
+      state.copyWith(
+        cart: result.cart,
+        reviewRequired: result.reviewRequired,
+        reviewMessage: result.reviewRequired ? result.message : null,
+      ),
     );
   }
 
@@ -278,31 +306,35 @@ class PosSaleNotifier extends Notifier<PosSaleState> {
   /// [resetSale], which deliberately keeps that context for the next round.
   void clearForNewSession() {
     _sessionGeneration++;
-    state = const PosSaleState();
+    _updateDraft(const PosSaleState());
   }
 
   void setPaymentMethod(PosPaymentMethod method) {
-    state = state.copyWith(paymentMethod: method);
+    if (state.paymentMethod == method) return;
+    _updateDraft(state.copyWith(paymentMethod: method));
   }
 
   void setIncludeCutlery(bool include) {
-    state = state.copyWith(includeCutlery: include);
+    if (state.includeCutlery == include) return;
+    _updateDraft(state.copyWith(includeCutlery: include));
   }
 
   /// Start a new round at an occupied table from the board.
   void startTableOrder(RestaurantTable table, int? tablePax) {
-    state = state.copyWith(
-      orderType: PosOrderType.dineIn,
-      selectedTableId: table.id,
-      pax: tablePax ?? 2,
-      cart: const [],
-      customerName: '',
-      orderNotes: '',
-      paymentMethod: PosPaymentMethod.cash,
-      includeCutlery: false,
-      submitError: null,
-      reviewRequired: false,
-      reviewMessage: null,
+    _updateDraft(
+      state.copyWith(
+        orderType: PosOrderType.dineIn,
+        selectedTableId: table.id,
+        pax: tablePax ?? 2,
+        cart: const [],
+        customerName: '',
+        orderNotes: '',
+        paymentMethod: PosPaymentMethod.cash,
+        includeCutlery: false,
+        submitError: null,
+        reviewRequired: false,
+        reviewMessage: null,
+      ),
     );
   }
 

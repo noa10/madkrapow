@@ -53,6 +53,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   bool _ready = false;
   String? _lastOrderCode;
   bool? _wasVisible;
+  ({OfflinePosService journal, String id, int revision})? _activeReservation;
 
   @override
   void initState() {
@@ -297,6 +298,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // be blocked by it.
     if (_sheetOpen) return false;
     final sale = ref.read(posSaleProvider);
+    final saleRevision = ref.read(posSaleProvider.notifier).saleRevision;
     if (!sale.canSubmit) return false;
     if (sale.reviewRequired) {
       final confirmed = await showPosConfirmDialog(
@@ -360,6 +362,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
             return false;
           }
         }
+        if (ref.read(posSaleProvider.notifier).saleRevision != saleRevision) {
+          showPosSnackBar(
+            context,
+            'The sale changed. Review the current sale before taking payment.',
+            error: true,
+          );
+          return false;
+        }
         if (journal.hasUnresolvedTender) {
           showPosSnackBar(
             context,
@@ -382,6 +392,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
             tableId: sale.selectedTableId,
             tableLabel: table?.label,
             pax: sale.pax,
+          );
+          _activeReservation = (
+            journal: journal,
+            id: reserved.id,
+            revision: saleRevision,
           );
         } catch (_) {
           if (mounted) {
@@ -457,8 +472,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
       );
       if (!mounted) return null;
       final notifier = ref.read(posSaleProvider.notifier);
-      // A recovered draft is independent of the current screen's cart.
-      if (!recovering) {
+      // Only clear the exact draft this screen reserved. A restarted screen
+      // cannot claim a recovered journal entry, and edits invalidate its link.
+      final active = _activeReservation;
+      final ownsReservation =
+          active != null &&
+          identical(active.journal, journal) &&
+          active.id == draft.id;
+      if (ownsReservation) _activeReservation = null;
+      if (ownsReservation && active.revision == notifier.saleRevision) {
         notifier.resetSale(orderConfirmed: true);
         _customerNameController.clear();
         _orderNotesController.clear();
@@ -1033,14 +1055,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
   }
 
+  bool _tableHasUnsentSale(PosSaleState sale, String tableId) =>
+      sale.orderType == PosOrderType.dineIn &&
+      sale.selectedTableId == tableId &&
+      (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty);
+
   Future<void> _closeTable(TableSummary summary) async {
     if (_busyId != null) return;
     final table = summary.table;
     final saleBeforeClose = ref.read(posSaleProvider);
-    final clearsSale =
-        saleBeforeClose.orderType == PosOrderType.dineIn &&
-        saleBeforeClose.selectedTableId == table.id &&
-        saleBeforeClose.cart.isNotEmpty;
+    final clearsSale = _tableHasUnsentSale(saleBeforeClose, table.id);
     final baseWarning = closeTableWarning(
       summary.kitchenActiveOrderCount,
       summary.dinerClaimedOrderCount,
@@ -1050,9 +1074,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
       baseWarning ??
           'Closing marks every order served and frees the table for the next '
               'guests.',
-      if (clearsSale)
+      if (clearsSale && itemCount > 0)
         'The unsent sale for this table ($itemCount item'
             '${itemCount == 1 ? '' : 's'}) will also be cleared.',
+      if (clearsSale && saleBeforeClose.orderNotes.isNotEmpty)
+        'The unsent special instructions for this table will be cleared.',
     ].join('\n\n');
     final confirmed = await showPosConfirmDialog(
       context,
@@ -1088,8 +1114,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (sale.selectedTableId == table.id) {
         // The guests have left; their unsent dishes must not leak into the
         // next table's sale.
-        if (sale.orderType == PosOrderType.dineIn &&
-            (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty)) {
+        if (_tableHasUnsentSale(sale, table.id)) {
           ref.read(posSaleProvider.notifier).resetSale();
           _customerNameController.clear();
           _orderNotesController.clear();

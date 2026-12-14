@@ -358,7 +358,15 @@ class _OrderRow extends StatelessWidget {
                 ),
             ],
           ),
-          if (expanded) _OrderItems(items: order.items),
+          if (expanded) ...[
+            if (order.source == 'counter' &&
+                (order.notes?.trim().isNotEmpty ?? false)) ...[
+              const SizedBox(height: 6),
+              const Text('Special instructions:'),
+              Text(order.notes!.trim()),
+            ],
+            _OrderItems(items: order.items),
+          ],
         ],
       ),
     );

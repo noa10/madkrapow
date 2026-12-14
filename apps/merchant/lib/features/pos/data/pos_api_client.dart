@@ -53,11 +53,24 @@ class PosApiClient {
 
   String get _baseUrl => resolveApiUrl(AppEnv.webApiUrl);
 
-  Future<Map<String, String>> _buildHeaders() async {
+  Future<Map<String, String>> _buildHeaders({String? staffId}) async {
+    if (staffId != null && _supabase.auth.currentUser?.id != staffId) {
+      throw const AuthRequiredException(
+        'Sign back in as the cashier who recorded this sale.',
+      );
+    }
     try {
-      await _supabase.auth.refreshSession().timeout(requestTimeout);
+      if (staffId == null ||
+          (_supabase.auth.currentSession?.isExpired ?? true)) {
+        await _supabase.auth.refreshSession().timeout(requestTimeout);
+      }
     } catch (_) {
       // Refresh failed — fall through to the cached session check below.
+    }
+    if (staffId != null && _supabase.auth.currentUser?.id != staffId) {
+      throw const AuthRequiredException(
+        'Sign back in as the cashier who recorded this sale.',
+      );
     }
     final token = _supabase.auth.currentSession?.accessToken;
     if (token == null || token.isEmpty) {
@@ -75,9 +88,10 @@ class PosApiClient {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    String? staffId,
   }) async {
     final uri = Uri.parse('$_baseUrl/api$path');
-    final headers = await _buildHeaders();
+    final headers = await _buildHeaders(staffId: staffId);
 
     final request = switch (method) {
       'POST' => _http.post(
@@ -176,6 +190,25 @@ class PosApiClient {
       ),
     );
     return PosCreateOrderResult.fromJson(json);
+  }
+
+  /// Replays one immutable, locally confirmed tender under its own cashier.
+  Future<String> syncRecordedSale(Map<String, dynamic> body) async {
+    final owner = body['recorded_by_staff_id'];
+    final id = body['idempotency_key'];
+    if (owner is! String || id is! String) {
+      throw const FormatException('Unscoped offline POS transaction.');
+    }
+    final json = await _send('POST', '/pos/orders', body: body, staffId: owner);
+    final result = PosCreateOrderResult.fromJson(json);
+    if (json['idempotency_key'] != id ||
+        result.totalCents != body['expected_total_cents']) {
+      throw const PosApiException(
+        message: 'The server did not confirm the exact saved sale.',
+        statusCode: 500,
+      );
+    }
+    return result.code;
   }
 
   /// `POST /api/pos/orders/[id]/settle` — collect one unpaid ticket.

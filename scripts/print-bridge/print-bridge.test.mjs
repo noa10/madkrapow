@@ -188,7 +188,7 @@ describe('bridge HTTP surface', () => {
       logError: () => {},
       printer: async () => {
         attempts += 1
-        throw new Error('printer offline')
+        throw Object.assign(new Error('printer offline'), { mayHavePrinted: false })
       },
       fetchImpl: async (url, init) => {
         if (url.endsWith('/api/print/jobs/claim')) {
@@ -234,7 +234,7 @@ describe('bridge HTTP surface', () => {
     expect(errors.join('\n')).toContain('ack failed')
   })
 
-  it('skips the ack with an explicit log when a queue job has no claim token', async () => {
+  it('skips the print with an explicit log when a queue job has no claim token', async () => {
     const errors = []
     const ackBodies = []
     const deps = {
@@ -257,9 +257,8 @@ describe('bridge HTTP surface', () => {
 
     await bridge.pollOnce()
 
-    expect(bridge.stats().printedCount).toBe(1)
-    // The ack route requires the token, so posting without one would be a
-    // guaranteed 400; skip it and say why instead.
+    expect(bridge.stats().printedCount).toBe(0)
+    // A response without a claim token cannot prove ownership.
     expect(ackBodies).toEqual([])
     expect(errors.join('\n')).toContain('missing claim token')
   })
@@ -281,7 +280,7 @@ describe('failed prints', () => {
       logError: (...args) => errors.push(args.join(' ')),
       printer: async () => {
         printAttempts += 1
-        throw new Error('printer offline')
+        throw Object.assign(new Error('printer offline'), { mayHavePrinted: false })
       },
       fetchImpl: async (url, init) => {
         if (url.endsWith('/api/print/jobs/claim')) {
@@ -470,7 +469,7 @@ describe('durable job recovery', () => {
       logError: () => {},
       printer: async (bytes) => {
         printed.push(Array.from(bytes))
-        if (printed.length === 1) throw new Error('printer offline')
+        if (printed.length === 1) throw Object.assign(new Error('printer offline'), { mayHavePrinted: false })
       },
       fetchImpl: async (url, init) => {
         if (url.endsWith('/api/print/jobs/claim')) {

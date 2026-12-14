@@ -25,6 +25,26 @@ const PosOrderItemSchema = z.object({
   notes: z.string().trim().max(MAX_ITEM_NOTES_LENGTH).optional(),
 })
 
+// Updated POS clients persist this envelope *before* charging, then reuse it
+// on every retry. Never silently fall back to the legacy endpoint shape when
+// a stored transaction is partially damaged or a client omitted a field.
+const RecordedTenderSchema = z.object({
+  idempotency_key: z.uuidv4(),
+  recorded_by_staff_id: z.guid(),
+  expected_total_cents: z.number().int().min(0).max(2_147_483_647),
+  sold_at: z.iso.datetime(),
+  print_locally: z.boolean(),
+})
+
+const TENDER_CONFLICTS = {
+  pos_idempotency_conflict: 'This sale ID is already associated with another transaction.',
+  pos_order_removed: 'The original sale was removed. Do not enter it a second time.',
+  pos_total_mismatch: 'The current menu total differs from the amount collected.',
+  pos_invalid_sold_at: 'Check the original payment time and the device clock.',
+  pos_qr_requires_online: 'Verify QR payments online before recording the sale.',
+  table_inactive: 'The original table is no longer active.',
+} as const
+
 const PosOrderSchema = z
   .object({
     items: z.array(PosOrderItemSchema).min(1).max(50),
@@ -172,6 +192,75 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'One of the items has too large a quantity' },
         { status: 400 }
+      )
+    }
+
+    const order = {
+      order_number: generateOrderNumber(),
+      order_type,
+      table_id: order_type === 'dine_in' ? table_id : null,
+      pax: order_type === 'dine_in' ? pax : null,
+      payment_method,
+      customer_name: order_type === 'dine_in' ? customer_name || null : customer_name || 'Walk-in',
+      notes: notes ?? null,
+      // JSON null would override the RPC's order-type default.
+      ...(include_cutlery === undefined ? {} : { include_cutlery }),
+    }
+
+    const isRecorded = body !== null && typeof body === 'object'
+      && Object.keys(RecordedTenderSchema.shape).some((field) => Object.hasOwn(body, field))
+
+    if (isRecorded) {
+      const tender = RecordedTenderSchema.safeParse(body)
+      if (!tender.success) {
+        return NextResponse.json(
+          { error: 'Incomplete or invalid recorded sale.', code: 'pos_invalid_transaction' },
+          { status: 400 }
+        )
+      }
+
+      // A shared register's signed-in user can change while a sale is queued.
+      const { recorded_by_staff_id, ...transaction } = tender.data
+      if (recorded_by_staff_id !== user.id) {
+        return NextResponse.json(
+          { error: 'Sign in as the original cashier to sync this sale.', code: 'pos_staff_changed' },
+          { status: 403 }
+        )
+      }
+
+      // The RPC MUST check for a prior commit before re-reading the menu.
+      // A lost acknowledgement is still recoverable after a dish sells out.
+      // On a new key it calls the same create_pos_order that prices and
+      // validates the underlying legacy order, in a single transaction.
+      const { data, error } = await supabase.rpc('create_pos_order_once', {
+        p_actor_id: user.id,
+        p_order: { ...order, ...transaction },
+        p_items: items.map((item) => ({ ...item, notes: item.notes ?? null })),
+      })
+
+      if (error || !data) {
+        const code = error?.message ?? ''
+        if (Object.hasOwn(TENDER_CONFLICTS, code) || POS_RPC_USER_ERRORS.some((e) => e === code)) {
+          const reason = Object.hasOwn(TENDER_CONFLICTS, code)
+            ? TENDER_CONFLICTS[code as keyof typeof TENDER_CONFLICTS]
+            : 'The menu or options changed after the sale.'
+          return NextResponse.json(
+            { error: reason + ' Review this sale before retrying.', code },
+            { status: 409 }
+          )
+        }
+        // Never retry through the old non-idempotent function. The database
+        // may already have committed even if the transport reported failure.
+        console.error('[API/POS] Recorded sale sync failed:', error?.code ?? 'missing_receipt')
+        return NextResponse.json(
+          { error: 'Could not confirm this sale. Retry with the original sale ID.' },
+          { status: 503 }
+        )
+      }
+
+      return NextResponse.json(
+        { ...data, order_type, payment_method, status: 'paid' },
+        { status: 201 }
       )
     }
 
@@ -335,8 +424,6 @@ export async function POST(req: NextRequest) {
       tableLabel = table.label as string
     }
 
-    const orderNumber = generateOrderNumber()
-
     // One transaction owns the header, lines, add-ons, payment and audit
     // event. A failure at any point rolls all of it back, so there is no
     // half-written ticket and no order without a payment row.
@@ -344,22 +431,7 @@ export async function POST(req: NextRequest) {
       'create_pos_order',
       {
         p_actor_id: user.id,
-        p_order: {
-          order_number: orderNumber,
-          order_type,
-          table_id: order_type === 'dine_in' ? table_id : null,
-          pax: order_type === 'dine_in' ? pax : null,
-          payment_method,
-          customer_name:
-            order_type === 'dine_in'
-              ? customer_name || null
-              : customer_name || 'Walk-in',
-          notes: notes ?? null,
-          // Omit when not supplied: a JSON null would be read by the RPC as
-          // an explicit false instead of falling back to its order-type
-          // default.
-          ...(include_cutlery === undefined ? {} : { include_cutlery }),
-        },
+        p_order: order,
         p_items: priced.map((line) => ({
           menu_item_id: line.menuItem.id,
           quantity: line.item.quantity,
@@ -406,7 +478,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: 'The order was not created. Please retry.',
-          order_number: orderNumber,
+          order_number: order.order_number,
         },
         { status: 500 }
       )

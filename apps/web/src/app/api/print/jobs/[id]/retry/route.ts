@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { requireRole } from '@/lib/admin/require-role'
-import { retryPrintJob } from '@/lib/printing/retry'
+import { resolveUncertainPrintJob, retryPrintJob } from '@/lib/printing/retry'
+import { isUncertainPrint } from '@/lib/printing/outcome'
+
+const reviewSchema = z.object({
+  resolution: z.enum(['reprint', 'verified_printed']),
+  expected_updated_at: z.string().datetime({ offset: true }),
+}).strict()
 
 /**
  * Requeue one failed print job from the admin order detail.
@@ -18,10 +24,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Invalid print job id' }, { status: 400 })
   }
 
+  let review: z.infer<typeof reviewSchema> | undefined
   try {
-    const job = await retryPrintJob(id)
+    const body = await req.text()
+    if (body.trim()) review = reviewSchema.parse(JSON.parse(body))
+  } catch {
+    return NextResponse.json({ error: 'Invalid print review' }, { status: 400 })
+  }
+  try {
+    const job = review
+      ? await resolveUncertainPrintJob(id, review.resolution, review.expected_updated_at)
+      : await retryPrintJob(id)
     if (!job) {
       return NextResponse.json({ error: 'Print job not found' }, { status: 404 })
+    }
+    if (job.status === 'failed' && isUncertainPrint(job.last_error)) {
+      return NextResponse.json({
+        error: review
+          ? 'This print cannot be resolved from the current view. Refresh and inspect the printer.'
+          : 'Check the printer and explicitly resolve this uncertain print.',
+      }, { status: 409 })
     }
     return NextResponse.json({
       ok: true,

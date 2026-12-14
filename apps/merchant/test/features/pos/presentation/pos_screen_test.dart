@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,11 +7,38 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/core/constants/roles.dart';
 import 'package:madkrapow_merchant/features/auth/providers/admin_auth_providers.dart';
 import 'package:madkrapow_merchant/features/pos/data/pos_api_client.dart';
+import 'package:madkrapow_merchant/features/pos/data/offline_pos_service.dart';
+import 'package:madkrapow_merchant/features/pos/data/offline_pos_store.dart';
+import 'package:madkrapow_merchant/features/printing/data/printer_settings.dart';
+import 'package:madkrapow_merchant/features/printing/providers/printer_providers.dart';
 import 'package:madkrapow_merchant/features/pos/data/pos_repository.dart';
 import 'package:madkrapow_merchant/features/pos/models/pos_models.dart';
 import 'package:madkrapow_merchant/features/pos/presentation/screens/pos_screen.dart';
 import 'package:madkrapow_merchant/features/pos/presentation/widgets/pos_sale_panel.dart';
 import 'package:madkrapow_merchant/features/pos/providers/pos_providers.dart';
+import 'package:madkrapow_merchant/features/pos/providers/offline_pos_providers.dart';
+
+class _FixturePosStore extends OfflinePosStore {
+  _FixturePosStore() : super('widget-fixture');
+  final data = <String, OfflinePosSale>{};
+
+  @override
+  Future<List<OfflinePosSale>> list() async => data.values.toList();
+
+  @override
+  Future<OfflinePosSale?> get(String id) async => data[id];
+
+  @override
+  Future<void> put(OfflinePosSale sale) async {
+    data[sale.id] = sale;
+  }
+}
+
+class _EnabledPrinter extends Fake implements PrinterSettingsStore {
+  @override
+  PrinterSettings read() =>
+      const PrinterSettings(host: 'printer.fixture.test', port: 9100);
+}
 
 const _table = RestaurantTable(
   id: 't1',
@@ -143,6 +171,79 @@ PosOpenOrder _paidDineIn({bool claimedByDiner = false}) {
 
 void main() {
   testWidgets(
+    'cash pickup is saved and printed in the POS while the WAN is down',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final store = _FixturePosStore();
+      final localPrints = <List<int>>[];
+      final service = OfflinePosService(
+        store: store,
+        staffId: 'uuid-staff-fixture',
+        createId: () => '109b10cc-426b-4391-b350-657dd6e7730f',
+        isCurrentSession: () => true,
+        sendSale: (_) async => throw const SocketException('test WAN is down'),
+        sendPrint: (bytes) async => localPrints.add(bytes),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          offlinePosServiceProvider.overrideWith((ref) => service),
+          offlinePosConnectivityProvider.overrideWith(
+            (ref) => Stream.value(false),
+          ),
+          printerSettingsStoreProvider.overrideWithValue(_EnabledPrinter()),
+          staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+          posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
+          posRealtimeWatcherProvider.overrideWith((ref) {}),
+          posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
+          posBoardProvider.overrideWith(
+            (ref) async => const PosBoardData(tables: [], openOrders: []),
+          ),
+          posMenuProvider.overrideWith(
+            (ref) async => const PosMenuData(
+              categories: [],
+              menuItems: [_item],
+              modifierGroupsByItem: {},
+              offlineSnapshot: true,
+              completeModifierSnapshot: true,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: PosScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The app already loaded its menu snapshot; cashier can open the usual POS
+      // charge sheet with Wi-Fi to the printer but no Internet to the server.
+      container.read(posSaleProvider.notifier)
+        ..setOrderType(PosOrderType.takeAway)
+        ..setCustomerName('Fixture')
+        ..addItem(_item);
+      await tester.pump();
+      await tester.tap(find.text('Charge RM 12.50'));
+      await tester.pumpAndSettle();
+      expect(store.data.values.single.state, OfflineSaleState.awaitingCash);
+      expect(localPrints, isEmpty);
+
+      await tester.tap(find.text('Cash received'));
+      await tester.pumpAndSettle();
+      expect(store.data.values.single.state, OfflineSaleState.pending);
+      expect(container.read(posSaleProvider).cart, isEmpty);
+      expect(localPrints, hasLength(2));
+      expect(find.textContaining('1 pending or needs review'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pending sales'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cash saved locally · awaiting sync'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'starting a table order asks before discarding an existing sale',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
@@ -150,6 +251,7 @@ void main() {
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
         overrides: [
+          offlinePosServiceProvider.overrideWith((ref) => null),
           staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
           posRealtimeWatcherProvider.overrideWith((ref) {}),
           posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -219,6 +321,7 @@ void main() {
     var boardCalls = 0;
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -267,6 +370,7 @@ void main() {
     addTearDown(tester.view.reset);
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -320,6 +424,7 @@ void main() {
     addTearDown(tester.view.reset);
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
         posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -382,6 +487,7 @@ void main() {
     final repository = _PendingOrderRepository();
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -449,6 +555,7 @@ void main() {
     final repository = _FailingOrderRepository();
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -505,6 +612,7 @@ void main() {
     final repository = _FailingOrderRepository();
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -568,6 +676,7 @@ void main() {
     final repository = _SpyPosRepository();
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -631,6 +740,7 @@ void main() {
     var boardCalls = 0;
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -681,6 +791,7 @@ void main() {
     final repository = _ClosingRepository();
     final container = ProviderContainer(
       overrides: [
+        offlinePosServiceProvider.overrideWith((ref) => null),
         staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
         posRepositoryProvider.overrideWith((ref) => repository),
         posRealtimeWatcherProvider.overrideWith((ref) {}),
@@ -791,6 +902,7 @@ Future<ProviderContainer> _pumpTakeAwaySale(
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
+      offlinePosServiceProvider.overrideWith((ref) => null),
       staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
       posRepositoryProvider.overrideWith((ref) => repository),
       posRealtimeWatcherProvider.overrideWith((ref) {}),

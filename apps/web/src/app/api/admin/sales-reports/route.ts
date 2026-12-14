@@ -1,76 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin/require-admin'
+import { isReportCalendarDate, salesReportRange } from '@/lib/reports/sales-report'
 import { z } from 'zod'
-import {
-  subDays,
-  startOfDay,
-  endOfDay,
-  startOfWeek,
-  endOfWeek,
-  startOfMonth,
-  endOfMonth,
-} from 'date-fns'
 
-type DatePreset =
-  | 'today'
-  | 'yesterday'
-  | 'last7days'
-  | 'last30days'
-  | 'thisWeek'
-  | 'thisMonth'
-  | 'custom'
+const date = z.string().refine(isReportCalendarDate)
+const salesReportQuerySchema = z.object({
+  preset: z.enum([
+    'today', 'yesterday', 'last7days', 'last30days', 'thisWeek', 'thisMonth', 'custom',
+  ]).optional().default('last7days'),
+  start: date.optional(),
+  end: date.optional(),
+}).refine(({ preset, start, end }) => preset !== 'custom' || !start || !end || start <= end)
 
-function getDateRange(
-  preset: DatePreset,
-  customStart?: string,
-  customEnd?: string,
-): { start: Date; end: Date } {
-  const now = new Date()
-  const today = startOfDay(now)
-  const yesterday = startOfDay(subDays(now, 1))
-
-  switch (preset) {
-    case 'today':
-      return { start: today, end: endOfDay(now) }
-    case 'yesterday':
-      return { start: yesterday, end: endOfDay(yesterday) }
-    case 'last7days':
-      return { start: startOfDay(subDays(now, 6)), end: endOfDay(now) }
-    case 'last30days':
-      return { start: startOfDay(subDays(now, 29)), end: endOfDay(now) }
-    case 'thisWeek':
-      return {
-        start: startOfWeek(now, { weekStartsOn: 1 }),
-        end: endOfWeek(now, { weekStartsOn: 1 }),
-      }
-    case 'thisMonth':
-      return { start: startOfMonth(now), end: endOfMonth(now) }
-    case 'custom':
-      return {
-        start: startOfDay(new Date(customStart || now.toISOString())),
-        end: endOfDay(new Date(customEnd || now.toISOString())),
-      }
-    default:
-      return { start: startOfDay(subDays(now, 6)), end: endOfDay(now) }
-  }
+const PAGE_SIZE = 500
+const ITEM_ORDER_BATCH = 100
+type Page<T> = {
+  data: T[] | null
+  count: number | null
+  error: { message: string } | null
 }
 
-const salesReportQuerySchema = z.object({
-  preset: z
-    .enum([
-      'today',
-      'yesterday',
-      'last7days',
-      'last30days',
-      'thisWeek',
-      'thisMonth',
-      'custom',
-    ])
-    .optional()
-    .default('last7days'),
-  start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-})
+// A report/CSV must not present a default PostgREST row cap as the actual total.
+async function fetchAll<T extends { id: string }>(
+  query: (from: number, to: number) => PromiseLike<Page<T>>,
+): Promise<T[]> {
+  const rows: T[] = []
+  const seen = new Set<string>()
+  let expected: number | null = null
+  while (expected === null || rows.length < expected) {
+    const page = await query(rows.length, rows.length + PAGE_SIZE - 1)
+    if (page.error) throw Error(page.error.message)
+    if (page.count === null || !page.data || (expected !== null && page.count !== expected)) {
+      throw Error('Report changed while loading. Refresh to try again.')
+    }
+    expected = page.count
+    if (rows.length + page.data.length > expected || (!page.data.length && rows.length < expected)) {
+      throw Error('Incomplete report result. Refresh to try again.')
+    }
+    for (const row of page.data) {
+      if (seen.has(row.id)) throw Error('Report changed while loading. Refresh to try again.')
+      seen.add(row.id)
+      rows.push(row)
+    }
+  }
+  return rows
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -85,90 +59,43 @@ export async function GET(req: NextRequest) {
       end: searchParams.get('end') ?? undefined,
     })
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: 'Invalid query parameters', details: parsed.error.flatten() },
-        { status: 400 },
-      )
+      return NextResponse.json({ error: 'Invalid report date range' }, { status: 400 })
     }
 
     const { preset, start, end } = parsed.data
-    const { start: startDate, end: endDate } = getDateRange(
-      preset,
-      start,
-      end,
-    )
-
-    const startISO = startDate.toISOString()
-    const endISO = endDate.toISOString()
-
-    const validStatuses = ['paid', 'accepted', 'preparing', 'ready', 'picked_up', 'delivered']
-
-    console.log('[Sales Reports] Query params:', { preset, startISO, endISO, validStatuses })
-
-    // Fetch orders first so we can filter order_items by their IDs
-    const ordersRes = await supabase
-      .from('orders')
-      .select('*')
-      .gte('created_at', startISO)
-      .lte('created_at', endISO)
-      .in('status', validStatuses)
-
-    if (ordersRes.error) {
-      console.error('[Sales Reports] Orders query failed:', ordersRes.error.message)
-      return NextResponse.json(
-        { error: `Orders query failed: ${ordersRes.error.message}` },
-        { status: 500 },
-      )
-    }
-
-    const orders = ordersRes.data ?? []
-    console.log('[Sales Reports] Orders found:', orders.length)
-    const orderIds = orders.map((o: { id: string }) => o.id)
-
-    // Fetch order_items only for the orders in range (avoids full-table scan)
-    let orderItems: Record<string, unknown>[] = []
-    if (orderIds.length > 0) {
-      const orderItemsRes = await supabase
+    const { startISO, endISOExclusive } = salesReportRange(preset, new Date(), start, end)
+    const orders = await fetchAll((from, to) => supabase
+      .from('sales_report_paid_orders')
+      .select('*', { count: 'exact' })
+      .gte('report_paid_at', startISO)
+      .lt('report_paid_at', endISOExclusive)
+      .order('report_paid_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, to))
+    const orderIds = orders.map((order) => order.id)
+    const orderItems: Record<string, unknown>[] = []
+    for (let offset = 0; offset < orderIds.length; offset += ITEM_ORDER_BATCH) {
+      orderItems.push(...await fetchAll((from, to) => supabase
         .from('order_items')
-        .select('*')
-        .in('order_id', orderIds)
-
-      if (orderItemsRes.error) {
-        console.error('[Sales Reports] Order items query failed:', orderItemsRes.error.message)
-      }
-      orderItems = orderItemsRes.data ?? []
-      console.log('[Sales Reports] Order items found:', orderItems.length)
+        .select('*', { count: 'exact' })
+        .in('order_id', orderIds.slice(offset, offset + ITEM_ORDER_BATCH))
+        .order('id')
+        .range(from, to)))
     }
 
-    // Categories and menu_items are small reference tables — fetch in parallel
-    const [categoriesRes, menuItemsRes] = await Promise.all([
-      supabase.from('categories').select('id, name').eq('is_active', true),
-      supabase.from('menu_items').select('id, category_id, name'),
+    const [categories, menuItems] = await Promise.all([
+      fetchAll((from, to) => supabase.from('categories')
+        .select('id, name', { count: 'exact' }).eq('is_active', true).order('id').range(from, to)),
+      fetchAll((from, to) => supabase.from('menu_items')
+        .select('id, category_id, name', { count: 'exact' }).order('id').range(from, to)),
     ])
 
-    if (categoriesRes.error) {
-      console.error('[Sales Reports] Categories query failed:', categoriesRes.error.message)
-    }
-    if (menuItemsRes.error) {
-      console.error('[Sales Reports] Menu items query failed:', menuItemsRes.error.message)
-    }
-
-    console.log('[Sales Reports] Categories:', (categoriesRes.data ?? []).length, 'MenuItems:', (menuItemsRes.data ?? []).length)
-
-    return NextResponse.json({
-      orders,
-      orderItems,
-      categories: categoriesRes.data ?? [],
-      menuItems: menuItemsRes.data ?? [],
-    })
+    return NextResponse.json({ orders, orderItems, categories, menuItems })
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.message
-        : typeof error === 'string'
-          ? error
-          : 'Internal server error'
-    console.error('[Sales Reports] Error:', message)
-    return NextResponse.json({ error: message }, { status: 500 })
+    console.error('[Sales Reports] Error:', error)
+    return NextResponse.json(
+      { error: 'Sales report could not be loaded. Refresh to try again.' },
+      { status: 500 },
+    )
   }
 }

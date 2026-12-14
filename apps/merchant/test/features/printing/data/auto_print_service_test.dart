@@ -117,10 +117,7 @@ void main() {
       final captured = verify(
         () => api.post('/print/jobs/$id/ack', captureAny()),
       ).captured;
-      expect(captured.single, {
-        'success': true,
-        'claim_token': claimToken,
-      });
+      expect(captured.single, {'success': true, 'claim_token': claimToken});
     }
   });
 
@@ -171,19 +168,17 @@ void main() {
     expect(printer.printed.single, [0x1B, 0x40, 0x01]);
 
     final first = verify(
-      () => api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', captureAny()),
+      () =>
+          api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', captureAny()),
     ).captured;
-    expect(first.single, {
-      'success': true,
-      'claim_token': claimToken,
-    });
+    expect(first.single, {'success': true, 'claim_token': claimToken});
 
     final failed = verify(
       () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
     ).captured;
     expect(failed.single, {
       'success': false,
-      'error': 'printer is offline',
+      'error': 'PRINT_OUTCOME_UNCERTAIN: printer is offline',
       'claim_token': claimToken,
     });
     verifyNever(
@@ -191,22 +186,25 @@ void main() {
     );
   });
 
-  test('an ack failure after a successful print is logged, not thrown', () async {
-    when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
-      (_) async => {
-        'ok': true,
-        'jobs': [
-          job('receipt', [0x1B, 0x40, 0x09]),
-        ],
-      },
-    );
-    stubAck(jobIds['receipt']!, fails: true);
+  test(
+    'an ack failure after a successful print is logged, not thrown',
+    () async {
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
+        (_) async => {
+          'ok': true,
+          'jobs': [
+            job('receipt', [0x1B, 0x40, 0x09]),
+          ],
+        },
+      );
+      stubAck(jobIds['receipt']!, fails: true);
 
-    final printed = await buildService().printPendingJobs();
+      final printed = await buildService().printPendingJobs();
 
-    expect(printed, 1);
-    expect(printer.printed.single, [0x1B, 0x40, 0x09]);
-  });
+      expect(printed, 1);
+      expect(printer.printed.single, [0x1B, 0x40, 0x09]);
+    },
+  );
 
   test('an auth failure returns zero without printing', () async {
     when(
@@ -229,7 +227,11 @@ void main() {
           'ok': true,
           'jobs': claimCalls == 1
               ? [
-                  {'job_id': jobIds['receipt'], 'order_id': orderId, 'bytes': ''},
+                  {
+                    'job_id': jobIds['receipt'],
+                    'order_id': orderId,
+                    'bytes': '',
+                  },
                   job('receipt', [0x1B, 0x40, 0x09]),
                 ]
               : <Map<String, dynamic>>[],
@@ -273,40 +275,45 @@ void main() {
     expect(printer.printed.single, [0x1B, 0x40, 0x07]);
   });
 
-  test('drains a full batch by claiming again until the queue is empty', () async {
-    var claimCalls = 0;
-    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
-      claimCalls++;
-      return {
-        'ok': true,
-        'jobs': switch (claimCalls) {
-          1 => [
+  test(
+    'drains a full batch by claiming again until the queue is empty',
+    () async {
+      var claimCalls = 0;
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+        claimCalls++;
+        return {
+          'ok': true,
+          'jobs': switch (claimCalls) {
+            1 => [
               job('kitchen_docket', [0x01]),
               job('receipt', [0x02]),
               job('grabfood_ticket', [0x03]),
             ],
-          2 => [job('receipt', [0x04])],
-          _ => <Map<String, dynamic>>[],
-        },
-      };
-    });
-    for (final id in jobIds.values) {
-      stubAck(id);
-    }
+            2 => [
+              job('receipt', [0x04]),
+            ],
+            _ => <Map<String, dynamic>>[],
+          },
+        };
+      });
+      for (final id in jobIds.values) {
+        stubAck(id);
+      }
 
-    final printed = await buildService().printPendingJobs();
+      final printed = await buildService().printPendingJobs();
 
-    expect(printed, 4);
-    // The server omits jobs whose render failed, so only an empty response
-    // ends the drain: round 3 comes back empty.
-    expect(claimCalls, 3);
-    expect(printer.printed, [
-      [0x01],
-      [0x02],
-      [0x03],
-      [0x04],
-    ]);
-  });
+      expect(printed, 4);
+      // The server omits jobs whose render failed, so only an empty response
+      // ends the drain: round 3 comes back empty.
+      expect(claimCalls, 3);
+      expect(printer.printed, [
+        [0x01],
+        [0x02],
+        [0x03],
+        [0x04],
+      ]);
+    },
+  );
 
   test('stops after _maxClaimRounds when the queue never drains', () async {
     var claimCalls = 0;
@@ -331,27 +338,30 @@ void main() {
     expect(claimCalls, 5);
   });
 
-  test('stops draining when an ack fails so a later round cannot reprint', () async {
-    var claimCalls = 0;
-    when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
-      claimCalls++;
-      return {
-        'ok': true,
-        'jobs': [
-          job('kitchen_docket', [0x01]),
-          job('receipt', [0x02]),
-          job('grabfood_ticket', [0x03]),
-        ],
-      };
-    });
-    stubAck(jobIds['kitchen_docket']!, fails: true);
+  test(
+    'stops draining when an ack fails so a later round cannot reprint',
+    () async {
+      var claimCalls = 0;
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
+        claimCalls++;
+        return {
+          'ok': true,
+          'jobs': [
+            job('kitchen_docket', [0x01]),
+            job('receipt', [0x02]),
+            job('grabfood_ticket', [0x03]),
+          ],
+        };
+      });
+      stubAck(jobIds['kitchen_docket']!, fails: true);
 
-    final printed = await buildService().printPendingJobs();
+      final printed = await buildService().printPendingJobs();
 
-    expect(printed, 1);
-    expect(claimCalls, 1);
-    expect(printer.printed, [
-      [0x01],
-    ]);
-  });
+      expect(printed, 1);
+      expect(claimCalls, 1);
+      expect(printer.printed, [
+        [0x01],
+      ]);
+    },
+  );
 }

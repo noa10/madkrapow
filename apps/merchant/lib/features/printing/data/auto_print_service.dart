@@ -57,7 +57,7 @@ class AutoPrintService {
   ///
   /// Returns the number of jobs printed. Stops at the first printer failure
   /// and reports how many were printed before it; the failed job is acked so
-  /// the server can schedule a retry.
+  /// staff can review an uncertain physical outcome without a blind retry.
   Future<int> printPendingJobs() async {
     if (_claimInFlight) return 0;
 
@@ -95,18 +95,26 @@ class AutoPrintService {
             await _printer.printBytes(settings, bytes);
           } on PrinterUnreachableException catch (error) {
             debugPrint('AutoPrint: printer unreachable — $error');
-            await _ackJob(job, success: false, error: error.toString());
+            await _ackJob(
+              job,
+              success: false,
+              error: 'PRINT_OUTCOME_UNCERTAIN: $error',
+            );
             failed = true;
             break;
           } catch (error) {
             debugPrint('AutoPrint: could not print a job — $error');
-            await _ackJob(job, success: false, error: error.toString());
+            await _ackJob(
+              job,
+              success: false,
+              error: 'PRINT_OUTCOME_UNCERTAIN: $error',
+            );
             failed = true;
             break;
           }
           printed++;
-          // An unacked job keeps its lease until it expires, so a later round
-          // could reclaim and reprint it. Stop draining until the next event.
+          // A lost acknowledgement does not establish that no paper was
+          // produced. The server parks an expired lease for staff review.
           if (!await _ackJob(job, success: true)) return printed;
         }
         if (failed) return printed;

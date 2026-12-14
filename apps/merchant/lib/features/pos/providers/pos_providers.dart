@@ -8,6 +8,7 @@ import '../data/pos_repository.dart';
 import '../models/pos_cart.dart';
 import '../models/pos_models.dart';
 import '../models/pos_tables.dart';
+import 'offline_pos_providers.dart';
 
 final posApiClientProvider = Provider<PosApiClient>((ref) {
   final supabase = ref.watch(supabaseProvider);
@@ -17,7 +18,11 @@ final posApiClientProvider = Provider<PosApiClient>((ref) {
 final posRepositoryProvider = Provider<PosRepository>((ref) {
   final supabase = ref.watch(supabaseProvider);
   final apiClient = ref.watch(posApiClientProvider);
-  return PosRepository(supabase, apiClient);
+  return PosRepository(
+    supabase,
+    apiClient,
+    offlineStore: ref.watch(offlinePosStoreProvider),
+  );
 });
 
 /// Sellable menu: categories, dishes and the modifier index.

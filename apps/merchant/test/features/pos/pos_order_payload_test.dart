@@ -88,6 +88,32 @@ void main() {
       expect(missing.containsKey('customer_name'), isFalse);
     });
 
+    test('trims whole-order instructions without changing item remarks', () {
+      final items = [
+        {..._items.single, 'notes': 'No spoon'},
+      ];
+      final payload = buildPosOrderPayload(
+        items: items,
+        orderType: PosOrderType.takeAway,
+        paymentMethod: PosPaymentMethod.cash,
+        orderNotes: '  Pack separately\nKeep upright  ',
+      );
+      expect(payload['notes'], 'Pack separately\nKeep upright');
+      expect((payload['items'] as List).single['notes'], 'No spoon');
+    });
+
+    test('omits blank instructions and enforces 500 UTF-16 units', () {
+      Map<String, dynamic> payload(String notes) => buildPosOrderPayload(
+        items: _items,
+        orderType: PosOrderType.dineIn,
+        paymentMethod: PosPaymentMethod.qrPay,
+        orderNotes: notes,
+      );
+      expect(payload('   ').containsKey('notes'), isFalse);
+      expect(payload('😀' * 250)['notes'], '😀' * 250);
+      expect(() => payload('😀' * 251), throwsArgumentError);
+    });
+
     test('passes the item lines through untouched', () {
       final payload = buildPosOrderPayload(
         items: _items,

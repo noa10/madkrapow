@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:madkrapow_merchant/features/pos/data/pos_api_client.dart';
+import 'package:madkrapow_merchant/features/pos/data/offline_pos_store.dart';
 import 'package:madkrapow_merchant/features/pos/data/pos_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -168,6 +171,92 @@ void main() {
     expect(group.isRequired, isTrue);
     expect(group.modifiers.map((modifier) => modifier.id), ['mod-1', 'mod-2']);
     expect(group.modifiers.last.priceDeltaCents, 150);
+  });
+
+  test(
+    'a cold POS restart can read the complete saved menu without WAN',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'merchant-menu-fixture-',
+      );
+      Hive.init(dir.path);
+      addTearDown(() async {
+        await Hive.close();
+        await dir.delete(recursive: true);
+      });
+      var box = await Hive.openBox<String>('fixture-pos-menu');
+      var store = OfflinePosStore('manager-fixture', open: () async => box);
+
+      final warm = PosRepository(
+        client,
+        PosApiClient(client),
+        offlineStore: store,
+      );
+      final online = await warm.fetchMenu();
+      expect(online.completeModifierSnapshot, isTrue);
+      expect(online.offlineSnapshot, isFalse);
+      await box.close();
+
+      box = await Hive.openBox<String>('fixture-pos-menu');
+      store = OfflinePosStore('manager-fixture', open: () async => box);
+      final down = SupabaseClient(
+        'https://wan-down.example.test',
+        'test-anon-key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient(
+          (_) async => throw const SocketException('network unavailable'),
+        ),
+      );
+      addTearDown(down.dispose);
+      final cold = PosRepository(down, PosApiClient(down), offlineStore: store);
+      final cached = await cold.fetchMenu();
+      expect(cached.offlineSnapshot, isTrue);
+      expect(cached.completeModifierSnapshot, isTrue);
+      expect(cached.menuItems.first.priceCents, 1250);
+      expect(
+        cached
+            .modifierGroupsByItem['item-1']!
+            .single
+            .modifiers
+            .last
+            .priceDeltaCents,
+        150,
+      );
+    },
+  );
+
+  test('cached table layout never restores stale guest orders', () async {
+    final dir = await Directory.systemTemp.createTemp(
+      'merchant-tables-fixture-',
+    );
+    Hive.init(dir.path);
+    addTearDown(() async {
+      await Hive.close();
+      await dir.delete(recursive: true);
+    });
+    final box = await Hive.openBox<String>('fixture-pos-tables');
+    final store = OfflinePosStore('fixture-owner', open: () async => box);
+    await store.writeTables([
+      {'id': 'fixture-table', 'label': 'T2', 'seats': 4, 'is_active': true},
+    ]);
+    final down = SupabaseClient(
+      'https://wan-down.example.test',
+      'test-anon-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      httpClient: MockClient(
+        (_) async => throw const SocketException('network unavailable'),
+      ),
+    );
+    addTearDown(down.dispose);
+    final board = await PosRepository(
+      down,
+      PosApiClient(down),
+      offlineStore: store,
+    ).fetchBoard();
+    expect(board.offlineSnapshot, isTrue);
+    expect(board.tables.single.label, 'T2');
+    expect(board.openOrders, isEmpty);
+    expect(board.unpaidTakeaway, isEmpty);
   });
 
   test('fetchMenu serves the cached menu within five minutes', () async {

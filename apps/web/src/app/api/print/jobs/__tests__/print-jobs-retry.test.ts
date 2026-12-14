@@ -6,8 +6,10 @@ vi.mock('@/lib/admin/require-role', () => ({
 }))
 
 const retryPrintJobMock = vi.fn()
+const resolveUncertainPrintJobMock = vi.fn()
 vi.mock('@/lib/printing/retry', () => ({
   retryPrintJob: (...args: unknown[]) => retryPrintJobMock(...args),
+  resolveUncertainPrintJob: (...args: unknown[]) => resolveUncertainPrintJobMock(...args),
 }))
 
 const retryRoute = await import('../[id]/retry/route')
@@ -40,6 +42,7 @@ function retryRequest(): Request {
 beforeEach(() => {
   requireRoleMock.mockReset()
   retryPrintJobMock.mockReset()
+  resolveUncertainPrintJobMock.mockReset()
 })
 
 describe('POST /api/print/jobs/[id]/retry', () => {
@@ -118,6 +121,28 @@ describe('POST /api/print/jobs/[id]/retry', () => {
     const res = await retryPOST(retryRequest() as never, params as never)
 
     expect(res.status).toBe(500)
+  })
+
+  it('requires an explicit review for an uncertain print', async () => {
+    requireRoleMock.mockResolvedValue({ user: { app_metadata: { role: 'manager' } } })
+    retryPrintJobMock.mockResolvedValue({ ...JOB, last_error: 'PRINT_OUTCOME_UNCERTAIN: No ack' })
+    const result = await retryPOST(retryRequest() as never, params as never)
+    expect(result.status).toBe(409)
+    expect(resolveUncertainPrintJobMock).not.toHaveBeenCalled()
+  })
+
+  it('relays a deliberate observed-state review', async () => {
+    requireRoleMock.mockResolvedValue({ user: { app_metadata: { role: 'cashier' } } })
+    resolveUncertainPrintJobMock.mockResolvedValue({ ...JOB, status: 'printed', last_error: null })
+    const expected_updated_at = '2026-12-13T16:10:05.000+00:00'
+    const reviewed = new Request(retryRequest().url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resolution: 'verified_printed', expected_updated_at }),
+    })
+    const result = await retryPOST(reviewed as never, params as never)
+    expect(result.status).toBe(200)
+    expect(resolveUncertainPrintJobMock).toHaveBeenCalledWith(JOB_ID, 'verified_printed', expected_updated_at)
   })
 
   it('only exports POST', () => {

@@ -17,7 +17,9 @@ Future<bool> showPosPayNowSheet(
   required int amountCents,
   required String label,
   required Future<String?> Function() onConfirm,
+  String orderNotes = '',
   bool outcomeUncertain = false,
+  bool localCash = false,
 }) async {
   final paid = await showModalBottomSheet<bool>(
     context: context,
@@ -35,8 +37,10 @@ Future<bool> showPosPayNowSheet(
       method: method,
       amountCents: amountCents,
       label: label,
+      orderNotes: orderNotes,
       onConfirm: onConfirm,
       outcomeUncertain: outcomeUncertain,
+      localCash: localCash,
     ),
   );
   return paid ?? false;
@@ -47,15 +51,19 @@ class _PosPayNowSheet extends StatefulWidget {
     required this.method,
     required this.amountCents,
     required this.label,
+    required this.orderNotes,
     required this.onConfirm,
     required this.outcomeUncertain,
+    required this.localCash,
   });
 
   final PosPaymentMethod method;
   final int amountCents;
   final String label;
+  final String orderNotes;
   final Future<String?> Function() onConfirm;
   final bool outcomeUncertain;
+  final bool localCash;
 
   @override
   State<_PosPayNowSheet> createState() => _PosPayNowSheetState();
@@ -179,6 +187,11 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                 ],
               ),
               const SizedBox(height: 12),
+              if (widget.orderNotes.isNotEmpty) ...[
+                const Text('Special instructions:'),
+                Text(widget.orderNotes),
+                const SizedBox(height: 12),
+              ],
               if (_isCash)
                 Column(
                   children: [
@@ -200,8 +213,11 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Text(
-                        'Take the cash from the customer, then confirm. The '
-                        'order is sent to the kitchen and recorded as paid.',
+                        widget.localCash
+                            ? 'Take cash, then confirm to save the paid sale on '
+                                  'this device. It syncs when the server is reachable.'
+                            : 'Take the cash from the customer, then confirm. The '
+                                  'order is sent to the kitchen and recorded as paid.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppColors.muted,

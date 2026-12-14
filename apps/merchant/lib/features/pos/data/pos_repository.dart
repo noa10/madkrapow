@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/pos_models.dart';
 import '../models/pos_tables.dart';
 import 'pos_api_client.dart';
+import 'offline_pos_store.dart';
 
 /// Everything the sale screen needs from the menu.
 class PosMenuData {
@@ -10,19 +11,28 @@ class PosMenuData {
     required this.categories,
     required this.menuItems,
     required this.modifierGroupsByItem,
+    this.offlineSnapshot = false,
+    this.completeModifierSnapshot = false,
   });
 
   final List<PosCategory> categories;
   final List<PosMenuItem> menuItems;
   final Map<String, List<PosModifierGroup>> modifierGroupsByItem;
+  final bool offlineSnapshot;
+  final bool completeModifierSnapshot;
 }
 
 /// The live floor: active tables plus every open order the POS acts on.
 class PosBoardData {
-  const PosBoardData({required this.tables, required this.openOrders});
+  const PosBoardData({
+    required this.tables,
+    required this.openOrders,
+    this.offlineSnapshot = false,
+  });
 
   final List<RestaurantTable> tables;
   final List<PosOpenOrder> openOrders;
+  final bool offlineSnapshot;
 
   List<TableSummary> get summaries => [
     for (final table in tables)
@@ -41,7 +51,9 @@ class PosBoardData {
 /// - Reads: Supabase directly (RLS with the staff JWT)
 /// - Writes: the web API routes (server-side re-pricing + audit trail)
 class PosRepository {
-  PosRepository(this._supabase, this._apiClient);
+  PosRepository(this._supabase, this._apiClient, {this.offlineStore});
+
+  final OfflinePosStore? offlineStore;
 
   final SupabaseClient _supabase;
   final PosApiClient _apiClient;
@@ -63,7 +75,7 @@ class PosRepository {
   /// Dine-in cards expand to show dishes; take-away rows do not, so the embed
   /// is only requested where it is rendered.
   static const _orderColumnsWithItems =
-      '$_orderColumns, payments(raw), order_items(id, menu_item_name, '
+      '$_orderColumns, notes, payments(raw), order_items(id, menu_item_name, '
       'quantity, line_total_cents, notes, '
       'order_item_modifiers(modifier_name, modifier_price_delta_cents))';
 
@@ -81,11 +93,40 @@ class PosRepository {
     _cachedMenuAt = null;
     _noModifierItems.clear();
 
-    final payload = await _supabase.rpc('get_pos_menu');
-    final menu = _mapMenuPayload(payload);
-    _cachedMenu = menu;
-    _cachedMenuAt = DateTime.now();
-    return menu;
+    Map<String, dynamic>? lastMenu;
+    final store = offlineStore;
+    if (store != null) {
+      try {
+        lastMenu = await store.readMenu();
+      } catch (_) {
+        // The status banner will block collecting cash if local storage is broken.
+      }
+    }
+    try {
+      final payload = await _supabase
+          .rpc('get_pos_menu')
+          .timeout(Duration(seconds: lastMenu == null ? 12 : 4));
+      final menu = _mapMenuPayload(payload);
+      if (store != null) {
+        try {
+          await store.writeMenu((payload as Map).cast<String, dynamic>());
+        } catch (_) {
+          // The same Hive box is needed to reserve and confirm any cash sale.
+        }
+      }
+      _cachedMenu = menu;
+      _cachedMenuAt = DateTime.now();
+      return menu;
+    } on PostgrestException catch (error) {
+      if (const {'42501', '28000', 'PGRST301'}.contains(error.code) ||
+          lastMenu == null) {
+        rethrow; // A server denial is not an internet outage.
+      }
+      return _mapMenuPayload(lastMenu, offlineSnapshot: true);
+    } catch (_) {
+      if (lastMenu == null) rethrow;
+      return _mapMenuPayload(lastMenu, offlineSnapshot: true);
+    }
   }
 
   void invalidateMenuCache() {
@@ -94,8 +135,17 @@ class PosRepository {
     _noModifierItems.clear();
   }
 
-  PosMenuData _mapMenuPayload(dynamic payload) {
+  PosMenuData _mapMenuPayload(dynamic payload, {bool offlineSnapshot = false}) {
     final json = (payload as Map).cast<String, dynamic>();
+    if (const [
+      'categories',
+      'items',
+      'junctions',
+      'groups',
+      'modifiers',
+    ].any((key) => json[key] is! List)) {
+      throw const FormatException('The POS menu snapshot was incomplete.');
+    }
 
     List<Map<String, dynamic>> rows(String key) {
       final raw = json[key];
@@ -148,6 +198,8 @@ class PosRepository {
       categories: categories,
       menuItems: menuItems,
       modifierGroupsByItem: byItem,
+      offlineSnapshot: offlineSnapshot,
+      completeModifierSnapshot: true,
     );
   }
 
@@ -275,11 +327,47 @@ class PosRepository {
   }
 
   Future<PosBoardData> fetchBoard() async {
-    final results = await Future.wait([fetchActiveTables(), fetchOpenOrders()]);
-    return PosBoardData(
-      tables: results[0] as List<RestaurantTable>,
-      openOrders: results[1] as List<PosOpenOrder>,
-    );
+    final store = offlineStore;
+
+    Future<List<RestaurantTable>> loadTables() async {
+      final tables = await fetchActiveTables();
+      if (store != null) {
+        try {
+          // Never save QR tokens, guest data or stale settlement amounts.
+          await store.writeTables([
+            for (final table in tables)
+              {
+                'id': table.id,
+                'label': table.label,
+                'zone': table.zone,
+                'seats': table.seats,
+                'is_active': table.isActive,
+                'sort_order': table.sortOrder,
+              },
+          ]);
+        } catch (_) {}
+      }
+      return tables;
+    }
+
+    try {
+      final results = await Future.wait([
+        loadTables(),
+        fetchOpenOrders(),
+      ], eagerError: true).timeout(const Duration(seconds: 5));
+      return PosBoardData(
+        tables: results[0] as List<RestaurantTable>,
+        openOrders: results[1] as List<PosOpenOrder>,
+      );
+    } catch (_) {
+      final saved = await store?.readTables();
+      if (saved == null) rethrow;
+      return PosBoardData(
+        tables: saved.map(RestaurantTable.fromJson).toList(growable: false),
+        openOrders: const [],
+        offlineSnapshot: true,
+      );
+    }
   }
 
   /// Any menu change invalidates the cached menu and the prefetched index.
@@ -347,6 +435,7 @@ class PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) => _apiClient.createOrder(
     items: items,
@@ -355,6 +444,7 @@ class PosRepository {
     tableId: tableId,
     pax: pax,
     customerName: customerName,
+    orderNotes: orderNotes,
     includeCutlery: includeCutlery,
   );
 

@@ -1,14 +1,13 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
-import { useRoleGuard } from '@/hooks/use-role-guard'
 import { useToastStore } from '@/stores/toast'
-import { MAX_MERGED_QUANTITY } from '@/lib/pos/table-orders'
+import { MAX_ITEM_NOTES_LENGTH, MAX_MERGED_QUANTITY, MAX_MODIFIERS_PER_ITEM, MAX_ORDER_NOTES_LENGTH } from '@/lib/pos/table-orders'
 import {
   posCartLineKey,
   posLineTotalCents,
@@ -22,7 +21,6 @@ import {
 import type {
   PosOpenOrder,
   PosSettleTarget,
-  RestaurantTable,
   TableSummary,
 } from '@/lib/pos/types'
 import { cn } from '@/lib/utils'
@@ -38,6 +36,12 @@ import { PosPayNowModal } from './components/PosPayNowModal'
 import { PosSettleModal } from './components/PosSettleModal'
 import { PosTableBoard } from './components/PosTableBoard'
 import { usePosData, type PosMenuItem, type PosModifierGroup } from './hooks/usePosData'
+import { usePosSession, type PosLease } from './hooks/usePosSession'
+import { usePosOutbox } from './hooks/usePosOutbox'
+import { PosReconciliationPanel } from './components/PosReconciliationPanel'
+import { primePosShell } from '@/lib/pos/offline/shell'
+import { automaticLocalPrintingConfigured } from '@/lib/pos/offline/print'
+import type { PosLocalSale } from '@/lib/pos/offline/model'
 
 function formatPrice(cents: number): string {
   return `RM ${(cents / 100).toFixed(2)}`
@@ -65,12 +69,30 @@ async function posPost(path: string, body?: unknown) {
 type PosView = 'sale' | 'tables'
 
 export default function PosPage() {
-  const { hasAccess, isLoading: accessLoading, role } = useRoleGuard([
-    'admin',
-    'manager',
-    'cashier',
-  ])
+  const session = usePosSession()
+  if (session.checking) {
+    return <main className="grid min-h-screen place-items-center"><Loader2 aria-label="Checking staff access" className="h-10 w-10 animate-spin" /></main>
+  }
+  if (!session.lease) {
+    return <main className="grid min-h-screen place-items-center p-4"><p>
+      Staff access required. Reconnect and sign in on this register to make the POS available offline.
+    </p></main>
+  }
+  return <PosRegister key={session.lease.id} lease={session.lease} online={session.networkReady} />
+}
+
+function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
+  const role = lease.role
   const addToast = useToastStore((state) => state.addToast)
+  const outbox = usePosOutbox(lease.id, online)
+  const [autoPrint, setAutoPrint] = useState(automaticLocalPrintingConfigured)
+  const [shellReady, setShellReady] = useState(false)
+  useEffect(() => {
+    if (!online) return
+    let mounted = true
+    void primePosShell().then((ready) => { if (mounted) setShellReady(ready) })
+    return () => { mounted = false }
+  }, [online])
   const {
     categories,
     itemsByCategory,
@@ -81,15 +103,17 @@ export default function PosPage() {
     tables,
     openOrders,
     loading,
+    menuReady,
     error,
     refresh,
-  } = usePosData(Boolean(hasAccess))
+  } = usePosData(lease.id, online)
 
   const [view, setView] = useState<PosView>('sale')
-  const [orderType, setOrderType] = useState<PosOrderType>('dine_in')
+  const [orderType, setOrderType] = useState<PosOrderType>(online ? 'dine_in' : 'take_away')
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null)
   const [pax, setPax] = useState(2)
   const [customerName, setCustomerName] = useState('')
+  const [orderNotes, setOrderNotes] = useState('')
   const [includeCutlery, setIncludeCutlery] = useState(false)
   const [cart, setCart] = useState<PosCartLine[]>([])
   const [optionsItem, setOptionsItem] = useState<{
@@ -98,13 +122,24 @@ export default function PosPage() {
   } | null>(null)
   const [paymentMethod, setPaymentMethod] = useState<PosPaymentMethod>('cash')
   const [payNowOpen, setPayNowOpen] = useState(false)
+  const [reservation, setReservation] = useState<{ sale: PosLocalSale; revision: number } | null>(null)
+  const prepared = reservation?.sale
+  // Reopening Reconciliation must not clear another sale, even an identical
+  // one. Only changes to the editable order advance its in-memory revision.
+  const saleRevision = useRef(0)
+  useLayoutEffect(() => {
+    saleRevision.current += 1
+  }, [cart, orderType, selectedTableId, pax, customerName, orderNotes, includeCutlery, paymentMethod])
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [lastOrderNumber, setLastOrderNumber] = useState<string | null>(null)
   const [settleTarget, setSettleTarget] = useState<PosSettleTarget | null>(null)
   const [settleError, setSettleError] = useState<string | null>(null)
   const [voidOrder, setVoidOrder] = useState<PosOpenOrder | null>(null)
+  const [newOrderTarget, setNewOrderTarget] = useState<TableSummary | null>(null)
   const [closeTableTarget, setCloseTableTarget] = useState<TableSummary | null>(null)
+  const hasDraft = cart.length > 0 || orderNotes.length > 0
+  const closingDraft = hasDraft && orderType === 'dine_in' && closeTableTarget?.table.id === selectedTableId
   const [reopenTableTarget, setReopenTableTarget] = useState<TableSummary | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -222,6 +257,14 @@ export default function PosPage() {
         return
       }
 
+      if (!online) {
+        addToast({
+          type: 'error', title: 'Options are not available offline',
+          description: 'Reconnect and refresh the menu before selling this item.',
+        })
+        return
+      }
+
       // Prefetch empty/stale or groups missing: check the DB before adding, so
       // a customizable dish can never be added without its options.
       const groups = await loadModifierGroupsForItem(item.id)
@@ -246,6 +289,7 @@ export default function PosPage() {
       loadModifierGroupsForItem,
       addToCart,
       addToast,
+      online,
     ]
   )
 
@@ -274,9 +318,11 @@ export default function PosPage() {
   const resetSale = useCallback(() => {
     setCart([])
     setCustomerName('')
+    setOrderNotes('')
     setPaymentMethod('cash')
     setIncludeCutlery(false)
     setPayNowOpen(false)
+    setReservation(null)
     setSubmitError(null)
   }, [])
 
@@ -289,88 +335,122 @@ export default function PosPage() {
     }
   }, [refresh])
 
-  const submitOrder = async (methodOverride?: PosPaymentMethod) => {
-    if (submitLock.current || cart.length === 0) return
+  const handleSubmit = async () => {
+    if (submitLock.current || cart.length === 0 || !menuReady) return
+    if (!online && paymentMethod !== 'cash') {
+      addToast({ type: 'error', title: 'Company QR requires internet access' })
+      return
+    }
     if (orderType === 'dine_in' && !selectedTableId) {
-      addToast({ type: 'error', title: 'Pick a table for a dine-in order' })
+      addToast({ type: 'error', title: 'Choose a table, or use take-away for this cash sale' })
       return
     }
     if (orderType === 'take_away' && !customerName.trim()) {
       addToast({ type: 'error', title: 'Enter the customer name for take-away' })
       return
     }
-
-    const method = methodOverride ?? paymentMethod
-
+    if (cart.length > 50 || customerName.trim().length > 120 || orderNotes.trim().length > MAX_ORDER_NOTES_LENGTH ||
+        cart.some((line) => line.modifiers.length > MAX_MODIFIERS_PER_ITEM || line.notes.trim().length > MAX_ITEM_NOTES_LENGTH) ||
+        !Number.isSafeInteger(totalCents) || totalCents < 0 || totalCents > 2_147_483_647) {
+      addToast({
+        type: 'error', title: 'This sale needs a correction before taking payment',
+        description: 'Check the line count, add-ons, customer name, notes and total.',
+      })
+      return
+    }
+    if (outbox.sales.some((sale) => sale.status === 'awaiting_cash')) {
+      addToast({
+        type: 'error', title: 'Review the unfinished sale first',
+        description: 'Open Reconciliation & print queue to record or discard the earlier payment.',
+      })
+      return
+    }
     submitLock.current = true
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const { res, json } = await posPost('/api/pos/orders', {
-        items: cart.map((line) => ({
-          menu_item_id: line.item.id,
+      const revision = saleRevision.current
+      const id = crypto.randomUUID()
+      const sale: PosLocalSale = {
+        id, staffId: lease.id, startedAt: new Date().toISOString(), status: 'awaiting_cash', jobs: [],
+        tableLabel: orderType === 'dine_in' ? selectedTable?.label : undefined,
+        draft: {
+          idempotency_key: id,
+          expected_total_cents: totalCents,
+          items: cart.map((line) => ({
+            menu_item_id: line.item.id,
+            quantity: line.quantity,
+            modifier_ids: line.modifiers.map((modifier) => modifier.id),
+            notes: line.notes || undefined,
+          })),
+          payment_method: paymentMethod,
+          order_type: orderType,
+          table_id: orderType === 'dine_in' ? selectedTableId ?? undefined : undefined,
+          pax: orderType === 'dine_in' ? pax : undefined,
+          customer_name: customerName.trim() || undefined,
+          ...(orderNotes.trim() ? { notes: orderNotes.trim() } : {}),
+          include_cutlery: includeCutlery,
+        },
+        lines: cart.map((line) => ({
+          name: line.item.name,
           quantity: line.quantity,
-          modifier_ids: line.modifiers.map((modifier) => modifier.id),
-          notes: line.notes || undefined,
+          unit_price_cents: posLineTotalCents(line.item.price_cents, line.modifiers, 1),
+          modifiers: line.modifiers.map((modifier) => modifier.name),
+          item_note: line.notes || undefined,
         })),
-        payment_method: method,
-        order_type: orderType,
-        table_id: orderType === 'dine_in' ? selectedTableId : undefined,
-        pax: orderType === 'dine_in' ? pax : undefined,
-        customer_name: customerName.trim() || undefined,
-        include_cutlery: includeCutlery,
-      })
-
-      if (!res.ok) {
-        const message = json?.error ?? `HTTP ${res.status}`
-        // Keep the dialog open with the reason: a toast alone sits under the
-        // modal's top layer and reads as "nothing happened".
-        setSubmitError(message)
-        addToast({ type: 'error', title: 'Could not record the order', description: message })
-        return
       }
-
-      const context =
-        orderType === 'dine_in'
-          ? `Table ${json.table_label} · ${json.pax} pax`
-          : 'Take-away'
-      const orderCode = json.display_code ?? json.order_number
-      setLastOrderNumber(orderCode)
-      addToast({
-        type: 'success',
-        title: `Order ${orderCode} paid`,
-        description: `${formatPrice(json.total_cents)} · ${context}`,
-      })
-      resetSale()
-      // The kitchen docket (and, once settled, the receipt) is claimed and
-      // printed by the LAN bridge polling /api/print/jobs/claim. Printing
-      // from the page too would duplicate every ticket as a REPRINT.
-      await refresh()
+      await outbox.prepare(sale)
+      setReservation({ sale, revision })
+      setPayNowOpen(true)
     } catch {
-      // The request may have committed before the connection dropped. Tell the
-      // cashier to check the board first so a blind retry cannot double-ring.
-      const message =
-        'Network error. Check the table board before retrying — the order may already be recorded.'
-      setSubmitError(message)
-      addToast({ type: 'error', title: 'Network error creating order', description: message })
+      addToast({
+        type: 'error', title: 'Could not prepare the sale on this device',
+        description: 'No payment was recorded. Do not collect until local storage is available.',
+      })
     } finally {
       setSubmitting(false)
       submitLock.current = false
     }
   }
 
-  /** A POS sale is confirmed in the payment dialog before the order exists. */
-  const handleSubmit = () => {
+  const confirmPayment = async (sale: PosLocalSale, recoveredAt?: string) => {
+    if (submitLock.current) return
+    submitLock.current = true
+    setSubmitting(true)
     setSubmitError(null)
-    setPayNowOpen(true)
+    try {
+      const saved = await outbox.confirm(sale, recoveredAt)
+      setLastOrderNumber(saved.orderCode ?? saved.id.slice(0, 8))
+      addToast({
+        type: 'success',
+        title: saved.status === 'synced' ? 'Sale synced' : 'Payment saved on this device',
+        description: `${formatPrice(sale.draft.expected_total_cents)} · Reconciliation shows sync and print status.`,
+      })
+      if (reservation?.sale.id === saved.id) {
+        if (reservation.revision === saleRevision.current) {
+          resetSale()
+        } else {
+          setReservation(null)
+          setPayNowOpen(false)
+        }
+      }
+    } finally {
+      setSubmitting(false)
+      submitLock.current = false
+    }
   }
 
-  const handlePayNowConfirm = () => {
-    void submitOrder(paymentMethod)
+  const handlePayNowConfirm = async () => {
+    if (!prepared) return
+    try {
+      await confirmPayment(prepared)
+    } catch {
+      setSubmitError('This device could not confirm the saved payment. Do not collect again. Check Reconciliation before taking another sale.')
+    }
   }
 
   const handleSettle = async (method: 'cash' | 'qr_pay') => {
-    if (!settleTarget || busyId) return
+    if (!online || !settleTarget || busyId) return
     setBusyId(settleTarget.id)
     setSettleError(null)
     const path =
@@ -456,7 +536,7 @@ export default function PosPage() {
   }
 
   const handleVoid = async () => {
-    if (!voidOrder || busyId) return
+    if (!online || !voidOrder || busyId) return
     const order = voidOrder
     setBusyId(order.id)
     try {
@@ -487,7 +567,7 @@ export default function PosPage() {
   }
 
   const handleCloseTable = async () => {
-    if (!closeTableTarget || busyId) return
+    if (!online || !closeTableTarget || busyId) return
     const { table, orders } = closeTableTarget
     setBusyId(table.id)
     try {
@@ -521,7 +601,11 @@ export default function PosPage() {
         description: `${json.closed} order${json.closed === 1 ? '' : 's'} marked served.`,
       })
       setCloseTableTarget(null)
-      if (selectedTableId === table.id) setSelectedTableId(null)
+      if (selectedTableId === table.id) {
+        setSelectedTableId(null)
+        if (closingDraft) resetSale()
+        if (orderType === 'dine_in') setPax(2)
+      }
       await refresh()
     } catch {
       addToast({ type: 'error', title: 'Network error' })
@@ -531,7 +615,7 @@ export default function PosPage() {
   }
 
   const handleReopenTable = async (note?: string) => {
-    if (!reopenTableTarget || busyId) return
+    if (!online || !reopenTableTarget || busyId) return
     const { table } = reopenTableTarget
     const reason = (note ?? '').trim()
     if (!reason) return
@@ -562,26 +646,19 @@ export default function PosPage() {
     }
   }
 
-  const startTableOrder = (table: RestaurantTable, summary: TableSummary) => {
+  const startTableOrder = (summary: TableSummary) => {
+    setNewOrderTarget(null)
     setOrderType('dine_in')
-    setSelectedTableId(table.id)
+    setSelectedTableId(summary.table.id)
     setPax(summary.pax ?? 2)
     resetSale()
     setView('sale')
   }
 
-  if (accessLoading || loading) {
+  if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-10 w-10 animate-spin text-primary" />
-      </div>
-    )
-  }
-
-  if (!hasAccess) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <p className="text-muted-foreground">Staff access required.</p>
       </div>
     )
   }
@@ -615,6 +692,7 @@ export default function PosPage() {
             </button>
             <button
               type="button"
+              disabled={!online}
               onClick={() => setView('tables')}
               className={cn(
                 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition',
@@ -640,13 +718,30 @@ export default function PosPage() {
         </div>
       </header>
 
+      <PosReconciliationPanel
+        sales={outbox.sales}
+        online={online}
+        problem={outbox.problem}
+        automaticPrinting={autoPrint}
+        onPrinterChange={setAutoPrint}
+        confirm={confirmPayment}
+        cancel={outbox.cancelDraft}
+        retry={() => outbox.sync(true)}
+        retryReviewed={outbox.retryReviewed}
+        recoverPrint={outbox.recoverPrint}
+      />
+      {online && !shellReady && (
+        <p className="shrink-0 px-3 text-xs text-amber-300">
+          Offline restart protection not confirmed. Use a normal browser profile and open this page online first.
+        </p>
+      )}
       {error && (
         <p className="border-b border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
           {error}
         </p>
       )}
 
-      {view === 'sale' ? (
+      {view === 'sale' || !online ? (
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <PosMenu
             categories={categories}
@@ -665,6 +760,8 @@ export default function PosPage() {
             onPaxChange={setPax}
             customerName={customerName}
             onCustomerNameChange={setCustomerName}
+            orderNotes={orderNotes}
+            onOrderNotesChange={setOrderNotes}
             includeCutlery={includeCutlery}
             onIncludeCutleryChange={setIncludeCutlery}
             pendingTarget={pendingTargetAtTable}
@@ -678,9 +775,10 @@ export default function PosPage() {
             onClear={resetSale}
             paymentMethod={paymentMethod}
             onPaymentMethodChange={setPaymentMethod}
+            cashOnly={!online}
             totalCents={totalCents}
-            submitting={submitting}
-            onSubmit={handleSubmit}
+            submitting={submitting || !menuReady}
+            onSubmit={() => { void handleSubmit() }}
           />
         </div>
       ) : (
@@ -690,7 +788,10 @@ export default function PosPage() {
           role={role}
           busyId={busyId}
           refreshing={refreshing}
-          onNewOrder={startTableOrder}
+          onNewOrder={(_, summary) => {
+            if (hasDraft) setNewOrderTarget(summary)
+            else startTableOrder(summary)
+          }}
           onSettle={(target) => {
             setSettleError(null)
             setSettleTarget(target)
@@ -704,9 +805,10 @@ export default function PosPage() {
 
       <PosPayNowModal
         open={payNowOpen}
-        method={paymentMethod}
-        amountCents={totalCents}
+        method={prepared?.draft.payment_method ?? paymentMethod}
+        amountCents={prepared?.draft.expected_total_cents ?? totalCents}
         label={qrLabel}
+        orderNotes={prepared?.draft.notes}
         busy={submitting}
         error={submitError}
         onClose={() => {
@@ -715,7 +817,7 @@ export default function PosPage() {
             setSubmitError(null)
           }
         }}
-        onConfirm={handlePayNowConfirm}
+        onConfirm={() => { void handlePayNowConfirm() }}
       />
 
       {optionsItem && (
@@ -763,15 +865,26 @@ export default function PosPage() {
       />
 
       <ConfirmModal
+        open={newOrderTarget !== null}
+        onClose={() => setNewOrderTarget(null)}
+        title={`Start a new order for table ${newOrderTarget?.table.label ?? ''}?`}
+        description="This will discard the current sale’s unsent dishes and special instructions."
+        confirmLabel="Discard and start"
+        variant="warning"
+        onConfirm={() => { if (newOrderTarget) startTableOrder(newOrderTarget) }}
+      />
+
+      <ConfirmModal
         open={closeTableTarget !== null}
         onClose={() => {
           if (!busyId) setCloseTableTarget(null)
         }}
         title={`Close table ${closeTableTarget?.table.label ?? ''}?`}
-        description={
+        description={[
           closeTableWarning(closeTableTarget?.kitchenActiveOrderCount ?? 0) ??
-          'Closing marks every order served and frees the table for the next guests.'
-        }
+            'Closing marks every order served and frees the table for the next guests.',
+          closingDraft && 'This will also discard the unsent dishes and special instructions for this table.',
+        ].filter(Boolean).join(' ')}
         confirmLabel="Close table"
         variant="warning"
         loading={busyId !== null && busyId === closeTableTarget?.table.id}

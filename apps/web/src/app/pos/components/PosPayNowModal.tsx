@@ -11,6 +11,7 @@ interface PosPayNowModalProps {
   method: PosPaymentMethod
   amountCents: number
   label?: string
+  orderNotes?: string
   busy: boolean
   /** Server-side failure from the last attempt; stays visible so it is not missed. */
   error?: string | null
@@ -35,6 +36,7 @@ export function PosPayNowModal({
   method,
   amountCents,
   label,
+  orderNotes,
   busy,
   error,
   onClose,
@@ -103,14 +105,20 @@ export function PosPayNowModal({
           </button>
         </div>
 
+        {orderNotes && (
+          <p className="mt-3 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+            <strong>Special instructions: </strong>{orderNotes}
+          </p>
+        )}
+
         {isCash ? (
           <div className="mt-4 space-y-3">
             <p className="text-center text-3xl font-extrabold tabular-nums text-foreground">
               {formatPrice(amountCents)}
             </p>
             <p className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-xs leading-5 text-muted-foreground">
-              Take the cash from the customer, then confirm. The order is sent to
-              the kitchen and recorded as paid.
+              Take the cash, then confirm once. The order is saved on this
+              device. Check Reconciliation to see when it syncs or print it locally.
             </p>
           </div>
         ) : (
@@ -135,7 +143,7 @@ export function PosPayNowModal({
             disabled={busy}
             className="min-h-11 flex-1"
           >
-            Cancel
+            Close
           </Button>
           <Button onClick={onConfirm} disabled={busy} className="min-h-11 flex-1 font-bold">
             {busy ? (

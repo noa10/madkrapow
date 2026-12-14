@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../models/pos_cart.dart';
 import '../../models/pos_models.dart';
+import '../../models/pos_order_payload.dart';
 import '../../models/pos_tables.dart';
 import '../../providers/pos_providers.dart';
 import 'pos_ui.dart';
@@ -18,6 +20,7 @@ class PosSalePanel extends ConsumerWidget {
     required this.tables,
     required this.summaries,
     required this.customerNameController,
+    required this.orderNotesController,
     required this.onCollectUnpaid,
     required this.onSubmit,
     required this.onClear,
@@ -26,6 +29,7 @@ class PosSalePanel extends ConsumerWidget {
   final List<RestaurantTable> tables;
   final Map<String, TableSummary> summaries;
   final TextEditingController customerNameController;
+  final TextEditingController orderNotesController;
   final ValueChanged<PosSettleTarget> onCollectUnpaid;
   final VoidCallback onSubmit;
   final VoidCallback onClear;
@@ -97,7 +101,7 @@ class PosSalePanel extends ConsumerWidget {
                         ),
                       ),
                       const Spacer(),
-                      if (sale.cart.isNotEmpty)
+                      if (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty)
                         TextButton(
                           onPressed: onClear,
                           style: TextButton.styleFrom(
@@ -110,6 +114,32 @@ class PosSalePanel extends ConsumerWidget {
                           ),
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('pos-order-notes'),
+                    controller: orderNotesController,
+                    onChanged: notifier.setOrderNotes,
+                    enabled: !sale.submitting,
+                    minLines: 1,
+                    maxLines: 3,
+                    keyboardType: TextInputType.multiline,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [
+                      TextInputFormatter.withFunction(
+                        (oldValue, newValue) =>
+                            newValue.text.length <= maxPosOrderNotesLength
+                            ? newValue
+                            : oldValue,
+                      ),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Special instructions for this order',
+                      hintText: 'e.g. Pack sauces separately',
+                      helperText: 'Printed on the receipt and kitchen docket.',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   if (sale.cart.isEmpty)

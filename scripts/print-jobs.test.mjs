@@ -74,11 +74,17 @@ describe('print jobs SQL probes', () => {
       await db.exec(
         await sqlFile('supabase/migrations/20261206220000_print_jobs_remove_legacy_marker.sql')
       )
+      await db.exec(await sqlFile('supabase/migrations/20261213183000_guard_uncertain_print_jobs.sql'))
       const results = await db.exec(await sqlFile('supabase/tests/print_jobs.test.sql'))
       const passed = results.flatMap((result) => result.rows).filter((row) =>
         Object.values(row).some((value) => typeof value === 'string' && value.startsWith('ok - '))
       )
       expect(passed).toHaveLength(50)
+      const metrics = await db.exec(await sqlFile('supabase/tests/print_job_metrics.test.sql'))
+      const passedMetrics = metrics.flatMap((result) => result.rows).filter((row) =>
+        Object.values(row).some((value) => typeof value === 'string' && value.startsWith('ok - '))
+      )
+      expect(passedMetrics).toHaveLength(19)
     } finally {
       await db.close()
     }

@@ -275,7 +275,7 @@ export function buildReceipt(
   }
   lines.push({ kind: 'divider' })
   lines.push(...itemLines(order, true))
-  if (order.source === 'grabfood') lines.push(...orderNoteLines(order))
+  if (order.source === 'grabfood' || order.source === 'counter') lines.push(...orderNoteLines(order))
   lines.push({ kind: 'divider' })
 
   lines.push({ kind: 'columns', label: 'Subtotal', value: formatCents(order.subtotalCents) })

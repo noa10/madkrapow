@@ -5,6 +5,7 @@ import { getBrowserClient } from '@/lib/supabase/client'
 import type { Modifier, ModifierGroup } from '@/lib/queries/menu'
 import { OPEN_DINE_IN_STATUSES, type PosOpenOrder, type RestaurantTable } from '@/lib/pos/types'
 import { normaliseOpenOrder, type PosOpenOrderRow } from '@/lib/pos/tables'
+import { readPosSnapshot, savePosSnapshot } from '@/lib/pos/offline/db'
 
 export interface PosCategory {
   id: string
@@ -33,7 +34,7 @@ const POS_ORDER_COLUMNS =
   'id, display_code, status, total_cents, created_at, customer_name, pax, table_id, table_label, delivery_type, source'
 
 /** Dine-in cards expand to show the dishes; take-away rows do not, so skip the payload there. */
-const POS_ORDER_COLUMNS_WITH_ITEMS = `${POS_ORDER_COLUMNS}, order_items(id, menu_item_name, quantity, line_total_cents, notes, order_item_modifiers(modifier_name, modifier_price_delta_cents))`
+const POS_ORDER_COLUMNS_WITH_ITEMS = `${POS_ORDER_COLUMNS}, notes, order_items(id, menu_item_name, quantity, line_total_cents, notes, order_item_modifiers(modifier_name, modifier_price_delta_cents))`
 
 /**
  * Data for the counter POS: the sellable menu, the active floor plan and the
@@ -42,7 +43,19 @@ const POS_ORDER_COLUMNS_WITH_ITEMS = `${POS_ORDER_COLUMNS}, order_items(id, menu
  * Reads go straight to Supabase with the staff JWT (RLS), matching the admin
  * screens. Mutations go through the POS API routes.
  */
-export function usePosData(enabled: boolean) {
+const MENU_MAX_AGE = 12 * 60 * 60 * 1000
+
+interface CachedMenu {
+  checkedAt: number
+  categories: PosCategory[]
+  items: PosMenuItem[]
+  groups: Map<string, PosModifierGroup[]>
+  configured: Set<string>
+}
+
+export function usePosData(staffId: string | undefined, online: boolean) {
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [menuReady, setMenuReady] = useState(false)
   const [categories, setCategories] = useState<PosCategory[]>([])
   const [menuItems, setMenuItems] = useState<PosMenuItem[]>([])
   const [modifierGroupsByItem, setModifierGroupsByItem] = useState<
@@ -77,13 +90,12 @@ export function usePosData(enabled: boolean) {
     ])
 
     if (categoriesResult.error || itemsResult.error || junctionResult.error) {
-      setError(
+      throw new Error(
         categoriesResult.error?.message ??
           itemsResult.error?.message ??
           junctionResult.error?.message ??
           'Failed to load menu'
       )
-      return
     }
 
     const junctions = (junctionResult.data ?? []) as {
@@ -112,12 +124,11 @@ export function usePosData(enabled: boolean) {
           .order('sort_order', { ascending: true }),
       ])
       if (groupsResult.error || modifiersResult.error) {
-        setError(
+        throw new Error(
           groupsResult.error?.message ??
             modifiersResult.error?.message ??
             'Failed to load add-ons'
         )
-        return
       }
       groups = (groupsResult.data ?? []) as ModifierGroup[]
       modifiers = (modifiersResult.data ?? []) as Modifier[]
@@ -144,12 +155,13 @@ export function usePosData(enabled: boolean) {
       byItem.set(junction.menu_item_id, list)
     }
 
-    setCategories((categoriesResult.data ?? []) as PosCategory[])
-    setMenuItems((itemsResult.data ?? []) as PosMenuItem[])
-    setModifierGroupsByItem(byItem)
-    setItemsWithModifiers(
-      new Set(junctions.map((junction) => junction.menu_item_id))
-    )
+    return {
+      checkedAt: Date.now(),
+      categories: (categoriesResult.data ?? []) as PosCategory[],
+      items: (itemsResult.data ?? []) as PosMenuItem[],
+      groups: byItem,
+      configured: new Set(junctions.map((junction) => junction.menu_item_id)),
+    } satisfies CachedMenu
   }, [])
 
   /**
@@ -261,8 +273,10 @@ export function usePosData(enabled: boolean) {
       setError(tablesError.message)
       return
     }
-    setTables((data ?? []) as RestaurantTable[])
-  }, [])
+    const loaded = (data ?? []) as RestaurantTable[]
+    setTables(loaded)
+    if (staffId) await savePosSnapshot(`tables:${staffId}`, loaded).catch(() => {})
+  }, [staffId])
 
   const loadOpenOrders = useCallback(async () => {
     const supabase = getBrowserClient()
@@ -295,30 +309,87 @@ export function usePosData(enabled: boolean) {
   }, [])
 
   const refresh = useCallback(async () => {
+    if (!staffId || !online) return
     await Promise.all([loadTables(), loadOpenOrders()])
-  }, [loadTables, loadOpenOrders])
+  }, [loadTables, loadOpenOrders, online, staffId])
 
   useEffect(() => {
-    if (!enabled) return
+    if (!staffId) return
+    const owner = staffId
     let cancelled = false
-    // Async fetch; state updates happen after the awaits.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    Promise.all([loadMenu(), loadTables(), loadOpenOrders()])
-      .catch(() => setError('Failed to load POS data'))
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
+    const applyMenu = (menu: CachedMenu) => {
+      if (cancelled) return false
+      setCategories(menu.categories)
+      setMenuItems(menu.items)
+      setModifierGroupsByItem(menu.groups)
+      setItemsWithModifiers(menu.configured)
+      setNoModifierItems(new Set(menu.items
+        .filter((item) => !menu.configured.has(item.id))
+        .map((item) => item.id)))
+      setLoadedFor(owner)
+      setMenuReady(true)
+      setLoading(false)
+      return true
     }
-  }, [enabled, loadMenu, loadTables, loadOpenOrders])
+
+    async function load() {
+      let valid: CachedMenu | undefined
+      try {
+        const saved = await readPosSnapshot<CachedMenu>(owner)
+        if (saved && saved.checkedAt + MENU_MAX_AGE > Date.now()) valid = saved
+      } catch {
+        // Network menu may still be usable, but the cash outbox must write
+        // successfully before the POS asks the cashier to accept any cash.
+      }
+      if (cancelled) return
+      if (!online) {
+        const localTables = await readPosSnapshot<RestaurantTable[]>(`tables:${owner}`).catch(() => undefined)
+        if (cancelled) return
+        setTables(localTables ?? [])
+        setOpenOrders([])
+      }
+      if (!online || valid) {
+        if (valid) applyMenu(valid)
+        else {
+          setMenuReady(false)
+          setLoadedFor(owner)
+          setLoading(false)
+          setError('No current offline menu. Reconnect and load the POS menu first.')
+          return
+        }
+      }
+      if (!online) return
+
+      setError(null)
+      void Promise.all([loadTables(), loadOpenOrders()]).catch(() => {
+        if (!cancelled) setError('Could not refresh the online table board.')
+      })
+      try {
+        const menu = await loadMenu()
+        if (!applyMenu(menu)) return
+        await savePosSnapshot(owner, menu).catch(() => {
+          if (!cancelled) setError('Menu is available, but this browser could not save it for offline restart.')
+        })
+      } catch {
+        if (cancelled) return
+        if (!valid) {
+          setMenuReady(false)
+          setLoadedFor(owner)
+          setLoading(false)
+        }
+        setError(valid ? 'Using the last saved menu.' : 'Could not load the POS menu.')
+      }
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [staffId, online, loadMenu, loadTables, loadOpenOrders])
 
   // Realtime keeps the table board and the unpaid take-away queue current.
   // A Realtime filter can only express one predicate, and we need both
   // dine-in and counter take-away events, so refresh on any order event
   // (debounced — status + payment rows can land in quick succession).
   useEffect(() => {
-    if (!enabled) return
+    if (!staffId || !online) return
     const supabase = getBrowserClient()
 
     const scheduleRefresh = () => {
@@ -345,7 +416,7 @@ export function usePosData(enabled: boolean) {
       if (refreshTimer.current) clearTimeout(refreshTimer.current)
       supabase.removeChannel(channel)
     }
-  }, [enabled, loadOpenOrders])
+  }, [staffId, online, loadOpenOrders])
 
   const itemsByCategory = useMemo(() => {
     const map = new Map<string, PosMenuItem[]>()
@@ -366,9 +437,10 @@ export function usePosData(enabled: boolean) {
     itemsWithModifiers,
     noModifierItems,
     loadModifierGroupsForItem,
-    tables,
-    openOrders,
-    loading,
+    tables: loadedFor === staffId ? tables : [],
+    openOrders: online && loadedFor === staffId ? openOrders : [],
+    loading: Boolean(staffId) && (loading || loadedFor !== staffId),
+    menuReady: menuReady && loadedFor === staffId,
     error,
     refresh,
   }

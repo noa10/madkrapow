@@ -279,6 +279,7 @@ class PosOpenOrder {
     required this.source,
     required this.items,
     this.orderNumber,
+    this.notes,
     this.paymentClaimedByDiner = false,
   });
 
@@ -305,6 +306,7 @@ class PosOpenOrder {
       tableLabel: json['table_label'] as String?,
       deliveryType: json['delivery_type'] as String?,
       source: json['source'] as String?,
+      notes: json['notes'] as String?,
       items: rawItems is List
           ? rawItems
                 .whereType<Map<String, dynamic>>()
@@ -327,6 +329,7 @@ class PosOpenOrder {
   final String? tableLabel;
   final String? deliveryType;
   final String? source;
+  final String? notes;
   final List<PosOrderItem> items;
 
   /// True when `payments.raw.claimed_via == 'table_qr'` — a diner declared the

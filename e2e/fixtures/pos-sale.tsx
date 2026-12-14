@@ -14,6 +14,7 @@ const cart = Array.from({ length: 24 }, (_, index) => ({
 
 function SaleFixture() {
   const [lines, setLines] = useState(cart)
+  const [orderNotes, setOrderNotes] = useState('')
   const [submits, setSubmits] = useState(0)
   return (
     <>
@@ -23,6 +24,7 @@ function SaleFixture() {
         tables={[]} summaries={new Map()} selectedTableId={null} onSelectTable={noop}
         pax={2} onPaxChange={noop} customerName="Walk-in" onCustomerNameChange={noop}
         pendingTarget={null} onCollectUnpaid={noop}
+        orderNotes={orderNotes} onOrderNotesChange={setOrderNotes}
         includeCutlery onIncludeCutleryChange={noop}
         cart={lines} onRemove={noop} onClear={noop}
         onChangeQuantity={(key, delta) => setLines(previous => previous.map(line =>

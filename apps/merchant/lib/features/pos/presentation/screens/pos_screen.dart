@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,10 @@ import '../../../../config/routes.dart';
 import '../../../../core/constants/roles.dart';
 import '../../../../core/utils/auth_exceptions.dart';
 import '../../../auth/providers/admin_auth_providers.dart';
+import '../../../printing/providers/printer_providers.dart';
+import '../../data/offline_pos_service.dart';
+import '../../data/offline_pos_store.dart';
+import '../../providers/offline_pos_providers.dart';
 import '../../data/pos_api_client.dart';
 import '../../data/pos_repository.dart';
 import '../../models/pos_cart.dart';
@@ -37,6 +43,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     with WidgetsBindingObserver {
   _PosView _view = _PosView.sale;
   final _customerNameController = TextEditingController();
+  final _orderNotesController = TextEditingController();
 
   String? _busyId;
   bool _refreshing = false;
@@ -46,6 +53,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   bool _ready = false;
   String? _lastOrderCode;
   bool? _wasVisible;
+  ({OfflinePosService journal, String id, int revision})? _activeReservation;
 
   @override
   void initState() {
@@ -86,6 +94,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // until the next order event. Re-read on resume.
     if (state == AppLifecycleState.resumed && mounted && _wasVisible == true) {
       _refresh();
+      final journal = ref.read(offlinePosServiceProvider);
+      if (journal != null) {
+        unawaited(journal.syncPending());
+        unawaited(journal.runPendingPrints());
+      }
     }
   }
 
@@ -93,6 +106,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _customerNameController.dispose();
+    _orderNotesController.dispose();
     super.dispose();
   }
 
@@ -194,6 +208,17 @@ class _PosScreenState extends ConsumerState<PosScreen>
   Future<void> _handleMenuSelect(PosMenuItem item) async {
     final menu = ref.read(posMenuProvider).valueOrNull;
     final cached = menu?.modifierGroupsByItem[item.id];
+    if (menu?.completeModifierSnapshot == true ||
+        menu?.offlineSnapshot == true) {
+      // The persisted full snapshot includes all applicable option groups. No
+      // item-level network fallback may be required while the WAN is down.
+      if (cached != null && cached.isNotEmpty) {
+        await _openOptions(item, cached);
+      } else if (!ref.read(posSaleProvider.notifier).addItem(item)) {
+        _showLineLimit();
+      }
+      return;
+    }
     if (cached != null && cached.isNotEmpty) {
       await _openOptions(item, cached);
       return;
@@ -273,6 +298,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // be blocked by it.
     if (_sheetOpen) return false;
     final sale = ref.read(posSaleProvider);
+    final saleRevision = ref.read(posSaleProvider.notifier).saleRevision;
     if (!sale.canSubmit) return false;
     if (sale.reviewRequired) {
       final confirmed = await showPosConfirmDialog(
@@ -290,21 +316,464 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
 
     final board = ref.read(posBoardProvider).valueOrNull;
+    final journal = ref.read(offlinePosServiceProvider);
+    final offline = _isOffline(journal);
+    final table = board?.tables
+        .where((candidate) => candidate.id == sale.selectedTableId)
+        .firstOrNull;
+    if (offline &&
+        sale.paymentMethod == PosPaymentMethod.cash &&
+        sale.orderType == PosOrderType.dineIn &&
+        table == null) {
+      showPosSnackBar(
+        context,
+        'Offline dine-in needs a previously loaded table. Use take-away if no table is available.',
+        error: true,
+      );
+      return false;
+    }
     _sheetOpen = true;
+    OfflinePosSale? reserved;
     try {
+      if (journal != null) {
+        if (sale.paymentMethod == PosPaymentMethod.qrPay) {
+          try {
+            final onlineMenu = await ref
+                .read(posRepositoryProvider)
+                .fetchMenu(forceRefresh: true);
+            if (onlineMenu.offlineSnapshot) throw StateError('Offline menu');
+            if (!mounted) return false;
+            _reconcileSale(menu: onlineMenu);
+            if (ref.read(posSaleProvider).reviewRequired) {
+              showPosSnackBar(
+                context,
+                'Review the updated menu total before taking QR payment.',
+              );
+              return false;
+            }
+          } catch (_) {
+            if (mounted) {
+              showPosSnackBar(
+                context,
+                'QR needs an online connection. Do not collect QR payment offline.',
+                error: true,
+              );
+            }
+            return false;
+          }
+        }
+        if (ref.read(posSaleProvider.notifier).saleRevision != saleRevision) {
+          showPosSnackBar(
+            context,
+            'The sale changed. Review the current sale before taking payment.',
+            error: true,
+          );
+          return false;
+        }
+        if (journal.hasUnresolvedTender) {
+          showPosSnackBar(
+            context,
+            'Open Pending sales and resolve the earlier payment draft first.',
+            error: true,
+          );
+          return false;
+        }
+        try {
+          reserved = await journal.reserveTender(
+            cart: sale.cart,
+            orderType: sale.orderType,
+            paymentMethod: sale.paymentMethod,
+            customerName: sale.customerName,
+            orderNotes: sale.orderNotes,
+            includeCutlery: sale.includeCutlery,
+            printLocally:
+                sale.paymentMethod == PosPaymentMethod.cash &&
+                ref.read(printerSettingsProvider).isConfigured,
+            tableId: sale.selectedTableId,
+            tableLabel: table?.label,
+            pax: sale.pax,
+          );
+          _activeReservation = (
+            journal: journal,
+            id: reserved.id,
+            revision: saleRevision,
+          );
+        } catch (_) {
+          if (mounted) {
+            showPosSnackBar(
+              context,
+              'Could not save a payment draft. Do not take payment.',
+              error: true,
+            );
+          }
+          return false;
+        }
+      }
+      if (!mounted) return false;
+      final local = reserved;
       final paid = await showPosPayNowSheet(
         context,
         method: sale.paymentMethod,
         amountCents: sale.totalCents,
         label: _saleLabel(sale, board),
-        outcomeUncertain: sale.outcomeUncertain,
-        onConfirm: _submitSale,
+        orderNotes: local == null
+            ? sale.orderNotes.trim()
+            : local.body['notes'] as String? ?? '',
+        outcomeUncertain: sale.outcomeUncertain && local == null,
+        localCash: local?.isCash == true,
+        onConfirm: local == null
+            ? _submitSale
+            : () => _confirmLocalTender(journal!, local),
       );
+      if (!paid && local != null && mounted) {
+        showPosSnackBar(
+          context,
+          'Payment draft kept. Review it under Pending sales before taking another payment.',
+        );
+      }
       return paid;
     } finally {
       // Reset whether the sheet was confirmed, cancelled or failed.
       _sheetOpen = false;
     }
+  }
+
+  bool _isOffline(OfflinePosService? journal) =>
+      journal != null &&
+      (journal.sourceUnreachable ||
+          ref.read(offlinePosConnectivityProvider).valueOrNull == true ||
+          ref.read(posMenuProvider).valueOrNull?.offlineSnapshot == true ||
+          ref.read(posBoardProvider).valueOrNull?.offlineSnapshot == true);
+
+  Future<String?> _confirmLocalTender(
+    OfflinePosService journal,
+    OfflinePosSale draft, {
+    bool recovering = false,
+  }) async {
+    if (_submitLock) return 'This sale is already being saved.';
+    _submitLock = true;
+    try {
+      if (!draft.isCash && _isOffline(journal)) {
+        // On the same Wi-Fi, the WAN can recover before the cached board and
+        // menu refresh. Probe the actual API rather than keeping QR locked out.
+        try {
+          final menu = await ref
+              .read(posRepositoryProvider)
+              .fetchMenu(forceRefresh: true);
+          if (menu.offlineSnapshot) throw StateError('Offline menu');
+        } catch (_) {
+          return 'Reconnect before recording the verified QR payment. '
+              'Do not collect it again.';
+        }
+      }
+      final recorded = await journal.confirmTender(
+        draft.id,
+        recovering: recovering,
+      );
+      if (!mounted) return null;
+      final notifier = ref.read(posSaleProvider.notifier);
+      // Only clear the exact draft this screen reserved. A restarted screen
+      // cannot claim a recovered journal entry, and edits invalidate its link.
+      final active = _activeReservation;
+      final ownsReservation =
+          active != null &&
+          identical(active.journal, journal) &&
+          active.id == draft.id;
+      if (ownsReservation) _activeReservation = null;
+      if (ownsReservation && active.revision == notifier.saleRevision) {
+        notifier.resetSale(orderConfirmed: true);
+        _customerNameController.clear();
+        _orderNotesController.clear();
+      }
+      setState(() => _lastOrderCode = recorded.localCode);
+      final printNote = recorded.isCash && recorded.printJobs.isEmpty
+          ? ' No local printer selected; printing needs the online queue.'
+          : '';
+      showPosSnackBar(
+        context,
+        '${recorded.localCode} · ${formatPrice(recorded.totalCents)} ${recorded.isCash ? 'cash' : 'QR payment'} saved on this device.$printNote',
+      );
+      unawaited(
+        journal
+            .syncPending()
+            .then((_) {
+              if (mounted && !_isOffline(journal)) unawaited(_refreshBoard());
+            })
+            .catchError((Object _) {}),
+      );
+      if (ref.read(offlinePosConnectivityProvider).valueOrNull != true) {
+        unawaited(journal.runPendingPrints().catchError((Object _) {}));
+      }
+      return null;
+    } catch (_) {
+      return 'Could not confirm the payment record. Do not collect payment again. '
+          'Check Pending sales and retry this same draft.';
+    } finally {
+      _submitLock = false;
+    }
+  }
+
+  void _openOfflineReconciliation() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .92,
+        child: Consumer(
+          builder: (context, ref, _) {
+            final journal = ref.watch(offlinePosServiceProvider);
+            if (journal == null) return const SizedBox.shrink();
+            final recentSynced = journal.sales.reversed
+                .where(
+                  (sale) =>
+                      sale.state == OfflineSaleState.synced &&
+                      !sale.hasUnresolvedPrint,
+                )
+                .take(10);
+            final rows = [
+              ...journal.sales.reversed.where(
+                (sale) =>
+                    sale.state != OfflineSaleState.synced ||
+                    sale.hasUnresolvedPrint,
+              ),
+              ...recentSynced,
+            ];
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Pending sales and printing')),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    journal.syncMessage ??
+                        'Confirmed sales sync automatically. Check the printer before reprinting an uncertain ticket.',
+                  ),
+                  if (journal.storageError case final String error)
+                    PosErrorBanner(error),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton(
+                      onPressed: journal.syncing
+                          ? null
+                          : () async {
+                              await journal.syncPending();
+                              if (mounted && !_isOffline(journal)) {
+                                await _refreshBoard();
+                              }
+                            },
+                      child: Text(
+                        journal.syncing ? 'Syncing…' : 'Sync saved sales',
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: rows.isEmpty
+                        ? const Center(child: Text('No saved sales here.'))
+                        : ListView(
+                            children: [
+                              for (final sale in rows)
+                                _offlineSaleRow(context, journal, sale),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _offlineSaleRow(
+    BuildContext sheetContext,
+    OfflinePosService journal,
+    OfflinePosSale sale,
+  ) {
+    final orderNotes = sale.body['notes'];
+    final status = switch (sale.state) {
+      OfflineSaleState.awaitingCash =>
+        sale.isCash
+            ? 'Check whether cash was collected'
+            : 'Check the original QR payment',
+      OfflineSaleState.pending =>
+        sale.isCash
+            ? 'Cash saved locally · awaiting sync'
+            : 'QR payment recorded locally · awaiting sync',
+      OfflineSaleState.synced => 'Synced · ${sale.serverCode ?? ''}',
+      OfflineSaleState.review => 'Needs reconciliation',
+    };
+    Future<void> reportError(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (_) {
+        if (mounted) {
+          showPosSnackBar(
+            context,
+            'Could not update the saved record. Nothing was discarded.',
+            error: true,
+          );
+        }
+      }
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${sale.localCode} · ${formatPrice(sale.totalCents)}'),
+            Text(status),
+            if (orderNotes is String && orderNotes.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              const Text('Special instructions:'),
+              Text(orderNotes),
+            ],
+            if (sale.message case final String message) Text(message),
+            if (sale.state == OfflineSaleState.awaitingCash)
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: () => reportError(() async {
+                      final confirmed = await showPosConfirmDialog(
+                        sheetContext,
+                        title: sale.isCash
+                            ? 'Record cash already collected?'
+                            : 'Record the verified QR payment?',
+                        message:
+                            'Use this only if you verified this sale was paid. For QR, check the provider transaction. '
+                            'Do not ask the customer to pay again. This uses the original draft time for the sales report.',
+                        confirmLabel: 'Record received payment',
+                      );
+                      if (!confirmed || !mounted) return;
+                      final error = await _confirmLocalTender(
+                        journal,
+                        sale,
+                        recovering: true,
+                      );
+                      if (error != null && mounted) {
+                        showPosSnackBar(context, error, error: true);
+                      }
+                    }),
+                    child: Text(
+                      sale.isCash
+                          ? 'Cash was collected'
+                          : 'QR payment was verified',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => reportError(() async {
+                      final confirmed = await showPosConfirmDialog(
+                        sheetContext,
+                        title: 'Discard unpaid payment draft?',
+                        message:
+                            'Discard only after checking that no payment was taken.',
+                        confirmLabel: 'No payment was taken',
+                        destructive: true,
+                      );
+                      if (confirmed) await journal.discardUnpaidDraft(sale);
+                    }),
+                    child: const Text('No payment was taken'),
+                  ),
+                ],
+              ),
+            if (sale.state == OfflineSaleState.review)
+              TextButton(
+                onPressed: () =>
+                    reportError(() => journal.retryReview(sale.id)),
+                child: const Text(
+                  'Retry this saved sale without changing the amount',
+                ),
+              ),
+            for (final job in sale.printJobs.entries)
+              _offlinePrintRow(sheetContext, journal, sale, job),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _offlinePrintRow(
+    BuildContext sheetContext,
+    OfflinePosService journal,
+    OfflinePosSale sale,
+    MapEntry<String, OfflinePrintState> job,
+  ) {
+    final name = job.key == 'receipt' ? 'Receipt' : 'Kitchen docket';
+    final state = switch (job.value) {
+      OfflinePrintState.pending => 'Queued',
+      OfflinePrintState.sending => 'Sending',
+      OfflinePrintState.sent => 'Sent to printer (paper not verified)',
+      OfflinePrintState.uncertain => 'Check whether it printed',
+      OfflinePrintState.resolved => 'Reviewed by staff',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$name: $state'),
+        if (job.value == OfflinePrintState.uncertain)
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () async {
+                  final confirmed = await showPosConfirmDialog(
+                    sheetContext,
+                    title: 'Reprint $name?',
+                    message:
+                        'Check the printer first. The original might already '
+                        'have printed. The new copy will say REPRINT.',
+                    confirmLabel: 'Print a marked copy',
+                    warning: true,
+                  );
+                  if (confirmed) {
+                    try {
+                      await journal.printJob(sale.id, job.key, reprint: true);
+                    } catch (_) {
+                      if (mounted) {
+                        showPosSnackBar(
+                          context,
+                          'Could not record the print attempt.',
+                          error: true,
+                        );
+                      }
+                    }
+                  }
+                },
+                child: const Text('Reprint marked copy'),
+              ),
+              TextButton(
+                onPressed: () async {
+                  try {
+                    await journal.resolvePrint(sale.id, job.key);
+                  } catch (_) {
+                    if (mounted) {
+                      showPosSnackBar(
+                        context,
+                        'Could not record the print review.',
+                        error: true,
+                      );
+                    }
+                  }
+                },
+                child: const Text('Reviewed · no reprint'),
+              ),
+            ],
+          ),
+      ],
+    );
   }
 
   /// Creates the order and returns an error message, or null on success.
@@ -360,6 +829,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             pax: sale.orderType == PosOrderType.dineIn ? sale.pax : null,
             paymentMethod: sale.paymentMethod,
             customerName: customerName.isEmpty ? null : customerName,
+            orderNotes: sale.orderNotes,
             includeCutlery: sale.includeCutlery,
           );
 
@@ -393,6 +863,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       // Only safe once the screen is still mounted — a disposed
       // TextEditingController must not be touched.
       _customerNameController.clear();
+      _orderNotesController.clear();
 
       showPosSnackBar(
         context,
@@ -439,6 +910,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
   Future<void> _openSettle(PosSettleTarget target) async {
     if (_busyId != null) return;
+    if (_isOffline(ref.read(offlinePosServiceProvider))) {
+      showPosSnackBar(
+        context,
+        'Reconnect to settle an existing table or ticket.',
+        error: true,
+      );
+      return;
+    }
     final settled = await showPosSettleSheet(
       context,
       target: target,
@@ -576,14 +1055,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
     }
   }
 
+  bool _tableHasUnsentSale(PosSaleState sale, String tableId) =>
+      sale.orderType == PosOrderType.dineIn &&
+      sale.selectedTableId == tableId &&
+      (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty);
+
   Future<void> _closeTable(TableSummary summary) async {
     if (_busyId != null) return;
     final table = summary.table;
     final saleBeforeClose = ref.read(posSaleProvider);
-    final clearsSale =
-        saleBeforeClose.orderType == PosOrderType.dineIn &&
-        saleBeforeClose.selectedTableId == table.id &&
-        saleBeforeClose.cart.isNotEmpty;
+    final clearsSale = _tableHasUnsentSale(saleBeforeClose, table.id);
     final baseWarning = closeTableWarning(
       summary.kitchenActiveOrderCount,
       summary.dinerClaimedOrderCount,
@@ -593,9 +1074,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
       baseWarning ??
           'Closing marks every order served and frees the table for the next '
               'guests.',
-      if (clearsSale)
+      if (clearsSale && itemCount > 0)
         'The unsent sale for this table ($itemCount item'
             '${itemCount == 1 ? '' : 's'}) will also be cleared.',
+      if (clearsSale && saleBeforeClose.orderNotes.isNotEmpty)
+        'The unsent special instructions for this table will be cleared.',
     ].join('\n\n');
     final confirmed = await showPosConfirmDialog(
       context,
@@ -631,9 +1114,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (sale.selectedTableId == table.id) {
         // The guests have left; their unsent dishes must not leak into the
         // next table's sale.
-        if (sale.orderType == PosOrderType.dineIn && sale.cart.isNotEmpty) {
+        if (_tableHasUnsentSale(sale, table.id)) {
           ref.read(posSaleProvider.notifier).resetSale();
           _customerNameController.clear();
+          _orderNotesController.clear();
         }
         ref.read(posSaleProvider.notifier).selectTable(null);
       }
@@ -671,13 +1155,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
   }
 
   Future<void> _startTableOrder(TableSummary summary) async {
-    if (ref.read(posSaleProvider).cart.isNotEmpty) {
+    final sale = ref.read(posSaleProvider);
+    if (sale.cart.isNotEmpty || sale.orderNotes.isNotEmpty) {
       final confirmed = await showPosConfirmDialog(
         context,
         title: 'Discard current sale?',
         message:
-            'Starting a new table order will remove the dishes in the '
-            'current sale.',
+            'Starting a new table order will discard the current sale and its '
+            'special instructions.',
         confirmLabel: 'Discard and continue',
         destructive: true,
       );
@@ -687,12 +1172,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
         .read(posSaleProvider.notifier)
         .startTableOrder(summary.table, summary.pax);
     _customerNameController.clear();
+    _orderNotesController.clear();
     setState(() => _view = _PosView.sale);
   }
 
   void _clearSale() {
     ref.read(posSaleProvider.notifier).resetSale();
     _customerNameController.clear();
+    _orderNotesController.clear();
   }
 
   // ---------------------------------------------------------------------------
@@ -716,6 +1203,18 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final boardAsync = ref.watch(posBoardProvider);
     final menuAsync = ref.watch(posMenuProvider);
     final role = ref.watch(staffRoleProvider);
+    final journal = ref.watch(offlinePosServiceProvider);
+    if (journal != null) {
+      ref.watch(offlinePosConnectivityProvider);
+      ref.listen(offlinePosConnectivityProvider, (previous, next) {
+        if (previous?.valueOrNull == true && next.valueOrNull == false) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_refresh());
+          });
+        }
+      });
+    }
+    final offline = _isOffline(journal);
     final canManageTables = role?.canManageTables ?? false;
     final board = boardAsync.valueOrNull;
     // A failed board query must not block a take-away sale: the sale view only
@@ -723,7 +1222,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
     // which keeps the sale UI usable under its error banner).
     final effectiveBoard =
         board ?? const PosBoardData(tables: [], openOrders: []);
-    final boardLoading = board == null && boardAsync.isLoading;
+    final boardLoading =
+        board == null && boardAsync.isLoading && _view == _PosView.tables;
 
     final summaries = effectiveBoard.summaries;
     final unpaidCount =
@@ -746,7 +1246,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ],
         ),
         actions: [
-          if (canManageTables)
+          if (journal != null)
+            IconButton(
+              icon: const Icon(Icons.sync_problem_outlined),
+              tooltip: 'Pending sales',
+              onPressed: _openOfflineReconciliation,
+            ),
+          if (canManageTables && !offline)
             IconButton(
               icon: const Icon(Icons.table_restaurant_outlined),
               tooltip: 'Manage tables',
@@ -768,6 +1274,20 @@ class _PosScreenState extends ConsumerState<PosScreen>
             unpaidCount: unpaidCount,
             onChanged: (view) => setState(() => _view = view),
           ),
+          if (journal != null &&
+              (offline ||
+                  journal.pendingCount > 0 ||
+                  journal.hasUnresolvedPrint ||
+                  journal.storageError != null))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: PosErrorBanner(
+                journal.storageError ??
+                    '${offline ? 'Offline / using last available menu. New cash sales only. Check tables in person. ' : ''}'
+                        '${journal.pendingCount} pending or needs review.'
+                        '${journal.hasUnresolvedPrint ? ' Check printing under Pending sales.' : ''}',
+              ),
+            ),
           if (boardAsync.hasError && (_view == _PosView.sale || board != null))
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -779,7 +1299,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
               ),
             ),
           Expanded(
-            child: boardLoading
+            child: offline && _view == _PosView.tables
+                ? _ErrorState(
+                    message:
+                        'The live table board is offline. Use New Sale with a '
+                        'cached table; verify the table in person before charging.',
+                    onRetry: _refresh,
+                  )
+                : boardLoading
                 ? const Center(child: PosBusy(size: 28))
                 : board == null && _view == _PosView.tables
                 ? _ErrorState(
@@ -814,6 +1341,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       tables: board.tables,
       summaries: summariesById,
       customerNameController: _customerNameController,
+      orderNotesController: _orderNotesController,
       onCollectUnpaid: _openSettle,
       onSubmit: _handleSubmit,
       onClear: _clearSale,
@@ -865,6 +1393,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         tables: board.tables,
         summaries: summariesById,
         customerNameController: _customerNameController,
+        orderNotesController: _orderNotesController,
         onCollectUnpaid: (target) {
           Navigator.of(sheetContext).pop();
           _openSettle(target);

@@ -5,10 +5,14 @@
 -- and the metrics RPC must summarise them. All fixtures roll back.
 
 BEGIN;
-SELECT plan(18);
+SELECT plan(19);
 
 INSERT INTO public.orders (id, order_number, status, source, delivery_type, subtotal_cents, total_cents)
 VALUES ('b2000000-0000-4000-8000-000000000001', 'PJM-OBS', 'paid', 'web', 'delivery', 0, 0);
+
+-- Reserve the receipt for the separate generic retry assertion.
+UPDATE public.print_jobs SET available_at = now() + interval '1 hour'
+WHERE order_id = 'b2000000-0000-4000-8000-000000000001' AND job_type = 'receipt';
 
 -- Claim --------------------------------------------------------------------
 CREATE TEMP TABLE metrics_claim AS SELECT * FROM public.claim_print_jobs('bridge', 1);
@@ -35,12 +39,16 @@ SET status = 'printing',
     claim_token = gen_random_uuid()
 WHERE id = (SELECT id FROM metrics_claim);
 
-CREATE TEMP TABLE metrics_reclaim AS SELECT * FROM public.claim_print_jobs('bridge', 1);
+SELECT is((SELECT count(*) FROM public.claim_print_jobs('bridge', 1)), 0::bigint,
+  'the expired job is not automatically retried');
 SELECT is((SELECT count(*) FROM public.print_job_events
   WHERE event = 'lease_expired' AND job_id = (SELECT id FROM metrics_claim)), 1::bigint,
   'releasing an expired lease appends one lease_expired event');                          -- 5
+SELECT public.resolve_uncertain_print_job((SELECT id FROM metrics_claim), 'reprint',
+  (SELECT updated_at FROM public.print_jobs WHERE id = (SELECT id FROM metrics_claim)));
+CREATE TEMP TABLE metrics_reclaim AS SELECT * FROM public.claim_print_jobs('bridge', 1);
 SELECT is((SELECT id FROM metrics_reclaim), (SELECT id FROM metrics_claim),
-  'the expired job is reclaimed');                                                        -- 6
+  'the expired job can be reclaimed only after staff authorise reprint');                                                        -- 6
 
 -- Successful ack -----------------------------------------------------------
 SELECT public.ack_print_job((SELECT id FROM metrics_reclaim), true, NULL,
@@ -73,7 +81,7 @@ SELECT is((SELECT (public.get_print_job_metrics(now() - interval '1 hour'))->'ev
 SELECT is((SELECT (public.get_print_job_metrics(now() - interval '1 hour'))->'events'->>'lease_expired'),
   '1', 'metrics count the expired lease');                                                -- 12
 SELECT is((SELECT (public.get_print_job_metrics(now() - interval '1 hour'))->'events'->>'retried'),
-  '1', 'metrics count the manual retry');                                                 -- 13
+  '2', 'metrics count the two manual retries');                                                 -- 13
 SELECT is((SELECT (public.get_print_job_metrics(now() - interval '1 hour'))->'jobs'->>'failed'),
   '0', 'the retried job is no longer counted as failed');                                 -- 14
 SELECT ok((public.get_print_job_metrics(now() - interval '1 hour'))->>'oldest_pending_age_seconds' IS NOT NULL,

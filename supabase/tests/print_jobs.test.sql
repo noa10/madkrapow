@@ -66,17 +66,21 @@ SELECT is((SELECT count(*) FROM first_claim WHERE status = 'printing' AND attemp
 SELECT is((SELECT count(*) FROM public.claim_print_jobs('staff', 10)), 0::bigint,
   'a second channel cannot claim leased jobs');                                          -- 17
 
--- Expired lease release ----------------------------------------------------
+-- Expired lease requires physical review -----------------------------------
+CREATE TEMP TABLE expired_job AS
+SELECT id FROM first_claim WHERE job_type = 'kitchen_docket' LIMIT 1;
 UPDATE public.print_jobs SET locked_until = now() - interval '1 minute'
-WHERE id = (SELECT id FROM first_claim WHERE job_type = 'kitchen_docket' LIMIT 1);
+WHERE id = (SELECT id FROM expired_job);
+SELECT is((SELECT count(*) FROM public.claim_print_jobs('staff', 10)), 0::bigint,
+  'an expired lease is parked, not automatically reclaimed');                          -- 18
+SELECT public.resolve_uncertain_print_job((SELECT id FROM expired_job), 'reprint',
+  (SELECT updated_at FROM public.print_jobs WHERE id = (SELECT id FROM expired_job)));
 CREATE TEMP TABLE reclaimed AS SELECT * FROM public.claim_print_jobs('staff', 10);
-SELECT is((SELECT count(*) FROM reclaimed), 1::bigint,
-  'an expired lease is released and reclaimable');                                       -- 18
-SELECT is((SELECT attempts FROM reclaimed), 2,
-  'reclaiming increments attempts');                                                     -- 19
+SELECT is((SELECT attempts FROM reclaimed), 1,
+  'an explicit reprint begins a new retry budget');                                     -- 19
 SELECT isnt((SELECT claim_token FROM reclaimed),
   (SELECT claim_token FROM first_claim WHERE id = (SELECT id FROM reclaimed)),
-  'reclaiming rotates the claim token');                                                 -- 20
+  'a reviewed reprint receives a new claim token');                                      -- 20
 
 -- Ack ownership ------------------------------------------------------------
 SELECT is((SELECT (public.ack_print_job((SELECT id FROM reclaimed LIMIT 1), true, NULL,

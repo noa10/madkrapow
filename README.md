@@ -16,6 +16,10 @@ The web back office and merchant app provide order lists and kitchen views, stat
 
 GrabFood integration includes order ingestion and lifecycle handling, menu mapping and availability controls, and reconciliation routes. It requires partner configuration; mock mode is available for development. See the [GrabFood integration guide](docs/grabfood-integration.md). The optional [print bridge](scripts/print-bridge/README.md) runs on the restaurant network and sends ESC/POS jobs to a thermal printer; its guide describes retry and manual reprint limitations.
 
+### Offline counter sales
+
+The web POS and merchant app can journal new cash sales using a previously prepared register and cached menu. Reconnection sends the same transaction ID, not a new sale. Local printing needs a configured printer; a lost print acknowledgement requires staff review. QR and settlement of existing orders stay online. See the [outage, rollout and acceptance runbook](docs/runbooks/offline-pos.md) before enabling this workflow.
+
 ## Delivery and payment operations
 
 Delivery checkout obtains a Lalamove quote. Payment finalization attempts to book ASAP delivery; scheduled deliveries are queued for the scheduled dispatch endpoint, which needs an appropriately configured scheduler. Booking failures require operator attention. Customer tracking can show delivery status, driver information and a provider link when supplied. Lalamove and payment providers, webhooks, store settings and any scheduler must be configured for these flows to work.

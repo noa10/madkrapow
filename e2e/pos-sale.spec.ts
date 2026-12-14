@@ -43,6 +43,10 @@ test('Review sale preserves taps and cart contents without charging during swipe
   }
 
   await trigger.tap()
+  const instructions = dialog.getByLabel('Special instructions for this order')
+  await instructions.fill('No cutlery')
+  await pull(instructions, 120)
+  await expect(dialog).toBeVisible()
   await plus.evaluate(button => {
     document.addEventListener('touchstart', event => {
       const { clientX, clientY, identifier } = (event as TouchEvent).touches[0]
@@ -65,6 +69,7 @@ test('Review sale preserves taps and cart contents without charging during swipe
   await expect(dialog).toBeHidden()
   await trigger.tap()
   await expect(plus).toBeVisible()
+  await expect(instructions).toHaveValue('No cutlery')
   await expect(charge).toHaveText('Charge RM 25.00')
   await expect(page.locator('output')).toHaveText('0')
 })

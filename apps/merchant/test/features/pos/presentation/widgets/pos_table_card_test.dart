@@ -148,32 +148,40 @@ void main() {
     );
   });
 
-  testWidgets('expanding a ticket reveals its dishes', (tester) async {
-    await _pump(
-      tester,
-      summarizeTable(_table, [
-        _order(
-          items: const [
-            PosOrderItem(
-              id: 'i1',
-              name: 'Nasi Goreng',
-              quantity: 2,
-              lineTotalCents: 2500,
-              notes: 'no onions',
-              modifiers: [
-                PosOrderItemModifier(name: 'Extra egg', priceDeltaCents: 200),
-              ],
-            ),
+  testWidgets('expanding a counter ticket separates order and dish notes', (
+    tester,
+  ) async {
+    final order = PosOpenOrder.fromJson({
+      'id': 'o1',
+      'display_code': 'MK-001',
+      'status': 'paid',
+      'total_cents': 2500,
+      'table_id': 't1',
+      'delivery_type': 'dine_in',
+      'source': 'counter',
+      'notes': 'Bring both dishes together',
+      'order_items': [
+        {
+          'id': 'i1',
+          'menu_item_name': 'Nasi Goreng',
+          'quantity': 2,
+          'line_total_cents': 2500,
+          'notes': 'no onions',
+          'order_item_modifiers': [
+            {'modifier_name': 'Extra egg', 'modifier_price_delta_cents': 200},
           ],
-        ),
-      ]),
-    );
-
+        },
+      ],
+    });
+    await _pump(tester, summarizeTable(_table, [order]));
     expect(find.text('2× Nasi Goreng'), findsNothing);
+    expect(find.text('Bring both dishes together'), findsNothing);
 
     await tester.tap(find.byTooltip('View items'));
     await tester.pump();
 
+    expect(find.text('Special instructions:'), findsOneWidget);
+    expect(find.text('Bring both dishes together'), findsOneWidget);
     expect(find.text('2× Nasi Goreng'), findsOneWidget);
     expect(find.textContaining('Extra egg'), findsOneWidget);
     expect(find.text('“no onions”'), findsOneWidget);

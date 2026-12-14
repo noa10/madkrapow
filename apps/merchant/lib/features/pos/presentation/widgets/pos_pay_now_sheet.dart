@@ -17,6 +17,7 @@ Future<bool> showPosPayNowSheet(
   required int amountCents,
   required String label,
   required Future<String?> Function() onConfirm,
+  String orderNotes = '',
   bool outcomeUncertain = false,
   bool localCash = false,
 }) async {
@@ -36,6 +37,7 @@ Future<bool> showPosPayNowSheet(
       method: method,
       amountCents: amountCents,
       label: label,
+      orderNotes: orderNotes,
       onConfirm: onConfirm,
       outcomeUncertain: outcomeUncertain,
       localCash: localCash,
@@ -49,6 +51,7 @@ class _PosPayNowSheet extends StatefulWidget {
     required this.method,
     required this.amountCents,
     required this.label,
+    required this.orderNotes,
     required this.onConfirm,
     required this.outcomeUncertain,
     required this.localCash,
@@ -57,6 +60,7 @@ class _PosPayNowSheet extends StatefulWidget {
   final PosPaymentMethod method;
   final int amountCents;
   final String label;
+  final String orderNotes;
   final Future<String?> Function() onConfirm;
   final bool outcomeUncertain;
   final bool localCash;
@@ -183,6 +187,11 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                 ],
               ),
               const SizedBox(height: 12),
+              if (widget.orderNotes.isNotEmpty) ...[
+                const Text('Special instructions:'),
+                Text(widget.orderNotes),
+                const SizedBox(height: 12),
+              ],
               if (_isCash)
                 Column(
                   children: [

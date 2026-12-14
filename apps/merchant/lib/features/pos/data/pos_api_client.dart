@@ -174,6 +174,7 @@ class PosApiClient {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) async {
     final json = await _send(
@@ -186,6 +187,7 @@ class PosApiClient {
         tableId: tableId,
         pax: pax,
         customerName: customerName,
+        orderNotes: orderNotes,
         includeCutlery: includeCutlery,
       ),
     );

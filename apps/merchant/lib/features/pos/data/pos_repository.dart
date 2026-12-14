@@ -75,7 +75,7 @@ class PosRepository {
   /// Dine-in cards expand to show dishes; take-away rows do not, so the embed
   /// is only requested where it is rendered.
   static const _orderColumnsWithItems =
-      '$_orderColumns, payments(raw), order_items(id, menu_item_name, '
+      '$_orderColumns, notes, payments(raw), order_items(id, menu_item_name, '
       'quantity, line_total_cents, notes, '
       'order_item_modifiers(modifier_name, modifier_price_delta_cents))';
 
@@ -435,6 +435,7 @@ class PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) => _apiClient.createOrder(
     items: items,
@@ -443,6 +444,7 @@ class PosRepository {
     tableId: tableId,
     pax: pax,
     customerName: customerName,
+    orderNotes: orderNotes,
     includeCutlery: includeCutlery,
   );
 

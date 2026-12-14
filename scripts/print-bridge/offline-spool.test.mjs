@@ -56,6 +56,24 @@ afterEach(async () => {
   for (const dispose of disposables.splice(0).reverse()) await dispose()
 })
 describe('authenticated local offline print bridge', () => {
+  it('validates and binds whole-order instructions to the snapshot, keeping note-free tickets compatible', async () => {
+    const printed = []
+    const { url } = await bridgeFor(makeDir(), {}, { printer: async (bytes) => { printed.push(Buffer.from(bytes).toString('ascii')) } })
+    for (const order_note of [true, 'A'.repeat(501)]) {
+      expect((await post(url, { ...order, order_note })).status).toBe(400)
+    }
+    expect((await post(url)).status).toBe(200)
+    expect(await (await post(url, { ...order, order_note: '  ' })).json()).toMatchObject({ duplicate: true })
+    expect(printed[0]).not.toContain('Special instructions')
+    const ticket = { ...order, type: 'kitchen_docket', order_note: 'Pack separately\nSauce on side',
+      items: [{ ...order.items[0], item_note: 'Less rice' }] }
+    expect((await post(url, ticket)).status).toBe(200)
+    expect((await post(url, { ...ticket, order_note: 'Changed' })).status).toBe(409)
+    expect(printed).toHaveLength(2)
+    expect(printed[1]).toContain('Special instructions:\nPack separately\nSauce on side')
+    expect(printed[1]).toContain('Note: Less rice')
+  })
+
   it('sends valid offline receipt and kitchen bytes over loopback TCP, without cloud fetch or duplicate sends', async () => {
     const printed = []
     const printer = net.createServer({ allowHalfOpen: true }, (socket) => {

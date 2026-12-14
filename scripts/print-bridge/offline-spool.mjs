@@ -26,6 +26,10 @@ export function parseOfflineJob(body) {
     throw new OfflineInputError('Invalid sale date')
   }
   if (!Array.isArray(items) || !items.length || items.length > 100) throw new OfflineInputError('Invalid print items')
+  if (body.order_note !== undefined && (typeof body.order_note !== 'string' || body.order_note.length > 500)) {
+    throw new OfflineInputError('Invalid order instructions')
+  }
+  const orderNote = body.order_note?.trim()
   if ((reprint !== undefined && typeof reprint !== 'boolean') ||
     (reprint === true && (typeof recovery_id !== 'string' || !UUID.test(recovery_id))) ||
     (reprint !== true && recovery_id !== undefined)) {
@@ -36,6 +40,8 @@ export function parseOfflineJob(body) {
     type,
     occurred_at: new Date(occurred_at).toISOString(),
     order_type,
+    // Preserve the exact old snapshot hash for tickets without instructions.
+    ...(orderNote ? { order_note: orderNote } : {}),
     items: items.map((item) => {
       if (!item || !plain(item.name, 200) || !Number.isInteger(item.quantity) || item.quantity < 1 ||
         item.quantity > 999 || !money(item.unit_price_cents) ||
@@ -200,6 +206,10 @@ export function offlinePrintBytes(snapshot, { offlineStoreName = 'MAD KRAPOW', o
       ...(receipt && item.line_total_cents !== null ? [`  RM ${(item.line_total_cents / 100).toFixed(2)}`] : []),
     ]),
     '-'.repeat(width),
+    ...(snapshot.order_note ? [
+      'Special instructions:',
+      ...snapshot.order_note.split(/\r\n?|\n/).flatMap((line) => wrap(line, width)),
+    ] : []),
     ...(receipt ? [`CASH TOTAL: RM ${(snapshot.total_cents / 100).toFixed(2)}`] : []),
     'Cloud sync may be pending',
     '',

@@ -122,6 +122,7 @@ class OfflinePosService extends ChangeNotifier {
     required String customerName,
     required bool includeCutlery,
     required bool printLocally,
+    String? orderNotes,
     String? tableId,
     String? tableLabel,
     int? pax,
@@ -155,6 +156,7 @@ class OfflinePosService extends ChangeNotifier {
             tableId: tableId,
             pax: pax,
             customerName: customerName,
+            orderNotes: orderNotes,
             includeCutlery: includeCutlery,
           ),
           'idempotency_key': id,
@@ -411,6 +413,13 @@ List<int> buildOfflinePrint(
     final notes = clean(line['notes']);
     if (notes.isNotEmpty) text.writeln('  Note: $notes');
     if (!isKitchen) text.writeln(price(line['line_total_cents'] as int));
+  }
+  final orderNotes = sale.body['notes'];
+  if (orderNotes is String && orderNotes.isNotEmpty) {
+    text.writeln('Special instructions:');
+    for (final line in orderNotes.split(RegExp(r'\r\n?|\n'))) {
+      text.writeln(clean(line));
+    }
   }
   if (sale.body['include_cutlery'] == true) text.writeln('Include cutlery');
   if (!isKitchen) text.writeln('Cash paid: ${price(sale.totalCents)}');

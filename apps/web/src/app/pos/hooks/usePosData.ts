@@ -34,7 +34,7 @@ const POS_ORDER_COLUMNS =
   'id, display_code, status, total_cents, created_at, customer_name, pax, table_id, table_label, delivery_type, source'
 
 /** Dine-in cards expand to show the dishes; take-away rows do not, so skip the payload there. */
-const POS_ORDER_COLUMNS_WITH_ITEMS = `${POS_ORDER_COLUMNS}, order_items(id, menu_item_name, quantity, line_total_cents, notes, order_item_modifiers(modifier_name, modifier_price_delta_cents))`
+const POS_ORDER_COLUMNS_WITH_ITEMS = `${POS_ORDER_COLUMNS}, notes, order_items(id, menu_item_name, quantity, line_total_cents, notes, order_item_modifiers(modifier_name, modifier_price_delta_cents))`
 
 /**
  * Data for the counter POS: the sellable menu, the active floor plan and the

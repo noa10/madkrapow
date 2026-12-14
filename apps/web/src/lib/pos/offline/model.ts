@@ -8,6 +8,8 @@ export interface PosCashDraft {
   table_id?: string
   pax?: number
   customer_name?: string
+  /** Whole-order instructions, distinct from individual dishes' notes. */
+  notes?: string
   include_cutlery: boolean
 }
 

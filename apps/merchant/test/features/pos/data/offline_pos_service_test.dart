@@ -86,6 +86,7 @@ void main() {
         cart: cart,
         orderType: PosOrderType.takeAway,
         customerName: 'Fixture customer',
+        orderNotes: '  Pack separately\nRing bell  ',
         includeCutlery: true,
         printLocally: true,
       );
@@ -141,6 +142,7 @@ void main() {
 
       clock = clock.add(const Duration(minutes: 5));
       final recovered = await after.confirmTender(id, recovering: true);
+      expect(recovered.body['notes'], 'Pack separately\nRing bell');
       expect(recovered.body['sold_at'], '2026-12-13T15:59:58.000Z');
       expect(recovered.state, OfflineSaleState.pending);
       await expectLater(after.discardUnpaidDraft(draft), throwsStateError);
@@ -156,6 +158,7 @@ void main() {
       bool loseResponse = true;
       Future<String> server(OfflinePosSale sale) async {
         attempts.add(jsonEncode(sale.body));
+        expect(sale.body['notes'], 'Pack separately\nRing bell');
         if (!network) throw const SocketException('WAN disconnected');
         final code = committed.putIfAbsent(sale.id, () => 'MK-42');
         if (loseResponse) {
@@ -172,6 +175,13 @@ void main() {
       expect(printed, hasLength(2));
       expect(utf8.decode(printed.first).contains('RM 25.00'), isTrue);
       expect(utf8.decode(printed.last).contains('KITCHEN DOCKET'), isTrue);
+      for (final slip in printed) {
+        expect(utf8.decode(slip), contains('Note: No spoon'));
+        expect(
+          utf8.decode(slip),
+          contains('Special instructions:\nPack separately\nRing bell'),
+        );
+      }
       await before.syncPending();
       expect(before.sourceUnreachable, isTrue);
       expect(committed, isEmpty);
@@ -196,6 +206,7 @@ void main() {
       expect(synced.state, OfflineSaleState.synced);
       expect(synced.serverCode, 'MK-42');
       expect(synced.body.containsKey('customer_name'), isFalse);
+      expect(synced.body.containsKey('notes'), isFalse);
       expect(synced.lines, isEmpty);
     },
   );
@@ -261,11 +272,13 @@ void main() {
         orderType: PosOrderType.takeAway,
         paymentMethod: PosPaymentMethod.qrPay,
         customerName: 'Fixture QR',
+        orderNotes: '  Sauce on side  ',
         includeCutlery: false,
         printLocally: true, // QR cannot take local print ownership.
       );
       expect(draft.body['print_locally'], isFalse);
       expect(draft.body['payment_method'], 'qr_pay');
+      expect(draft.body['notes'], 'Sauce on side');
       final paid = await before.confirmTender(id);
       expect(paid.printJobs, isEmpty);
       final frozen = jsonEncode(paid.body);

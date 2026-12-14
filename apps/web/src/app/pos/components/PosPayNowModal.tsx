@@ -11,6 +11,7 @@ interface PosPayNowModalProps {
   method: PosPaymentMethod
   amountCents: number
   label?: string
+  orderNotes?: string
   busy: boolean
   /** Server-side failure from the last attempt; stays visible so it is not missed. */
   error?: string | null
@@ -35,6 +36,7 @@ export function PosPayNowModal({
   method,
   amountCents,
   label,
+  orderNotes,
   busy,
   error,
   onClose,
@@ -102,6 +104,12 @@ export function PosPayNowModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {orderNotes && (
+          <p className="mt-3 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+            <strong>Special instructions: </strong>{orderNotes}
+          </p>
+        )}
 
         {isCash ? (
           <div className="mt-4 space-y-3">

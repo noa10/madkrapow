@@ -31,6 +31,8 @@ const baseProps = {
   onPaxChange: noop,
   customerName: 'Walk-in',
   onCustomerNameChange: noop,
+  orderNotes: '',
+  onOrderNotesChange: noop,
   pendingTarget: null,
   onCollectUnpaid: noop,
   cart: [],
@@ -51,6 +53,17 @@ function render(overrides: Record<string, unknown> = {}): string {
     createElement(PosSalePanel, { ...baseProps, ...overrides })
   )
 }
+
+describe('PosSalePanel whole-order instructions', () => {
+  it.each(['take_away', 'dine_in'])('offers editable, customer-visible order instructions for %s', (orderType) => {
+    const html = render({ orderType, orderNotes: 'A & B <mild>' })
+    expect(html).toContain('Special instructions for this order')
+    expect(html).toContain('Printed on the receipt and kitchen docket.')
+    expect(html).toContain('A &amp; B &lt;mild&gt;')
+    expect(html).toMatch(/<textarea[^>]+maxLength="500"/i)
+    expect(html).toContain('Clear')
+  })
+})
 
 describe('PosSalePanel cutlery choice', () => {
   it('offers an include-cutlery checkbox', () => {

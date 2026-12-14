@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -82,6 +83,7 @@ class _PendingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) => pending.future;
 }
@@ -97,6 +99,7 @@ class _FailingOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) async {
     calls++;
@@ -109,6 +112,8 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
 
   final String? orderStatus;
   bool? lastIncludeCutlery;
+  String? lastOrderNotes;
+  List<Map<String, dynamic>>? lastItems;
 
   @override
   Future<PosCreateOrderResult> createOrder({
@@ -118,9 +123,12 @@ class _SuccessfulOrderRepository extends Fake implements PosRepository {
     String? tableId,
     int? pax,
     String? customerName,
+    String? orderNotes,
     bool includeCutlery = false,
   }) async {
     lastIncludeCutlery = includeCutlery;
+    lastOrderNotes = orderNotes;
+    lastItems = items;
     return PosCreateOrderResult(
       orderId: 'o1',
       orderNumber: 'MK-1',
@@ -224,11 +232,15 @@ void main() {
       container.read(posSaleProvider.notifier)
         ..setOrderType(PosOrderType.takeAway)
         ..setCustomerName('Fixture')
-        ..addItem(_item);
+        ..addItem(_item, notes: 'Dish only note');
       await tester.pump();
+      final orderNotesField = find.byKey(const Key('pos-order-notes'));
+      await tester.enterText(orderNotesField, '  Pack separately  ');
       await tester.tap(find.text('Charge RM 12.50'));
       await tester.pumpAndSettle();
       expect(store.data.values.single.state, OfflineSaleState.awaitingCash);
+      expect(store.data.values.single.body['notes'], 'Pack separately');
+      expect(find.text('Pack separately'), findsOneWidget);
       expect(localPrints, isEmpty);
 
       await tester.tap(find.text('Cash received'));
@@ -236,12 +248,91 @@ void main() {
       expect(store.data.values.single.state, OfflineSaleState.pending);
       expect(container.read(posSaleProvider).cart, isEmpty);
       expect(localPrints, hasLength(2));
+      for (final slip in localPrints) {
+        expect(
+          ascii.decode(slip),
+          contains('Special instructions:\nPack separately'),
+        );
+        expect(ascii.decode(slip), contains('Note: Dish only note'));
+      }
+      expect(
+        tester.widget<TextField>(orderNotesField).controller!.text,
+        isEmpty,
+      );
       expect(find.textContaining('1 pending or needs review'), findsOneWidget);
       await tester.tap(find.byTooltip('Pending sales'));
       await tester.pumpAndSettle();
       expect(find.text('Cash saved locally · awaiting sync'), findsOneWidget);
+      expect(find.text('Pack separately'), findsOneWidget);
     },
   );
+
+  for (final edit in ['unchanged', 'edited', 'reverted', 'replaced']) {
+    testWidgets('recovered payment handles a $edit sale draft', (tester) async {
+      final store = _FixturePosStore();
+      final service = OfflinePosService(
+        store: store,
+        staffId: 'cashier',
+        createId: () => '109b10cc-426b-4391-b350-657dd6e7730f',
+        isCurrentSession: () => true,
+        sendSale: (_) async => throw const SocketException('Test offline'),
+        sendPrint: (_) async {},
+      );
+      final container = await _pumpTakeAwaySale(
+        tester,
+        _SpyPosRepository(),
+        service: service,
+      );
+      final notes = find.byKey(const Key('pos-order-notes'));
+      await tester.enterText(notes, 'Original instructions');
+      await tester.tap(find.text('Charge RM 12.50'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      if (edit == 'replaced') {
+        final messenger = ScaffoldMessenger.of(
+          tester.element(find.byType(PosScreen)),
+        );
+        messenger.removeCurrentSnackBar();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Clear'));
+        await tester.pump();
+        container.read(posSaleProvider.notifier)
+          ..setCustomerName('Another customer')
+          ..addItem(_item);
+        await tester.pump();
+        await tester.enterText(notes, 'Different new sale');
+      } else if (edit == 'edited' || edit == 'reverted') {
+        await tester.enterText(notes, 'Edited instructions');
+        if (edit == 'reverted') {
+          await tester.enterText(notes, 'Original instructions');
+        }
+      }
+      await tester.tap(find.byTooltip('Pending sales'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cash was collected'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Record received payment'));
+      await tester.pumpAndSettle();
+
+      final saved = store.data.values.single;
+      expect(saved.state, OfflineSaleState.pending);
+      expect(saved.body['notes'], 'Original instructions');
+      final expectedNotes = switch (edit) {
+        'edited' => 'Edited instructions',
+        'reverted' => 'Original instructions',
+        'replaced' => 'Different new sale',
+        _ => '',
+      };
+      final active = container.read(posSaleProvider);
+      expect(active.orderNotes, expectedNotes);
+      expect(active.cart, edit == 'unchanged' ? isEmpty : hasLength(1));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(notes).controller!.text, expectedNotes);
+    });
+  }
 
   testWidgets(
     'starting a table order asks before discarding an existing sale',
@@ -844,6 +935,46 @@ void main() {
     expect(container.read(posSaleProvider).selectedTableId, isNull);
   });
 
+  testWidgets('closing a table warns before clearing a notes-only draft', (
+    tester,
+  ) async {
+    final container = await _pumpTakeAwaySale(
+      tester,
+      _ClosingRepository(),
+      board: PosBoardData(tables: const [_table], openOrders: [_paidDineIn()]),
+    );
+    container.read(posSaleProvider.notifier)
+      ..resetSale()
+      ..setOrderType(PosOrderType.dineIn)
+      ..selectTable('t1');
+    await tester.pump();
+    final notes = find.byKey(const Key('pos-order-notes'));
+    await tester.enterText(notes, 'Keep this instruction');
+    await tester.tap(find.text('Tables'));
+    await tester.pumpAndSettle();
+    final close = find.widgetWithText(FilledButton, 'Close table');
+
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('unsent special instructions'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(posSaleProvider).cart, isEmpty);
+    expect(container.read(posSaleProvider).orderNotes, 'Keep this instruction');
+
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: close),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(posSaleProvider).selectedTableId, isNull);
+    expect(container.read(posSaleProvider).orderNotes, isEmpty);
+    await tester.tap(find.text('Sale'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(notes).controller!.text, isEmpty);
+  });
+
   testWidgets('a take-away completed at payment reads as completed', (
     tester,
   ) async {
@@ -881,6 +1012,36 @@ void main() {
     expect(repository.lastIncludeCutlery, isTrue);
   });
 
+  testWidgets(
+    'dine-in order instructions reach checkout and do not carry over',
+    (tester) async {
+      final repository = _SuccessfulOrderRepository();
+      final container = await _pumpTakeAwaySale(tester, repository);
+      container.read(posSaleProvider.notifier)
+        ..setOrderType(PosOrderType.dineIn)
+        ..selectTable('t1');
+      await tester.pump();
+      final notes = find.byKey(const Key('pos-order-notes'));
+      await tester.ensureVisible(notes);
+      await tester.enterText(notes, 'Serve together');
+      await _submitCashSale(tester);
+      expect(repository.lastOrderNotes, 'Serve together');
+      expect(tester.widget<TextField>(notes).controller!.text, isEmpty);
+      ScaffoldMessenger.of(
+        tester.element(find.byType(PosScreen)),
+      ).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      container
+          .read(posSaleProvider.notifier)
+          .addItem(_item, notes: 'No spoon');
+      await tester.pump();
+      await _submitCashSale(tester);
+      expect(repository.lastOrderNotes, isEmpty);
+      expect(repository.lastItems!.single['notes'], 'No spoon');
+    },
+  );
+
   testWidgets('cutlery stays off when the cashier does not opt in', (
     tester,
   ) async {
@@ -895,21 +1056,27 @@ void main() {
 
 Future<ProviderContainer> _pumpTakeAwaySale(
   WidgetTester tester,
-  PosRepository repository,
-) async {
+  PosRepository repository, {
+  OfflinePosService? service,
+  PosBoardData board = const PosBoardData(tables: [_table], openOrders: []),
+}) async {
   tester.view.physicalSize = const Size(1200, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
     overrides: [
-      offlinePosServiceProvider.overrideWith((ref) => null),
+      offlinePosServiceProvider.overrideWith((ref) => service),
       staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
       posRepositoryProvider.overrideWith((ref) => repository),
       posRealtimeWatcherProvider.overrideWith((ref) {}),
       posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
-      posBoardProvider.overrideWith(
-        (ref) async => const PosBoardData(tables: [_table], openOrders: []),
-      ),
+      posBoardProvider.overrideWith((ref) async => board),
+      if (service != null)
+        offlinePosConnectivityProvider.overrideWith(
+          (ref) => Stream.value(false),
+        ),
+      if (service != null)
+        printerSettingsStoreProvider.overrideWithValue(_EnabledPrinter()),
       posMenuProvider.overrideWith(
         (ref) async => const PosMenuData(
           categories: [],

@@ -102,6 +102,7 @@ export async function submitOfflinePrint(
         total_cents: sale.request.expected_total_cents,
         order_type: sale.request.order_type === 'dine_in' ? 'dine_in' : 'takeaway',
         customer_name: sale.request.customer_name,
+        order_note: sale.request.notes,
         table_label: sale.tableLabel,
         include_cutlery: sale.request.include_cutlery,
         ...(recoveryId ? { reprint: true, recovery_id: recoveryId } : {}),
@@ -120,6 +121,8 @@ export function fillBrowserPrint(popup: Window, sale: PosLocalSale, type: PosPri
   const title = type === 'receipt' ? 'Cash receipt' : 'Kitchen docket'
   popup.document.title = title
   const content = popup.document.createElement('pre')
+  content.style.whiteSpace = 'pre-wrap'
+  content.style.overflowWrap = 'anywhere'
   const money = (value: number) => `RM ${(value / 100).toFixed(2)}`
   content.textContent = [
     'MAD KRAPOW',
@@ -133,6 +136,7 @@ export function fillBrowserPrint(popup: Window, sale: PosLocalSale, type: PosPri
       ...line.modifiers.map((modifier) => `  + ${modifier}`),
       ...(line.item_note ? [`  Note: ${line.item_note}`] : []),
     ]),
+    ...(sale.request?.notes ? ['Special instructions:', sale.request.notes] : []),
     ...(type === 'receipt' ? [`Total: ${money(sale.draft.expected_total_cents)}`, 'Payment: Cash'] : []),
   ].filter(Boolean).join('\n')
   popup.document.body.replaceChildren(content)

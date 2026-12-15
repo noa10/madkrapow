@@ -13,8 +13,9 @@ export type TelegramPickup = {
   status: string
   stripe_session_id: string | null
   total_cents: number
+  created_at?: string
 }
-type Candidate = Omit<TelegramPickup, 'id'> & { order_id: string; created_at: string }
+type Candidate = Omit<TelegramPickup, 'id' | 'created_at'> & { order_id: string; created_at: string }
 type Reason = 'environment' | 'link-mismatch' | 'paid-order-cancelled' | 'payment-incomplete' |
   'missing-payment-intent' | 'payment-finalization' | 'release-conflict' | 'processor-unavailable' |
   'payment-needs-review'
@@ -27,19 +28,21 @@ export class TelegramReconciliationWarning extends Error {
   }
 }
 
+const UNLINKED_RESERVATION_TTL_MS = 30 * 60_000
+const PENDING_REVIEW_AGE_MS = 2 * 60 * 60_000
 const completedOrder = (status: string) => ['preparing', 'ready', 'picked_up', 'delivered'].includes(status)
 function intentFrom(payment: Stripe.Checkout.Session) {
   return typeof payment.payment_intent === 'string' ? payment.payment_intent : payment.payment_intent?.id
 }
 
-export function assertTelegramPickupPayment(deploy: Deployment, order: TelegramPickup, payment: Stripe.Checkout.Session) {
+function assertTelegramPickupPayment(deploy: Deployment, order: TelegramPickup, payment: Stripe.Checkout.Session) {
   const meta = payment.metadata
   const binding = telegramPickupBinding()
   if (payment.livemode !== deploy.livemode || !binding ||
       meta?.bot_pickup !== 'telegram_v1' || meta.pilot_binding !== binding) {
     throw new TelegramReconciliationWarning('environment')
   }
-  if (!order.bot_session_id || !order.stripe_session_id || order.stripe_session_id !== payment.id ||
+  if (!order.bot_session_id || !payment.id ||
       !Number.isSafeInteger(payment.amount_total) || order.total_cents !== payment.amount_total ||
       payment.currency !== 'myr' || payment.mode !== 'payment' || meta?.platform !== 'telegram' ||
       meta?.order_id !== order.id || (order.customer_id && meta?.customer_id !== order.customer_id)) {
@@ -65,6 +68,16 @@ export async function reconcileTelegramPayment(
   const deploy = telegramDeployment()
   if (!deploy) throw new TelegramReconciliationWarning('environment')
   assertTelegramPickupPayment(deploy, order, payment)
+
+  // A checkout created before local reservation cleanup can expire later.
+  // Its URL was never returned. A verified terminal unpaid event needs no write.
+  if (order.stripe_session_id === null && order.status === 'cancelled' && order.customer_id &&
+      eventType === 'checkout.session.expired' && payment.status === 'expired' &&
+      payment.payment_status === 'unpaid' && order.created_at &&
+      Date.now() - Date.parse(order.created_at) >= UNLINKED_RESERVATION_TTL_MS) {
+    return 'duplicate'
+  }
+  if (order.stripe_session_id !== payment.id) throw new TelegramReconciliationWarning('link-mismatch')
 
   if (payment.payment_status === 'paid') {
     if (order.status === 'cancelled') throw new TelegramReconciliationWarning('paid-order-cancelled')
@@ -120,6 +133,17 @@ export async function recordTelegramPickupIssue(db: Database, orderId: string, r
   }
 }
 
+async function clearRecoveredProcessorIssue(db: Database, orderId: string, binding: string) {
+  try {
+    const { error } = await db.rpc('clear_telegram_pickup_processor_issue', {
+      p_order_id: orderId, p_binding: binding,
+    })
+    if (error) console.warn('[Telegram pickup reconciliation] Processor issue not cleared', { orderId })
+  } catch {
+    console.warn('[Telegram pickup reconciliation] Processor issue not cleared', { orderId })
+  }
+}
+
 export async function runTelegramPickupReconciliation(db: Database, now = Date.now()) {
   const deploy = telegramDeployment()
   const binding = telegramPickupBinding()
@@ -150,7 +174,7 @@ export async function runTelegramPickupReconciliation(db: Database, now = Date.n
         if (!order.stripe_session_id) {
           // A link cannot reach the user until attach_bot_pickup succeeds. Its
           // sibling release RPC only succeeds while the Stripe ID is still NULL.
-          if (!Number.isFinite(age) || age < 30 * 60_000) { result.pending++; return }
+          if (!Number.isFinite(age) || age < UNLINKED_RESERVATION_TTL_MS) { result.pending++; return }
           await releaseTelegramPickup(db, order)
           result.released++
           await recordTelegramPickupIssue(db, order.id, null)
@@ -159,11 +183,14 @@ export async function runTelegramPickupReconciliation(db: Database, now = Date.n
         const payment = await stripe.checkout.sessions.retrieve(order.stripe_session_id, { expand: ['payment_intent'] })
         const outcome = await reconcileTelegramPayment(db, order, payment)
         result[outcome]++
-        if (outcome === 'pending' && age > 2 * 60 * 60_000) {
+        if (outcome === 'pending' && age > PENDING_REVIEW_AGE_MS) {
           result.alerts.push({ orderId: order.id, reason: 'payment-needs-review' })
           await recordTelegramPickupIssue(db, order.id, 'payment-needs-review')
         } else if (outcome !== 'pending') {
           await recordTelegramPickupIssue(db, order.id, null)
+        } else if (age >= 0 && age < PENDING_REVIEW_AGE_MS &&
+            payment.status === 'open' && payment.payment_status === 'unpaid') {
+          await clearRecoveredProcessorIssue(db, order.id, binding)
         }
       } catch (error) {
         const reason = error instanceof TelegramReconciliationWarning ? error.reason : 'processor-unavailable'

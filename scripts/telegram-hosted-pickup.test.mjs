@@ -19,7 +19,7 @@ import Stripe from 'stripe'
 const f = vi.hoisted(() => ({
   staff:'22000000-0000-4000-8000-000000000043', tasks:[], actor: 990101, account: 'acct_StagingOnly', token: '500101:' + 'X'.repeat(32),
   telegram: 'T'.repeat(48), worker: 'W'.repeat(48), signing: 'whsec_offline_only',
-  out: [], checkout: null, created: 0, replyCode: 200, email: vi.fn(), dispatch: vi.fn(),
+  out: [], checkout: null, created: 0, replyCode: 200, retrieveTimeouts: 0, email: vi.fn(), dispatch: vi.fn(),
 }))
 vi.mock('@/lib/validators/env', () => ({ env: {
   TELEGRAM_BOT_TOKEN: f.token, TELEGRAM_WEBHOOK_SECRET: f.telegram,
@@ -53,7 +53,14 @@ vi.mock('stripe', async importOriginal => {
           metadata: body.metadata }
         return f.checkout
       }
-      this.checkout.sessions.retrieve = async id => { expect(id).toBe(f.checkout.id); return f.checkout }
+      this.checkout.sessions.retrieve = async id => {
+        expect(id).toBe(f.checkout.id)
+        if (f.retrieveTimeouts > 0) {
+          f.retrieveTimeouts--
+          throw Error('Synthetic payment processor timeout')
+        }
+        return f.checkout
+      }
       this.checkout.sessions.expire = async () => { f.checkout.status='expired'; return f.checkout }
     }
   } }
@@ -139,7 +146,7 @@ beforeEach(async()=>{
   await db.exec('set role service_role')
   await all('update store_settings set pickup_enabled=true,delivery_enabled=false,telegram_bot_enabled=true,telegram_kitchen_group_chat_id=null,kitchen_lead_minutes=16,operating_hours=$1',[hours])
   await db.exec("delete from menu_items where name like 'T4 %';delete from categories where name like 'T4 %'")
-  f.out=[];f.checkout=null;f.created=0;f.replyCode=200;updateId=200
+  f.out=[];f.checkout=null;f.created=0;f.replyCode=200;f.retrieveTimeouts=0;updateId=200
   f.photoBehavior='ack';f.photoAttempts=0
   vi.stubGlobal('fetch',async(url,init)=>{
     if(url===origin+'/api/bots/telegram/webhook')return localFetch(url,init)
@@ -347,10 +354,50 @@ it('expires an old unlinked reservation while paused with no print or payment',a
   await db.exec("update orders set created_at=now()-interval '35 minutes',stripe_session_id=null")
   vi.stubEnv('TELEGRAM_PICKUP_PAUSED','true')
   expect(await (await worker('reconcile')).json()).toMatchObject({released:1})
-  expect((await row('select status from orders')).status).toBe('cancelled')
+  await asOwner("update telegram_pickup_orders set issue_code='payment_needs_review',issue_at=now()")
+  const before = await asOwner('select * from telegram_pickup_orders')
+  const notices = await asOwner('select * from telegram_pickup_outbox')
+  f.checkout.status='expired'
+  await event('checkout.session.expired')
+  await event('checkout.session.expired')
+  expect(await row('select status,stripe_session_id from orders')).toEqual({status:'cancelled',stripe_session_id:null})
+  expect(await asOwner('select * from telegram_pickup_orders')).toEqual(before)
+  expect(await asOwner('select * from telegram_pickup_outbox')).toEqual(notices)
   expect(await all('select * from payments')).toHaveLength(0)
   expect(await all('select * from print_jobs')).toHaveLength(0)
   expect((await row('select cart_json from bot_sessions')).cart_json).toHaveLength(1)
+},20_000)
+
+it('clears only processor downtime after an ordinary open unpaid checkout read',async()=>{
+  await checkout()
+  await db.exec("update orders set created_at=now()-interval '5 minutes'")
+  f.retrieveTimeouts=1
+  expect(await (await worker('reconcile')).json()).toMatchObject({ok:false,alerts:[{reason:'processor-unavailable'}]})
+  expect(await asOwner('select issue_code from telegram_pickup_orders')).toEqual([{issue_code:'processor_unavailable'}])
+  const unhealthy=await worker('health')
+  expect(unhealthy.status).toBe(503)
+  expect(await unhealthy.json()).toMatchObject({payment_issues:1})
+  expect(await (await worker('reconcile')).json()).toMatchObject({inspected:0})
+  await asOwner("update telegram_pickup_orders set checked_at=now()-interval '71 seconds'")
+  expect(await (await worker('reconcile')).json()).toMatchObject({ok:true,inspected:1,pending:1,alerts:[]})
+  expect(await asOwner('select issue_code,issue_at from telegram_pickup_orders')).toEqual([{issue_code:null,issue_at:null}])
+  const healthy=await worker('health')
+  expect(healthy.status).toBe(200)
+  expect(await healthy.json()).toMatchObject({payment_issues:0})
+  await asOwner("update telegram_pickup_orders set issue_code='link_mismatch',issue_at=now(),checked_at=null")
+  const issue=await asOwner('select issue_code,issue_at from telegram_pickup_orders')
+  f.retrieveTimeouts=1
+  expect(await (await worker('reconcile')).json()).toMatchObject({ok:false,alerts:[{reason:'processor-unavailable'}]})
+  expect(await asOwner('select issue_code,issue_at from telegram_pickup_orders')).toEqual(issue)
+  await asOwner("update telegram_pickup_orders set checked_at=now()-interval '71 seconds'")
+  expect(await (await worker('reconcile')).json()).toMatchObject({ok:true,inspected:1,pending:1,alerts:[]})
+  expect(await asOwner('select issue_code,issue_at from telegram_pickup_orders')).toEqual(issue)
+  expect((await worker('health')).status).toBe(503)
+  expect(await row(`select
+    has_function_privilege('anon','public.clear_telegram_pickup_processor_issue(uuid,text)','EXECUTE') as anon,
+    has_function_privilege('authenticated','public.clear_telegram_pickup_processor_issue(uuid,text)','EXECUTE') as authenticated,
+    has_function_privilege('service_role','public.clear_telegram_pickup_processor_issue(uuid,text)','EXECUTE') as service_role
+  `)).toEqual({anon:false,authenticated:false,service_role:true})
 },20_000)
 
 it.each(['checkout.session.expired','checkout.session.async_payment_failed'])('returns the unpaid cart on %s, including replay',async(type)=>{

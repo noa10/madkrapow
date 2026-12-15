@@ -33,8 +33,8 @@ See [example settings](../../apps/web/.env.example). In a secure operator enviro
 These migrations target an installation on the pre-pickup master schema. An earlier **private rehearsal** may have used the same migration timestamps with different SQL and a different event function signature. Do not point this code at that database or mark those versions as re-applied. For rehearsal, start with a fresh isolated database and replay the exact reviewed migrations. For retained data, stop and prepare a separately reviewed forward migration and restore test first.
 
 1. Back up with roles, policies, grants and functions intact; rehearse a restore in isolation. Do not use a privileges-stripped restore or assume a POS-only repair script covers bots. Revoke access to restored workers/keys and keep print and messaging disconnected. Never point a restored staging copy at live endpoints.
-2. Apply the repository migrations in order. In particular: [session and cart](../../supabase/migrations/20261214183000_bot_pickup_pilot.sql), [short code](../../supabase/migrations/20261215001000_bot_checkout_display_code.sql), then [hosted operations](../../supabase/migrations/20261215012000_telegram_pickup_operations.sql). Ensure the PostgREST schema cache and migration log are current. The last migration creates **no** installation.
-3. Check the actual roles, RLS and permissions. The following read-only smoke query expects all columns false for anon and authenticated, only `installation_read` and `worker_claim` true for service_role. Check the full set of functions and grants in the migrations, including the existing event/session RPCs and lack of direct ledger and outbox privileges. The service role must have the intended RLS behavior.
+2. Apply the repository migrations in order. In particular: [session and cart](../../supabase/migrations/20261214183000_bot_pickup_pilot.sql), [short code](../../supabase/migrations/20261215001000_bot_checkout_display_code.sql), [hosted operations](../../supabase/migrations/20261215012000_telegram_pickup_operations.sql), then [processor issue recovery](../../supabase/migrations/20261215132000_telegram_pickup_processor_issue_clear.sql). None creates an installation. Ensure the migration log and PostgREST schema cache are current before enabling the updated worker. The additive repair is not required for existing storefront or POS use with Telegram pickup disabled.
+3. Check the actual roles, RLS and permissions. The following read-only smoke query expects all columns false for anon and authenticated, only `installation_read`, `worker_claim` and `clear_transient` true for service_role. Check the full set of functions and grants in the migrations, including the existing event/session RPCs and lack of direct ledger and outbox privileges. The service role must have the intended RLS behavior.
 
 ```sql
 select r,
@@ -42,6 +42,7 @@ select r,
   has_table_privilege(r,'public.telegram_pickup_orders','select') direct_ledger,
   has_table_privilege(r,'public.telegram_pickup_outbox','select') direct_outbox,
   has_function_privilege(r,'public.claim_telegram_pickup_notifications(text,integer)','execute') worker_claim,
+  has_function_privilege(r,'public.clear_telegram_pickup_processor_issue(uuid,text)','execute') clear_transient,
   has_function_privilege(r,'public.queue_telegram_pickup_status()','execute') trigger_direct
 from unnest(array['anon','authenticated','service_role']) roles(r);
 ```

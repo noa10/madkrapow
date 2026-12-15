@@ -105,7 +105,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           throw new TelegramReconciliationWarning('environment')
         }
         const result = await reconcileTelegramPayment(supabase, order, event.data.object as Stripe.Checkout.Session, event.type)
-        if (result !== 'pending') await recordTelegramPickupIssue(supabase, orderId, null)
+        // Late expiry of an already cancelled, unlinked reservation is a no-op.
+        if (result !== 'pending' && order.stripe_session_id) await recordTelegramPickupIssue(supabase, orderId, null)
         return NextResponse.json({ success: true })
       } catch (error) {
         const reason = error instanceof TelegramReconciliationWarning ? error.reason : 'processor-unavailable'

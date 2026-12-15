@@ -92,6 +92,33 @@ describe('Telegram pickup reconciliation worker', () => {
     expect(finalize).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['not cancelled', { status: 'pending' }, {}, 'checkout.session.expired', 'link-mismatch'],
+    ['not past TTL', { created_at: new Date().toISOString() }, {}, 'checkout.session.expired', 'link-mismatch'],
+    ['already linked to a different session', { stripe_session_id: 'cs_test_other' }, {}, 'checkout.session.expired', 'link-mismatch'],
+    ['paid', {}, { payment_status: 'paid' }, 'checkout.session.expired', 'link-mismatch'],
+    ['not expired', {}, { status: 'open' }, 'checkout.session.expired', 'link-mismatch'],
+    ['wrong event', {}, {}, 'checkout.session.completed', 'link-mismatch'],
+    ['wrong currency', {}, { currency: 'usd' }, 'checkout.session.expired', 'link-mismatch'],
+    ['wrong amount', {}, { amount_total: 500 }, 'checkout.session.expired', 'link-mismatch'],
+    ['wrong customer', {}, { metadata: { ...session('late').metadata, customer_id: 'other' } }, 'checkout.session.expired', 'link-mismatch'],
+    ['wrong binding', {}, { metadata: { ...session('late').metadata, pilot_binding: 'other' } }, 'checkout.session.expired', 'environment'],
+  ] as const)('does not acknowledge unlinked expiry: %s', async (_case, orderPatch, paymentPatch, event, reason) => {
+    await expect(reconcileTelegramPayment(db,
+      { id: 'late', ...row('late', false), status: 'cancelled', ...orderPatch },
+      session('late', { status: 'expired', payment_status: 'unpaid', ...paymentPatch }), event))
+      .rejects.toThrow(reason)
+    expect(finalize).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('does not clear the processor issue for a complete but unpaid pending checkout', async () => {
+    rpc.mockResolvedValue({ data: [{ ...row('one'), created_at: new Date(now - 300_000).toISOString() }], error: null })
+    retrieve.mockResolvedValue(session('one', { payment_status: 'unpaid' }))
+    expect(await runTelegramPickupReconciliation(db, now)).toMatchObject({ pending: 1, alerts: [] })
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses to start under a different key mode or uninstalled database binding', async () => {
     vi.stubEnv('STRIPE_SECRET_KEY', 'sk_live_fake')
     await expect(runTelegramPickupReconciliation(db, now)).rejects.toThrow('environment')

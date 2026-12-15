@@ -291,6 +291,21 @@ describe('hosted Telegram payment reconciliation', () => {
     expect(finalize).not.toHaveBeenCalled()
   })
 
+  it.each([
+    { payment_status: 'paid' },
+    { metadata: { ...payment.metadata, pilot_binding: 'wrong-binding' } },
+  ])('refuses conflicting signed expiry of a cancelled, unlinked order: %j', async override => {
+    const cancelled = { ...pickup, status: 'cancelled', stripe_session_id: null,
+      created_at: new Date(Date.now() - 35 * 60_000).toISOString() }
+    const db = database(cancelled)
+    createClient.mockReturnValue(db)
+    event('checkout.session.expired', { ...payment, status: 'expired', payment_status: 'unpaid', ...override })
+    expect((await POST(request())).status).toBe(500)
+    expect(db.getRow()).toEqual(cancelled)
+    expect(db.rpc).not.toHaveBeenCalledWith('release_bot_pickup', expect.anything())
+    expect(finalize).not.toHaveBeenCalled()
+  })
+
   it('defers delayed payment and releases only after its signed failure', async () => {
     const db = database(pickup)
     createClient.mockReturnValue(db)

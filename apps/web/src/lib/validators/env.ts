@@ -126,8 +126,10 @@ const envSchema = z.object({
   STORE_CITY: z.string().min(1).default('Kuala Lumpur'),
   STORE_PHONE: z.string().regex(/^\+60/),
   SENTRY_DSN: z.string().url().optional(),
-  TELEGRAM_BOT_TOKEN: z.string().regex(/^(?:bot)?\d+:[\w-]+$/).optional(),
-  TELEGRAM_WEBHOOK_SECRET: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/).optional(),
+  // Optional integration values must not drop the shared config defaults.
+  // Telegram validates its own token and webhook secret before use.
+  TELEGRAM_BOT_TOKEN: z.string().min(1).optional(),
+  TELEGRAM_WEBHOOK_SECRET: z.string().min(1).optional(),
   TELEGRAM_KITCHEN_GROUP_CHAT_ID: z.string().min(1).optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().min(1).optional(),

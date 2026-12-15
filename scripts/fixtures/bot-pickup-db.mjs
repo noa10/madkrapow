@@ -31,6 +31,7 @@ export async function openPilotDatabase() {
 export const calls = {
   list_telegram_pickup_reconciliation: 'p_limit,p_binding',
   record_telegram_pickup_issue: 'p_order_id,p_binding,p_code',
+  clear_telegram_pickup_processor_issue: 'p_order_id,p_binding',
   claim_telegram_pickup_notifications: 'p_binding,p_limit',
   telegram_pickup_notification_payload: 'p_binding,p_id,p_token',
   finish_telegram_pickup_notification: 'p_binding,p_id,p_token,p_outcome,p_wait_seconds',

@@ -14,6 +14,10 @@ const h = vi.hoisted(() => ({
   instructions: null as string | null,
   closed: false,
   largeMenu: false,
+  groupCount: 2,
+  replacedGroup: false,
+  soldOut: new Set<string>(),
+  addonPrice: 250,
   orders: [] as { order_number: string; display_code: string | null; status: string; total_cents: number }[],
   orderFilters: vi.fn(),
   session: null as BotSession | null,
@@ -32,6 +36,7 @@ const ids = {
   sauce: 'aaaabbbb-cccc-4ddd-8eee-fffffffffff3',
   spice: 'aaaabbbb-cccc-4ddd-8eee-fffffffffff4',
   other: 'aaaabbbb-cccc-4ddd-8eee-fffffffffff5',
+  egg: 'aaaabbbb-cccc-4ddd-8eee-fffffffffff6',
 }
 const contact = 'John Doe +60123456789'
 const user = { id: 12345, first_name: 'John' }
@@ -117,15 +122,16 @@ vi.mock('@/lib/bots/menu', () => ({
     modifier_groups: [{
       id: ids.group, name: 'Extras', is_required: true, min_selections: 2, max_selections: 2,
       modifiers: [
-        { id: ids.sauce, name: 'Sauce', price_delta_cents: 100, is_available: true },
-        { id: ids.spice, name: 'Spicy', price_delta_cents: 200, is_available: true },
-        { id: ids.other, name: 'Chillies', price_delta_cents: 300, is_available: true },
+        { id: ids.sauce, name: 'Sauce', price_delta_cents: 100, is_available: !h.soldOut.has(ids.sauce) },
+        { id: ids.spice, name: 'Spicy', price_delta_cents: 200, is_available: !h.soldOut.has(ids.spice) },
+        { id: ids.other, name: 'Chillies', price_delta_cents: 300, is_available: !h.soldOut.has(ids.other) },
         ...(h.largeMenu ? Array.from({ length: 9 }, (_, i) => ({ id: menuId(i + 200), name: `Option ${i} ${largeLabel}`, price_delta_cents: 100, is_available: true })) : []),
       ],
     }, {
-      id: ids.other, name: 'Optional', is_required: false, min_selections: 0, max_selections: 1,
-      modifiers: [],
-    }],
+      id: h.replacedGroup ? menuId(510) : ids.other, name: h.replacedGroup ? 'New extras' : 'Optional',
+      is_required: false, min_selections: 0, max_selections: 1,
+      modifiers: [{ id: ids.egg, name: 'Fried egg', price_delta_cents: h.addonPrice, is_available: !h.soldOut.has(ids.egg) }],
+    }].slice(0, h.groupCount),
   })),
 }))
 
@@ -159,10 +165,13 @@ function button(text: string) {
   if (item?.callback_data) expect(Buffer.byteLength(item.callback_data)).toBeLessThanOrEqual(64)
   return item!
 }
-async function prepareCart() {
+async function selectDish() {
   await msg('/menu')
   await click(button('Mains').callback_data!)
   await click(button('Pad Kra Pao').callback_data!)
+}
+async function prepareCart() {
+  await selectDish()
   expect(lastMessage().text).toContain('Choose 2')
   expect(lastMessage().reply_markup?.inline_keyboard?.flat().some(entry => entry.text === 'Done')).toBe(false)
   const sauce = button('Sauce').callback_data!
@@ -195,6 +204,10 @@ describe('Telegram private pickup webhook', () => {
     h.instructions = null
     h.closed = false
     h.largeMenu = false
+    h.groupCount = 2
+    h.replacedGroup = false
+    h.soldOut.clear()
+    h.addonPrice = 250
     h.orders = []
     h.orderFilters.mockClear()
     h.seen.clear()
@@ -256,6 +269,7 @@ describe('Telegram private pickup webhook', () => {
     ['Nur Aina 010-000 0000', 'Nur Aina', '+60100000000'],
     ["Li Mei O’Neil +60 (10) 000-0000", 'Li Mei O’Neil', '+60100000000'],
     ['Fixture Buyer\n011 0000 0000', 'Fixture Buyer', '+601100000000'],
+    ['Fixture Buyer 2 0100000000', 'Fixture Buyer 2', '+60100000000'],
   ])('accepts formatted pickup contact: %s', async (input, name, phone) => {
     await prepareCart()
     await click(button('Continue to pickup checkout').callback_data!)
@@ -489,6 +503,114 @@ describe('Telegram private pickup webhook', () => {
     await msg('/pay')
     expect(button('Pay now').url).toBe(fakePay.checkoutUrl)
     expect(lastMessage().text).not.toContain('Estimated preparation')
+  })
+
+  async function reachOptionalGroup() {
+    await selectDish()
+    await click(button('Sauce').callback_data!)
+    await click(button('Spicy').callback_data!)
+    await click(button('Done').callback_data!)
+    expect(lastMessage().text).toContain('Optional')
+  }
+
+  it('reopens the remaining group when the saved group was archived', async () => {
+    await reachOptionalGroup()
+    const oldAdd = button('Skip & add to cart').callback_data!
+    h.groupCount = 1
+    expect((await click(oldAdd)).status).toBe(200)
+    expect(h.session!.cart_json).toHaveLength(0)
+    expect(h.session!.selected_modifier_group_index).toBe(0)
+    expect(lastMessage().text).toContain('The menu options changed')
+    expect(lastMessage().text).toContain('Extras')
+    expect(button('Add to cart · RM 17.00').callback_data).not.toBe(oldAdd)
+    await click(oldAdd)
+    expect(h.session!.cart_json).toHaveLength(0)
+    await click(button('Add to cart · RM 17.00').callback_data!)
+    expect(h.session!.cart_json[0].modifiers).toHaveLength(2)
+  })
+
+  it('redraws without adding when a different group occupies the same index', async () => {
+    await reachOptionalGroup()
+    const oldAdd = button('Skip & add to cart').callback_data!
+    h.replacedGroup = true
+    expect((await click(oldAdd)).status).toBe(200)
+    expect(lastMessage().text).toContain('New extras')
+    expect(h.session!.cart_json).toHaveLength(0)
+    expect(button('Skip & add to cart').callback_data).not.toBe(oldAdd)
+    await click(button('Skip & add to cart').callback_data!)
+    expect(h.session!.cart_json).toHaveLength(1)
+  })
+
+  it.each(['sold out', 'price changed'])('requires a new Add tap when a selected paid extra is %s', async change => {
+    await reachOptionalGroup()
+    await click(button('Fried egg').callback_data!)
+    const oldAdd = button('Add to cart · RM 19.50').callback_data!
+    if (change === 'sold out') h.soldOut.add(ids.egg)
+    else h.addonPrice = 300
+
+    expect((await click(oldAdd)).status).toBe(200)
+    expect(h.session!.cart_json).toHaveLength(0)
+    expect(h.session!.draft_modifiers!.some(mod => mod.modifierId === ids.egg)).toBe(false)
+    expect(lastMessage().text).toContain('was removed')
+    expect(lastMessage().text).toContain('Selected: 0')
+    expect(JSON.stringify(lastMessage())).not.toContain('RM 19.50')
+    await click(oldAdd)
+    expect(h.session!.cart_json).toHaveLength(0)
+    await click(button('Skip & add to cart · RM 17.00').callback_data!)
+    expect(h.session!.cart_json[0].modifiers.map(mod => mod.name)).toEqual(['Sauce', 'Spicy'])
+    expect(h.checkout).not.toHaveBeenCalled()
+  })
+
+  it('redraws an incomplete earlier group when a required selection sells out, even if a reply is retried', async () => {
+    await reachOptionalGroup()
+    const oldAdd = button('Skip & add to cart').callback_data!
+    h.soldOut.add(ids.sauce)
+    let dropReply = true
+    h.fetch.mockImplementation(async (url: string) => {
+      if (url.endsWith('/sendMessage') && dropReply) {
+        dropReply = false
+        throw new Error('Fixture reply not delivered')
+      }
+      return new Response('{"ok":true}')
+    })
+    const eventId = ++update
+    expect((await click(oldAdd, eventId)).status).toBe(503)
+    expect(h.session!.cart_json).toHaveLength(0)
+    expect(h.session!.selected_modifier_group_index).toBe(0)
+    expect(h.session!.draft_modifiers!.map(mod => mod.name)).toEqual(['Spicy'])
+    h.recovery.add(String(eventId))
+    expect((await click(oldAdd, eventId)).status).toBe(200)
+    expect(lastMessage().text).toContain('Extras')
+    expect(lastMessage().text).toContain('Selected: 1')
+    expect(lastMessage().reply_markup!.inline_keyboard!.flat().some(btn => /Done|Add to cart/i.test(btn.text))).toBe(false)
+    await click(button('Chillies').callback_data!)
+    await click(button('Done').callback_data!)
+    await click(button('Skip & add to cart · RM 19.00').callback_data!)
+    expect(h.session!.cart_json[0].modifiers.map(mod => mod.name)).toEqual(['Spicy', 'Chillies'])
+  })
+
+  it('allows cart line 100, blocks line 101 and lets the customer edit and add again', async () => {
+    h.groupCount = 0 // A dish with no modifier groups legitimately shows Add.
+    h.session!.cart_json = Array.from({ length: 99 }, () => ({
+      menuItemId: ids.item, name: 'Existing item', priceCents: 1400, quantity: 1, modifiers: [],
+    }))
+    await selectDish()
+    await click(button('Add to cart').callback_data!)
+    expect(h.session!.cart_json).toHaveLength(100)
+    await selectDish()
+    const before = h.session!.cart_json
+    const writes = h.writes.mock.calls.length
+    await click(button('Add to cart').callback_data!)
+    expect(h.session!.cart_json).toEqual(before)
+    expect(h.writes).toHaveBeenCalledTimes(writes)
+    expect(lastMessage().text).toContain('already has 100 lines')
+    await click(button('Edit cart (discard unfinished selection)').callback_data!)
+    await click(button('Remove #1').callback_data!)
+    expect(h.session!.cart_json).toHaveLength(99)
+    await selectDish()
+    await click(button('Add to cart').callback_data!)
+    expect(h.session!.cart_json).toHaveLength(100)
+    expect(h.checkout).not.toHaveBeenCalled()
   })
 
   it('paginates categories, items, cart, and modifier lists with safe buttons', async () => {

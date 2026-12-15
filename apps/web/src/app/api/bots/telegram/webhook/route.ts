@@ -39,6 +39,7 @@ const cart = { text: 'View cart', callback_data: 'cart' }
 const statusButton = { text: 'Check order status', callback_data: 'status' }
 const PAUSED = 'New pickup orders are paused right now. You can still check your order status, finish an existing payment with /pay, or cancel an unpaid checkout with /cancel.'
 const READY = 'Please wait for “Ready for pickup” before heading over. Show your order code at pickup.'
+const MAX_CART_LINES = 100 // Also enforced by reserve_bot_pickup.
 
 function db() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -201,25 +202,69 @@ function selectionsIn(group: ModifierGroup, draft: CartModifier[]) {
   return draft.filter(pick => group.modifiers.some(mod => mod.id === pick.modifierId))
 }
 
+function modifierDraft(session: BotSession, item: BotItemWithAllModifiers) {
+  const groups = item.modifier_groups
+  const selected = session.draft_modifiers ?? []
+  const draft = selected.filter(pick => groups.some(group => group.modifiers.some(mod =>
+    mod.is_available && mod.id === pick.modifierId &&
+    mod.name === pick.name && mod.price_delta_cents === pick.priceDeltaCents,
+  )))
+  const savedIndex = session.selected_modifier_group_index
+  let index = savedIndex !== null && Number.isSafeInteger(savedIndex) &&
+    savedIndex >= 0 && savedIndex < groups.length ? savedIndex : 0
+  // Losing a choice in a preceding group can make it incomplete again.
+  const revisit = groups.slice(0, index).findIndex(group => {
+    const count = selectionsIn(group, draft).length
+    const { min, max } = groupBounds(group)
+    return count < min || count > max
+  })
+  if (revisit >= 0) index = revisit
+  const removed = draft.length !== selected.length
+  const moved = index !== savedIndex
+  const notice = [
+    removed ? 'A selected option is unavailable or changed and was removed. Review the choices and price.' : null,
+    moved ? 'The menu options changed. Review this selection before continuing.' : null,
+  ].filter(Boolean).join('\n')
+  return { index, draft, notice, refresh: removed || moved || !session.draft_key }
+}
+
+function modifierButtonKey(draftKey: string, item: BotItemWithAllModifiers) {
+  // Keep buttons short but invalidate them if a group shifts into a saved index.
+  return createHash('sha256').update(JSON.stringify([draftKey, item.modifier_groups.map(group => group.id)]))
+    .digest('base64url').slice(0, 12)
+}
+
 async function promptItem(ctx: Context, item: BotItemWithAllModifiers, requested?: string, showPhoto = false) {
-  const { selected_modifier_group_index: index, draft_key: key, draft_modifiers: draft = [] } = ctx.session
-  if (!key || index == null) throw new Error('Missing Telegram modifier prompt state')
+  const { index, draft, notice, refresh } = modifierDraft(ctx.session, item)
+  const draftKey = refresh ? uuidKey() : ctx.session.draft_key!
+  if (refresh) {
+    // Invalidate the old Add/Done button before presenting changed choices.
+    await updateState(ctx.session.id, 'selecting_modifiers', {
+      selectedModifierGroupIndex: index, draftModifiers: draft, draftKey,
+    })
+    requested = undefined
+  }
+  const key = modifierButtonKey(draftKey, item)
   const group = item.modifier_groups[index]
   // A single dish card when explicitly selected. Changing a modifier,
   // resuming or recovering an update redraws controls without another photo.
-  const display = (buttons: InlineKeyboardButton[][], details?: string) => showPhoto
-    ? sendTelegramCatalogueItem({ chatId: ctx.chatId, item, details,
-      markup: { inline_keyboard: boundedKeyboard(buttons) } })
-    : send(ctx, [telegramClip(item.name, 120) + ' — ' + formatPriceCents(item.price_cents), details]
-        .filter(Boolean).join('\n'), buttons)
-  if (!group) {
+  const display = (buttons: InlineKeyboardButton[][], details?: string) => {
+    const description = [notice, details].filter(Boolean).join('\n')
+    return showPhoto
+      ? sendTelegramCatalogueItem({ chatId: ctx.chatId, item, details: description,
+        markup: { inline_keyboard: boundedKeyboard(buttons) } })
+      : send(ctx, [telegramClip(item.name, 120) + ' — ' + formatPriceCents(item.price_cents), description]
+          .filter(Boolean).join('\n'), buttons)
+  }
+  if (item.modifier_groups.length === 0) {
     return display([
       [{ text: 'Add to cart', callback_data: `m:${key}:done` }], [menu], [cart],
     ])
   }
   const { min, max } = groupBounds(group)
   if (group.modifiers.filter(mod => mod.is_available).length < min) {
-    return send(ctx, 'This item does not have enough available options. Please choose another item.', [[menu], [cart]])
+    return send(ctx, [notice, 'This item does not have enough available options. Please choose another item.']
+      .filter(Boolean).join('\n'), [[menu], [cart]])
   }
   const count = selectionsIn(group, draft).length
   const available = group.modifiers.flatMap(mod => {
@@ -288,13 +333,10 @@ async function changeModifier(ctx: Context, key: string, choice: string, request
   }
   const item = session.selected_item_id ? await getBotItemWithModifiers(db(), session.selected_item_id, 'telegram-pickup') : null
   if (!item?.is_available) return send(ctx, 'That item is no longer available.', [[menu]])
-  if (session.draft_key !== key) return promptItem(ctx, item)
+  const { index, draft, refresh } = modifierDraft(session, item)
+  if (refresh || !session.draft_key || modifierButtonKey(session.draft_key, item) !== key) return promptItem(ctx, item)
   if (navigate) return promptItem(ctx, item, requested)
-  const index = session.selected_modifier_group_index ?? 0
   const group = item.modifier_groups[index]
-  const draft = (session.draft_modifiers ?? []).filter(selected =>
-    item.modifier_groups.some(g => g.modifiers.some(mod => mod.is_available && mod.id === selected.modifierId)),
-  )
   if (/^[A-Za-z0-9_-]{22}$/.test(choice)) {
     const modifier = group?.modifiers.find(candidate => modifierKey(candidate.id) === choice)
     if (!modifier?.is_available) return send(ctx, 'That choice is no longer available.', [[menu]])
@@ -326,6 +368,11 @@ async function changeModifier(ctx: Context, key: string, choice: string, request
     const { min, max } = groupBounds(g)
     return count < min || count > max
   })) return send(ctx, 'The menu choices changed. Please select the item again.', [[menu]])
+  if (session.cart_json.length >= MAX_CART_LINES) {
+    return send(ctx, `Your cart already has ${MAX_CART_LINES} lines. Remove a line before adding another item.`, [[
+      { text: 'Edit cart (discard unfinished selection)', callback_data: `cart_edit:${draftFingerprint(session)}:0` },
+    ], [cart]])
+  }
   const line = { menuItemId: item.id, name: item.name, priceCents: item.price_cents, quantity: 1, modifiers: draft }
   await updateState(session.id, 'browsing_menu', {
     cart: [...session.cart_json, line], draftModifiers: [], draftKey: null, selectedItemId: null, selectedModifierGroupIndex: null,
@@ -353,7 +400,7 @@ function parseTypedContact(input: string): { name: string; phone: string } | nul
     const name = text.slice(0, start).trimEnd()
     if (!name || /[\r\n\u2028\u2029]/.test(name)) return null
     const phone = normalizeMobile(field)
-    return phone ? { name: name.slice(0, 100), phone } : null
+    if (phone) return { name: name.slice(0, 100), phone }
   }
   return null
 }

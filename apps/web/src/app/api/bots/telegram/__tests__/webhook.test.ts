@@ -252,6 +252,57 @@ describe('Telegram private pickup webhook', () => {
     expect(h.fetch).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['Nur Aina 010-000 0000', 'Nur Aina', '+60100000000'],
+    ["Li Mei O’Neil +60 (10) 000-0000", 'Li Mei O’Neil', '+60100000000'],
+    ['Fixture Buyer\n011 0000 0000', 'Fixture Buyer', '+601100000000'],
+  ])('accepts formatted pickup contact: %s', async (input, name, phone) => {
+    await prepareCart()
+    await click(button('Continue to pickup checkout').callback_data!)
+    expect((await msg(input)).status).toBe(200)
+    expect(h.session!.current_state).toBe('confirming_order')
+    expect(h.session!.contact_json).toEqual({ name, phone })
+    expect(lastMessage().text).toContain('Review your pickup order')
+    expect(h.checkout).not.toHaveBeenCalled()
+  })
+
+  it('bounds typed contact without changing the draft or blocking Commands', async () => {
+    await prepareCart()
+    await click(button('Continue to pickup checkout').callback_data!)
+    const originalDraft = h.session!.draft_key
+    const ending = ' +60100000000'
+    const name = 'Fixture Customer '.repeat(20).slice(0, 256 - ending.length)
+    expect((await msg(name + ending + ' ')).status).toBe(200)
+    expect(lastMessage().text).toContain('Malaysian mobile')
+    expect(h.session!.current_state).toBe('entering_contact')
+    expect(h.session!.draft_key).toBe(originalDraft)
+    expect(h.session!.contact_json).toBeNull()
+
+    expect((await msg('/STATUS@fixture_bot')).status).toBe(200)
+    expect(lastMessage().text).toContain('no recent')
+    expect(h.session!.draft_key).toBe(originalDraft)
+
+    expect((await msg(name + ending)).status).toBe(200)
+    expect(h.session!.contact_json).toEqual({ name: name.slice(0, 100), phone: '+60100000000' })
+    expect(h.checkout).not.toHaveBeenCalled()
+  })
+
+  it('accepts the sender’s shared contact and re-prompts for a different person’s contact', async () => {
+    await prepareCart()
+    await click(button('Continue to pickup checkout').callback_data!)
+    const share = (id: number) => webhook({ update_id: ++update, message: {
+      chat: privateChat, from: user,
+      contact: { user_id: id, first_name: 'Fixture', last_name: 'Buyer', phone_number: '+60100000000' },
+    } })
+    expect((await share(user.id + 1)).status).toBe(200)
+    expect(h.session!.contact_json).toBeNull()
+    expect(lastMessage().text).toContain('Malaysian mobile')
+    expect((await share(user.id)).status).toBe(200)
+    expect(h.session!.current_state).toBe('confirming_order')
+    expect(h.session!.contact_json).toEqual({ name: 'Fixture Buyer', phone: '+60100000000' })
+    expect(h.checkout).not.toHaveBeenCalled()
+  })
+
   it('persists real UUID modifiers, re-prompts for a phone, and resumes the same checkout without edits', async () => {
     await prepareCart()
     expect(lastMessage().text).toContain('Pad Kra Pao (Sauce, Spicy) ×1 — RM 17.00')

@@ -339,20 +339,32 @@ function normalizeMobile(value: string): string | null {
   return /^(?:11\d{8}|1[02-9]\d{7})$/.test(local) && /^(?:\+?60|0)/.test(compact) ? `+60${local}` : null
 }
 
-async function captureContact(ctx: Context, message: NonNullable<TelegramUpdate['message']>) {
-  let name: string
-  let phone: string | null
-  if (message.contact && message.contact.user_id === ctx.user.id && typeof message.contact.phone_number === 'string') {
-    name = userName(message.contact)
-    phone = normalizeMobile(message.contact.phone_number)
-  } else if (typeof message.text === 'string') {
-    const match = message.text.trim().match(/^(.+?)\s+(\+?\d[\d\s()-]{7,23})$/)
-    name = match?.[1]?.trim().slice(0, 100) ?? ''
-    phone = match ? normalizeMobile(match[2]) : null
-  } else {
-    return contactPrompt(ctx)
+const MAX_CONTACT_TEXT_LENGTH = 256
+
+function parseTypedContact(input: string): { name: string; phone: string } | null {
+  if (input.length > MAX_CONTACT_TEXT_LENGTH) return null
+  const text = input.trim()
+  // A mobile field has 8–24 characters, plus an optional leading "+".
+  // Inspect only those possible suffix starts, beginning with the longest.
+  for (let start = Math.max(1, text.length - 25); start <= text.length - 8; start++) {
+    if (!/\s/.test(text[start - 1])) continue
+    const field = text.slice(start)
+    if (!/^\+?\d[\d\s()-]{7,23}$/.test(field)) continue
+    const name = text.slice(0, start).trimEnd()
+    if (!name || /[\r\n\u2028\u2029]/.test(name)) return null
+    const phone = normalizeMobile(field)
+    return phone ? { name: name.slice(0, 100), phone } : null
   }
-  if (!name || !phone || !ctx.session.cart_json.length) return contactPrompt(ctx)
+  return null
+}
+
+async function captureContact(ctx: Context, message: NonNullable<TelegramUpdate['message']>) {
+  const shared = message.contact
+  const contact = shared && shared.user_id === ctx.user.id && typeof shared.phone_number === 'string'
+    ? { name: userName(shared), phone: normalizeMobile(shared.phone_number) }
+    : typeof message.text === 'string' ? parseTypedContact(message.text) : null
+  if (!contact?.name || !contact.phone || !ctx.session.cart_json.length) return contactPrompt(ctx)
+  const { name, phone } = contact
   const draftKey = uuidKey()
   await updateState(ctx.session.id, 'confirming_order', { contact: { name, phone }, draftKey })
   await sendTelegramMessage(ctx.chatId, 'Contact saved for pickup.', { reply_markup: { remove_keyboard: true } })

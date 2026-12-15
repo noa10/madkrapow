@@ -6,7 +6,7 @@
 
 import { env } from '@/lib/validators/env'
 
-const TELEGRAM_API_BASE = 'https://api.telegram.org'
+import { buildTelegramApiUrl, validatedTelegramWebhookSecret } from './telegram-api'
 
 function getBotToken(): string {
   const token = env.TELEGRAM_BOT_TOKEN
@@ -16,8 +16,21 @@ function getBotToken(): string {
   return token
 }
 
-function apiUrl(method: string): string {
-  return `${TELEGRAM_API_BASE}/${getBotToken()}/${method}`
+export function telegramApiUrl(method: Parameters<typeof buildTelegramApiUrl>[0], token = getBotToken()): string {
+  return buildTelegramApiUrl(method, token)
+}
+
+async function telegramFetch(url: string, init: RequestInit): Promise<Response> {
+  // Network errors may include the URL, which bears the bot credential.
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(8000) })
+  } catch {
+    throw new Error('Telegram API request failed')
+  }
+}
+
+export function getTelegramWebhookSecret(): string | null {
+  return validatedTelegramWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET)
 }
 
 export interface InlineKeyboardButton {
@@ -32,6 +45,7 @@ export interface InlineKeyboardMarkup {
 
 export interface ReplyKeyboardButton {
   text: string
+  request_contact?: boolean
 }
 
 export interface ReplyKeyboardMarkup {
@@ -42,7 +56,7 @@ export interface ReplyKeyboardMarkup {
 
 export interface SendMessageOptions {
   parse_mode?: 'Markdown' | 'MarkdownV2' | 'HTML'
-  reply_markup?: InlineKeyboardMarkup | ReplyKeyboardMarkup
+  reply_markup?: InlineKeyboardMarkup | ReplyKeyboardMarkup | { remove_keyboard: true }
   disable_web_page_preview?: boolean
 }
 
@@ -51,7 +65,7 @@ export async function sendTelegramMessage(
   text: string,
   options: SendMessageOptions = {}
 ): Promise<unknown> {
-  const url = apiUrl('sendMessage')
+  const url = telegramApiUrl('sendMessage')
 
   const payload: Record<string, unknown> = {
     chat_id: chatId,
@@ -59,15 +73,14 @@ export async function sendTelegramMessage(
     ...options,
   }
 
-  const response = await fetch(url, {
+  const response = await telegramFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
-    const errorBody = await response.text()
-    console.error(`[Telegram] sendMessage failed (${response.status}):`, errorBody)
+    console.error(`[Telegram] sendMessage failed (${response.status}):`)
     throw new Error(`Telegram sendMessage failed: ${response.status}`)
   }
 
@@ -80,7 +93,7 @@ export async function sendTelegramPhoto(
   caption?: string,
   options: SendMessageOptions = {}
 ): Promise<unknown> {
-  const url = apiUrl('sendPhoto')
+  const url = telegramApiUrl('sendPhoto')
 
   const payload: Record<string, unknown> = {
     chat_id: chatId,
@@ -92,15 +105,14 @@ export async function sendTelegramPhoto(
     payload.caption = caption
   }
 
-  const response = await fetch(url, {
+  const response = await telegramFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
-    const errorBody = await response.text()
-    console.error(`[Telegram] sendPhoto failed (${response.status}):`, errorBody)
+    console.error(`[Telegram] sendPhoto failed (${response.status}):`)
     throw new Error(`Telegram sendPhoto failed: ${response.status}`)
   }
 
@@ -111,7 +123,7 @@ export async function answerCallbackQuery(
   callbackQueryId: string,
   text?: string
 ): Promise<unknown> {
-  const url = apiUrl('answerCallbackQuery')
+  const url = telegramApiUrl('answerCallbackQuery')
 
   const payload: Record<string, unknown> = {
     callback_query_id: callbackQueryId,
@@ -121,15 +133,14 @@ export async function answerCallbackQuery(
     payload.text = text
   }
 
-  const response = await fetch(url, {
+  const response = await telegramFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 
   if (!response.ok) {
-    const errorBody = await response.text()
-    console.error(`[Telegram] answerCallbackQuery failed (${response.status}):`, errorBody)
+    console.error(`[Telegram] answerCallbackQuery failed (${response.status}):`)
     throw new Error(`Telegram answerCallbackQuery failed: ${response.status}`)
   }
 

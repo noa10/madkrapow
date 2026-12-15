@@ -105,6 +105,7 @@ function buildMockSupabaseClient(responses: Record<string, { data: unknown; erro
     const eq = vi.fn().mockReturnValue(eqReturn)
 
     const selectReturn = makeThenable({
+      match: eq,
       eq,
       in: inFn,
       order,
@@ -152,6 +153,9 @@ function createRequest(body: unknown): Request {
   })
 }
 
+// The remaining HTTP contract is unchanged; Telegram now checks out in-process.
+const legacyChannel = 'whatsapp'
+
 describe('POST /api/bots/checkout', () => {
   beforeEach(() => {
     mockStripeCheckoutCreate.mockReset()
@@ -171,6 +175,20 @@ describe('POST /api/bots/checkout', () => {
     expect(res.status).toBe(503)
     expect(body.code).toBe('STRIPE_NOT_CONFIGURED')
     expect(mockStripeCheckoutCreate).not.toHaveBeenCalled()
+  })
+
+  it('retires Telegram HTTP checkout before any order or payment is created', async () => {
+    const res = await POST(createRequest({
+      platform: 'telegram', platformUserId: '12345',
+      items: [{ menuItemId: 'item-1', quantity: 1 }],
+      deliveryAddress: { address_line1: 'Test', city: 'Town', state: 'State', postal_code: '40000' },
+      contactName: 'Test', contactPhone: '+60100000000', deliveryType: 'self_pickup',
+      sessionId: '550e8400-e29b-41d4-a716-446655440001',
+    }) as never)
+    expect(res.status).toBe(410)
+    expect(mockInsertOrder).not.toHaveBeenCalled()
+    expect(mockStripeCheckoutCreate).not.toHaveBeenCalled()
+    expect(clearSession).not.toHaveBeenCalled()
   })
 
   it('returns success with checkout URL for valid request', async () => {
@@ -194,7 +212,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -237,7 +255,7 @@ describe('POST /api/bots/checkout', () => {
     }, writeResult)
     mockStripeCheckoutCreate.mockResolvedValue({ id: 'cs_test', url: 'https://checkout.stripe.com/test' })
     const response = await POST(createRequest({
-      platform: 'telegram', platformUserId: '12345',
+      platform: legacyChannel, platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: { address_line1: '123 Main St', city: 'Shah Alam', state: 'Selangor', postal_code: '40150' },
       contactName: 'John', contactPhone: '+60123456789', deliveryType: 'delivery',
@@ -281,7 +299,7 @@ describe('POST /api/bots/checkout', () => {
     vi.mocked(isBotEnabled).mockReturnValueOnce(false)
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -313,7 +331,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -345,7 +363,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -383,7 +401,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -424,7 +442,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [{ modifierId: 'mod-1' }] }],
       deliveryAddress: {
@@ -461,7 +479,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -499,7 +517,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -543,7 +561,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -582,7 +600,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {
@@ -672,7 +690,7 @@ describe('POST /api/bots/checkout', () => {
     })
 
     const req = createRequest({
-      platform: 'telegram',
+      platform: legacyChannel,
       platformUserId: '12345',
       items: [{ menuItemId: 'item-1', quantity: 1, modifiers: [] }],
       deliveryAddress: {

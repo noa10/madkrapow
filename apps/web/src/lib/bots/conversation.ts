@@ -1,3 +1,4 @@
+import { eventStamp } from './events'
 import { createServerClient } from '@supabase/ssr'
 import { type SupabaseClient } from '@supabase/supabase-js'
 
@@ -38,6 +39,9 @@ export interface BotSession {
   contact_json: Record<string, unknown> | null
   selected_item_id: string | null
   selected_modifier_group_index: number | null
+  draft_modifiers?: CartModifier[]
+  draft_key?: string | null
+  pending_order_id?: string | null
   language: string
   created_at: string
   updated_at: string
@@ -45,6 +49,9 @@ export interface BotSession {
 }
 
 export interface SessionData {
+  cart?: CartItem[]
+  draftModifiers?: CartModifier[]
+  draftKey?: string | null
   address?: Record<string, unknown>
   contact?: Record<string, unknown>
   selectedItemId?: string | null
@@ -88,6 +95,12 @@ function getBotServiceClient(): SupabaseClient {
 
 function isValidTransition(from: ConversationState, to: ConversationState): boolean {
   if (from === to) return true
+  // Only the verified Telegram handler can skip address entry for pickup
+  // and go back to browsing from the confirmation step.
+  if (eventStamp().last_event_token && (
+    (from === 'viewing_cart' && to === 'entering_contact') ||
+    (from === 'confirming_order' && to === 'browsing_menu')
+  )) return true
   return VALID_TRANSITIONS[from].includes(to)
 }
 
@@ -116,13 +129,13 @@ export async function getOrCreateSession(
   if (existing) {
     const session = normalizeSession(existing)
 
-    if (isSessionExpired(session.last_interaction_at)) {
+    if (!session.pending_order_id && isSessionExpired(session.last_interaction_at)) {
       return clearSession(session.id)
     }
 
     const { data: touched, error: touchError } = await supabase
       .from('bot_sessions')
-      .update({ last_interaction_at: new Date().toISOString() })
+      .update({ ...eventStamp(), last_interaction_at: new Date().toISOString() })
       .eq('id', session.id)
       .select('*')
       .single()
@@ -137,6 +150,7 @@ export async function getOrCreateSession(
   const { data: created, error: insertError } = await supabase
     .from('bot_sessions')
     .insert({
+      ...eventStamp(),
       platform,
       platform_user_id: platformUserId,
       current_state: 'idle',
@@ -198,11 +212,15 @@ export async function updateState(
   }
 
   const updatePayload: Record<string, unknown> = {
+    ...eventStamp(),
     current_state: newState,
     last_interaction_at: new Date().toISOString(),
   }
 
   if (data) {
+    if (data.cart !== undefined) updatePayload.cart_json = data.cart
+    if (data.draftModifiers !== undefined) updatePayload.draft_modifiers = data.draftModifiers
+    if (data.draftKey !== undefined) updatePayload.draft_key = data.draftKey
     if (data.address !== undefined) updatePayload.address_json = data.address
     if (data.contact !== undefined) updatePayload.contact_json = data.contact
     if (data.selectedItemId !== undefined) updatePayload.selected_item_id = data.selectedItemId
@@ -250,6 +268,7 @@ export async function addToCart(sessionId: string, item: CartItem): Promise<BotS
   const { data: updated, error } = await supabase
     .from('bot_sessions')
     .update({
+      ...eventStamp(),
       cart_json: cart,
       last_interaction_at: new Date().toISOString(),
     })
@@ -288,6 +307,7 @@ export async function removeFromCart(sessionId: string, itemIndex: number): Prom
   const { data: updated, error } = await supabase
     .from('bot_sessions')
     .update({
+      ...eventStamp(),
       cart_json: newCart,
       last_interaction_at: new Date().toISOString(),
     })
@@ -320,14 +340,17 @@ export async function getCart(sessionId: string): Promise<CartItem[]> {
 
 export async function clearSession(sessionId: string): Promise<BotSession> {
   const supabase = getBotServiceClient()
+  const stamp = eventStamp()
 
   const { data: updated, error } = await supabase
     .from('bot_sessions')
     .update({
+      ...stamp,
       current_state: 'idle',
       cart_json: [],
       address_json: null,
       contact_json: null,
+      ...(stamp.last_event_token ? { draft_modifiers: [], draft_key: null } : {}),
       selected_item_id: null,
       selected_modifier_group_index: null,
       last_interaction_at: new Date().toISOString(),
@@ -360,6 +383,9 @@ function normalizeSession(raw: Record<string, unknown>): BotSession {
     selected_item_id: (raw.selected_item_id as string | null) ?? null,
     selected_modifier_group_index:
       (raw.selected_modifier_group_index as number | null) ?? null,
+    draft_key: (raw.draft_key as string | null) ?? null,
+    draft_modifiers: Array.isArray(raw.draft_modifiers) ? raw.draft_modifiers : [],
+    pending_order_id: (raw.pending_order_id as string | null) ?? null,
     language: (raw.language as string) ?? 'en',
     created_at: raw.created_at as string,
     updated_at: raw.updated_at as string,

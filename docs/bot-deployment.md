@@ -1,5 +1,7 @@
 # Bot Deployment Guide
 
+> **Telegram:** The flow below is historical for this channel. Use the [Telegram pickup runbook](runbooks/telegram-pickup.md). Telegram checkout now runs only inside its verified webhook, not through the shared checkout POST.
+
 This guide covers deploying and configuring the Mad Krapow ordering bots for Telegram and WhatsApp.
 
 ## Table of Contents

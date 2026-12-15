@@ -30,19 +30,20 @@ export type BotItemWithAllModifiers = MenuItem & {
 }
 
 export async function getBotMenu(
-  supabase: SupabaseClient<any, any, any>
+  supabase: SupabaseClient<any, any, any>,
+  mode?: 'telegram-pickup'
 ): Promise<BotMenuCategory[]> {
-  const { data: categories, error: catError } = await supabase
-    .from('categories')
-    .select('*')
+  const categoryQuery = supabase.from('categories').select('*')
+  if (mode === 'telegram-pickup') categoryQuery.is('archived_at', null)
+  const { data: categories, error: catError } = await categoryQuery
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
 
   if (catError) throw catError
 
-  const { data: menuItems, error: itemError } = await supabase
-    .from('menu_items')
-    .select('*')
+  const itemQuery = supabase.from('menu_items').select('*')
+  if (mode === 'telegram-pickup') itemQuery.is('archived_at', null)
+  const { data: menuItems, error: itemError } = await itemQuery
     .eq('is_available', true)
     .order('sort_order', { ascending: true })
 
@@ -88,7 +89,8 @@ export async function getBotMenu(
  */
 export async function getBotItemWithModifiers(
   supabase: SupabaseClient<any, any, any>,
-  itemId: string
+  itemId: string,
+  mode?: 'telegram-pickup'
 ): Promise<BotItemWithAllModifiers | null> {
   const { data: menuItem, error } = await supabase
     .from('menu_items')
@@ -99,13 +101,11 @@ export async function getBotItemWithModifiers(
 
   if (error || !menuItem) return null
 
-  const { data: category, error: catError } = await supabase
-    .from('categories')
-    .select('id, name')
-    .eq('id', menuItem.category_id)
-    .single()
+  const categoryQuery = supabase.from('categories').select('id, name')
+  if (mode === 'telegram-pickup') categoryQuery.is('archived_at', null).eq('is_active', true)
+  const { data: category, error: catError } = await categoryQuery.eq('id', menuItem.category_id).single()
 
-  if (catError) return null
+  if (catError || (mode === 'telegram-pickup' && !category)) return null
 
   const { data: menuItemModifierGroups, error: migError } = await supabase
     .from('menu_item_modifier_groups')
@@ -163,10 +163,11 @@ export async function getBotItemWithModifiers(
         modifiers: modifiersByGroup[mig.modifier_group_id] || [],
       }
     })
-    .filter(Boolean) as (ModifierGroup & {
-    is_required: boolean
-    modifiers: Modifier[]
-  })[]
+    .filter(group => group !== null)
+
+  if (mode === 'telegram-pickup') {
+    modifierGroupsWithModifiers.sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id))
+  }
 
   return {
     ...menuItem,

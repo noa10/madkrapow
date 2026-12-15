@@ -67,6 +67,18 @@ function buildMockSupabaseClient(responses: Record<string, { data: unknown; erro
 }
 
 describe('getBotMenu', () => {
+  it('applies the Telegram pickup filters without changing other callers', async () => {
+    const db = buildMockSupabaseClient({
+      categories: { data: [], error: null },
+      menu_items: { data: [], error: null },
+      menu_item_modifier_groups: { data: [], error: null },
+    })
+    await getBotMenu(db as never)
+    expect(db.isCalls).toEqual([])
+    await getBotMenu(db as never, 'telegram-pickup')
+    expect(db.isCalls).toEqual([['categories', 'archived_at', null], ['menu_items', 'archived_at', null]])
+  })
+
   it('returns categories with items', async () => {
     const categories = [
       { id: 'cat-1', name: 'Mains', sort_order: 1, is_active: true },

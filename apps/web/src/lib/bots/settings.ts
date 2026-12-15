@@ -11,6 +11,8 @@ import {
 export type BotPlatform = 'telegram' | 'whatsapp'
 
 export interface BotSettings {
+  pickup_enabled?: boolean
+  kitchen_lead_minutes?: number | null
   telegram_bot_enabled: boolean
   whatsapp_bot_enabled: boolean
   telegram_kitchen_group_chat_id: string | null
@@ -51,7 +53,7 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
   const { data, error } = await supabase
     .from('store_settings')
     .select(
-      'telegram_bot_enabled, whatsapp_bot_enabled, telegram_kitchen_group_chat_id, delivery_geofence_json, operating_hours, min_order_amount, store_name'
+      'telegram_bot_enabled, whatsapp_bot_enabled, telegram_kitchen_group_chat_id, delivery_geofence_json, operating_hours, min_order_amount, store_name, pickup_enabled, kitchen_lead_minutes'
     )
     // Oldest row = the real profile; production also carries a demo row and
     // an unordered LIMIT 1 is not stable after an UPDATE.
@@ -65,6 +67,8 @@ async function fetchBotSettings(): Promise<BotSettings | null> {
   }
 
   return {
+    pickup_enabled: data.pickup_enabled === true,
+    kitchen_lead_minutes: Number.isInteger(data.kitchen_lead_minutes) ? data.kitchen_lead_minutes : null,
     telegram_bot_enabled: data.telegram_bot_enabled ?? false,
     whatsapp_bot_enabled: data.whatsapp_bot_enabled ?? false,
     telegram_kitchen_group_chat_id: data.telegram_kitchen_group_chat_id ?? null,

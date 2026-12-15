@@ -140,6 +140,12 @@ export async function finalizePaidOrder(
     await recordStripePayment(supabase, orderId, options.stripePayment)
   }
 
+  // Paid Telegram pickups use the transactional notification queue. Never
+  // also send a direct message, export the sale, email a customer or book a rider.
+  if (order.source === 'telegram' && order.delivery_type === 'self_pickup' && order.bot_session_id) {
+    return { outcome: 'advanced' }
+  }
+
   // Bot order notifications are best-effort and must never fail the webhook.
   if (order.source === 'telegram' || order.source === 'whatsapp') {
     await notifyKitchenOfPaidOrder(orderId)

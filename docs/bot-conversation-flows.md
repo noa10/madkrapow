@@ -1,5 +1,7 @@
 # Bot Conversation Flows
 
+> **Telegram:** The flow below is historical for this channel. Use the [Telegram pickup runbook](runbooks/telegram-pickup.md). Telegram checkout now runs only inside its verified webhook, not through the shared checkout POST.
+
 This document describes the complete conversation flows for the Mad Krapow ordering bots on Telegram and WhatsApp. It covers the state machine, step-by-step user journeys, error handling, and message formats.
 
 ## Table of Contents

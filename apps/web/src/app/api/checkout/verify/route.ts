@@ -69,11 +69,14 @@ export async function POST(req: NextRequest): Promise<NextResponse<VerifyResult>
     // cannot steer verification to a different gateway or reference.
     const { data: orderData, error: orderError } = await supabase
       .from('orders')
-      .select('id, status, total_cents, billplz_bill_id, stripe_session_id')
+      .select('id, status, source, delivery_type, bot_session_id, total_cents, billplz_bill_id, stripe_session_id')
       .eq('id', orderId)
       .single()
 
-    if (orderError || !orderData) {
+    // The storefront fallback doesn't know the bot's deployment binding.
+    // Only the signed webhook or the private reconciler can settle that pickup.
+    if (orderError || !orderData || (orderData.source === 'telegram' &&
+        orderData.delivery_type === 'self_pickup' && orderData.bot_session_id)) {
       console.error('[Verify] Order not found:', sanitizeForLog(orderId), orderError)
       return NextResponse.json(
         { success: false, error: 'Order not found' },

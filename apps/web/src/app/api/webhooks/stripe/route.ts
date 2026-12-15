@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createStripeClient } from '@/lib/stripe/client'
 import { createServerClient } from '@supabase/ssr'
 import { finalizePaidOrder } from '@/lib/services/order-payment'
+import type Stripe from 'stripe'
+import { telegramDeployment, telegramRuntimeReady } from '@/lib/bots/telegram-deployment'
+import { reconcileTelegramPayment, recordTelegramPickupIssue, TelegramReconciliationWarning } from '@/lib/bots/reconciliation'
 
 export const runtime = 'nodejs'
 
@@ -45,7 +48,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (
       event.type !== 'checkout.session.completed' &&
       event.type !== 'checkout.session.async_payment_succeeded' &&
-      event.type !== 'checkout.session.async_payment_failed'
+      event.type !== 'checkout.session.async_payment_failed' &&
+      event.type !== 'checkout.session.expired'
     ) {
       console.log(`[Webhook] Ignoring event type: ${event.type}`)
       return NextResponse.json({ success: true }, { status: 200 })
@@ -58,6 +62,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       payment_status?: string
       amount_total?: number | null
       currency?: string | null
+    }
+    // Unrelated storefront expiry remains a no-op.
+    const isHostedTelegram = session.metadata?.bot_pickup === 'telegram_v1'
+    if (event.type === 'checkout.session.expired' && !isHostedTelegram) {
+      return NextResponse.json({ success: true })
     }
     const orderId = session.metadata?.order_id
 
@@ -85,6 +94,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (orderError || !order) {
       console.error('[Webhook] Order not found:', orderId, orderError)
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 })
+    }
+
+    const isTelegramPickup = order.source === 'telegram' && order.delivery_type === 'self_pickup' && !!order.bot_session_id
+    if (isHostedTelegram || isTelegramPickup) {
+      try {
+        const deployment = telegramDeployment()
+        if (!isTelegramPickup || order.payment_method !== 'stripe' || !deployment ||
+            event.livemode !== deployment.livemode || event.account || !await telegramRuntimeReady()) {
+          throw new TelegramReconciliationWarning('environment')
+        }
+        const result = await reconcileTelegramPayment(supabase, order, event.data.object as Stripe.Checkout.Session, event.type)
+        if (result !== 'pending') await recordTelegramPickupIssue(supabase, orderId, null)
+        return NextResponse.json({ success: true })
+      } catch (error) {
+        const reason = error instanceof TelegramReconciliationWarning ? error.reason : 'processor-unavailable'
+        console.error('[Telegram pickup reconciliation] Signed event requires review', { orderId, reason })
+        if (isTelegramPickup && reason !== 'environment') await recordTelegramPickupIssue(supabase, orderId, reason)
+        return NextResponse.json({ success: false, error: 'Telegram pickup requires reconciliation' }, { status: 500 })
+      }
     }
 
     // Session creation and persistence are separate operations. Retry missing or

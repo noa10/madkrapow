@@ -1,1121 +1,593 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { sendTelegramCatalogueItem } from '@/lib/bots/telegram-catalogue'
+import { TELEGRAM_PICKUP_HELP as HELP } from '@/lib/bots/telegram-commands'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServerClient } from '@supabase/ssr'
-import { env } from '@/lib/validators/env'
+import { NextRequest, NextResponse } from 'next/server'
+import { cancelPickup, checkoutPickup } from '@/lib/bots/checkout'
+import { clearSession, getOrCreateSession, updateState, type BotSession, type CartItem, type CartModifier } from '@/lib/bots/conversation'
+import { processBotEvent } from '@/lib/bots/events'
+import { telegramCanStart, telegramDeployment, telegramRuntimeReady, telegramUserAllowed } from '@/lib/bots/telegram-deployment'
+import { pickupEstimate, pickupOrderCode, pickupStatusLabel, telegramClip, telegramPage } from '@/lib/bots/telegram-ux'
+import { getBotItemWithModifiers, getBotMenu, type BotItemWithAllModifiers } from '@/lib/bots/menu'
+import { getFreshBotSettings, getOperatingHoursForBot, type BotSettings } from '@/lib/bots/settings'
 import {
-  getOrCreateSession,
-  updateState,
-  addToCart,
-  removeFromCart,
-  getCart,
-  clearSession,
-  type BotSession,
-  type CartItem,
-  type CartModifier,
-} from '@/lib/bots/conversation'
-import {
-  findOrCreateBotCustomer,
-} from '@/lib/bots/customer'
-import {
-  getBotMenu,
-  getBotItemWithModifiers,
-  formatBotItemDetails,
-  type BotItemWithAllModifiers,
-} from '@/lib/bots/menu'
-import {
-  parseAddressInput,
-  validateAddress,
-  geocodeAddress,
-  isWithinDeliveryZone,
-  formatAddressForBot,
-  type ParsedAddress,
-} from '@/lib/bots/address'
-import {
-  getFreshBotSettings,
-  isBotEnabled,
-  getOperatingHoursForBot,
-} from '@/lib/bots/settings'
-import {
-  sendTelegramMessage,
-  answerCallbackQuery,
-  buildInlineKeyboard,
-  formatPriceCents,
+  answerCallbackQuery, formatPriceCents, getTelegramWebhookSecret, sendTelegramMessage,
   type InlineKeyboardButton,
 } from '@/lib/bots/telegram'
 
-interface TelegramUser {
-  id: number
-  first_name: string
-  last_name?: string
-  username?: string
-  language_code?: string
-}
-
-interface TelegramChat {
-  id: number
-  type: string
-}
-
-interface TelegramMessage {
-  message_id: number
-  from?: TelegramUser
-  chat: TelegramChat
-  date: number
-  text?: string
-  entities?: Array<{ type: string; offset: number; length: number }>
-}
-
-interface TelegramCallbackQuery {
-  id: string
-  from: TelegramUser
-  message?: {
-    message_id: number
-    chat: TelegramChat
-  }
-  data?: string
-}
-
-interface TelegramUpdate {
+type TelegramChat = { id: number; type: string }
+type TelegramUser = { id: number; first_name: string; last_name?: string }
+type TelegramUpdate = {
   update_id: number
-  message?: TelegramMessage
-  callback_query?: TelegramCallbackQuery
+  message?: { chat?: TelegramChat; from?: TelegramUser; text?: string; contact?: { phone_number: string; user_id?: number; first_name: string; last_name?: string } }
+  callback_query?: { id: string; data?: string; from?: TelegramUser; message?: { chat?: TelegramChat } }
 }
 
-function getServiceClient() {
+type Context = {
+  chatId: number
+  user: TelegramUser
+  session: BotSession
+  settings: BotSettings | null
+  ordering: boolean
+  instructions: string | null
+}
+type ModifierGroup = BotItemWithAllModifiers['modifier_groups'][number]
+const CONTACT_PROMPT = 'Enter your name and Malaysian mobile number, e.g. John Doe +60123456789. You can also share your own contact below.'
+const CONTACT_KEYBOARD = { keyboard: [[{ text: 'Share my phone number', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true }
+const menu = { text: 'Browse pickup menu', callback_data: 'menu' }
+const cart = { text: 'View cart', callback_data: 'cart' }
+const statusButton = { text: 'Check order status', callback_data: 'status' }
+const PAUSED = 'New pickup orders are paused right now. You can still check your order status, finish an existing payment with /pay, or cancel an unpaid checkout with /cancel.'
+const READY = 'Please wait for “Ready for pickup” before heading over. Show your order code at pickup.'
+
+function db() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-
-  if (!url || !key) {
-    throw new Error('[TelegramWebhook] Missing Supabase env vars')
-  }
-
-  return createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return []
-      },
-      setAll() {},
-    },
-  })
+  if (!url || !key) throw new Error('Bot database is not configured')
+  return createServerClient(url, key, { cookies: { getAll: () => [], setAll: () => {} } })
 }
 
-async function sendErrorMessage(chatId: number): Promise<void> {
-  try {
-    await sendTelegramMessage(
-      chatId,
-      'Sorry, something went wrong. Please try /start again.'
-    )
-  } catch (e) {
-    console.error('[TelegramWebhook] Failed to send error message:', e)
-  }
+function uuidKey() {
+  return randomBytes(9).toString('base64url')
 }
 
-function extractCommand(text: string): string | null {
-  const match = text.match(/^\/([a-zA-Z0-9_]+)(?:@\w+)?/)
-  return match ? match[1].toLowerCase() : null
+function cartKey(session: BotSession) {
+  return createHash('sha256').update(JSON.stringify([session.id, session.cart_json])).digest('base64url').slice(0, 12)
 }
 
-function parseCallbackData(data: string): { action: string; args: string[] } {
-  const parts = data.split(':')
-  return { action: parts[0], args: parts.slice(1) }
+function modifierKey(id: string): string | null {
+  const hex = id.replaceAll('-', '')
+  return /^[0-9a-f]{32}$/i.test(hex) ? Buffer.from(hex, 'hex').toString('base64url') : null
 }
 
-function getUserDisplayName(user: TelegramUser): string {
-  return user.first_name + (user.last_name ? ` ${user.last_name}` : '')
+function userName(user: { first_name: string; last_name?: string }): string {
+  return [user.first_name, user.last_name].filter(Boolean).join(' ').trim().slice(0, 100)
 }
 
-async function checkBotAvailable(): Promise<{ ok: boolean; message?: string }> {
-  const settings = await getFreshBotSettings()
-
-  if (!isBotEnabled(settings, 'telegram')) {
-    return { ok: false, message: 'Bot is currently unavailable' }
-  }
-
-  const hours = getOperatingHoursForBot(settings)
-  if (!hours.isOpen) {
-    const msg = hours.nextOpenLabel
-      ? `Sorry, we're closed. We open ${hours.nextOpenLabel}.`
-      : "Sorry, we're closed. Please check our operating hours."
-    return { ok: false, message: msg }
-  }
-
-  return { ok: true }
-}
-
-function formatCartText(cart: CartItem[]): string {
-  if (cart.length === 0) {
-    return 'Your cart is empty. Use /menu to browse items.'
-  }
-
-  const lines: string[] = ['*Your Cart*', '']
-  let total = 0
-
-  for (const item of cart) {
-    const modifierTotal = item.modifiers.reduce((sum, m) => sum + m.priceDeltaCents, 0)
-    const unitPrice = item.priceCents + modifierTotal
-    const lineTotal = unitPrice * item.quantity
-    total += lineTotal
-
-    const modText = item.modifiers.length > 0
-      ? ` (${item.modifiers.map((m) => m.name).join(', ')})`
-      : ''
-
-    lines.push(`${item.name}${modText} x${item.quantity} — ${formatPriceCents(lineTotal)}`)
-  }
-
-  lines.push('')
-  lines.push(`*Total: ${formatPriceCents(total)}*`)
-
-  return lines.join('\n')
-}
-
-function formatOrderSummary(
-  cart: CartItem[],
-  address: Record<string, unknown> | null,
-  contact: Record<string, unknown> | null,
-  deliveryFeeCents: number
-): string {
-  const lines: string[] = ['*Order Summary*', '']
-
-  lines.push('*Items:*')
-  let subtotal = 0
-  for (const item of cart) {
-    const modifierTotal = item.modifiers.reduce((sum, m) => sum + m.priceDeltaCents, 0)
-    const unitPrice = item.priceCents + modifierTotal
-    const lineTotal = unitPrice * item.quantity
-    subtotal += lineTotal
-
-    const modText = item.modifiers.length > 0
-      ? ` (${item.modifiers.map((m) => m.name).join(', ')})`
-      : ''
-
-    lines.push(`${item.name}${modText} x${item.quantity} — ${formatPriceCents(lineTotal)}`)
-  }
-
-  lines.push('')
-  lines.push(`*Subtotal:* ${formatPriceCents(subtotal)}`)
-  lines.push(`*Delivery:* ${formatPriceCents(deliveryFeeCents)}`)
-  lines.push(`*Total:* ${formatPriceCents(subtotal + deliveryFeeCents)}`)
-  lines.push('')
-
-  if (address) {
-    lines.push(`*Address:* ${formatAddressForBot(address as ParsedAddress)}`)
-  }
-
-  if (contact) {
-    const name = contact.name as string | undefined
-    const phone = contact.phone as string | undefined
-    if (name || phone) {
-      lines.push(`*Contact:* ${name || ''} ${phone || ''}`.trim())
-    }
-  }
-
-  return lines.join('\n')
-}
-
-async function handleStart(
-  chatId: number,
-  session: BotSession,
-  user: TelegramUser
-): Promise<void> {
-  const name = getUserDisplayName(user)
-  const welcomeText = `Welcome to Mad Krapow, ${name}! 🍽️\n\nOrder delicious food directly from this chat. Use the buttons below or type /menu to browse.`
-
-  const keyboard = buildInlineKeyboard([
-    [{ text: '📋 Browse Menu', callback_data: 'menu' }],
-    [{ text: '🛒 View Cart', callback_data: 'cart' }],
-    [{ text: '❓ Help', callback_data: 'help' }],
-  ])
-
-  await sendTelegramMessage(chatId, welcomeText, {
-    parse_mode: 'Markdown',
-    reply_markup: keyboard,
-  })
-
-  if (session.current_state !== 'browsing_menu') {
-    await updateState(session.id, 'browsing_menu')
-  }
-}
-
-async function handleMenu(chatId: number, _session: BotSession): Promise<void> {
-  const supabase = getServiceClient()
-  const menu = await getBotMenu(supabase)
-
-  if (menu.length === 0) {
-    await sendTelegramMessage(chatId, 'Our menu is currently empty. Please check back later!')
-    return
-  }
-
-  const buttons: InlineKeyboardButton[][] = menu.map((category) => [
-    { text: category.name, callback_data: `cat:${category.id}` },
-  ])
-
-  buttons.push([{ text: '🛒 View Cart', callback_data: 'cart' }])
-
-  await sendTelegramMessage(chatId, '*Our Menu*\n\nSelect a category:', {
-    parse_mode: 'Markdown',
-    reply_markup: buildInlineKeyboard(buttons, { columns: 2 }),
-  })
-}
-
-async function handleCart(chatId: number, session: BotSession): Promise<void> {
-  const cart = await getCart(session.id)
-  const text = formatCartText(cart)
-
-  const buttons: InlineKeyboardButton[][] = []
-
-  for (let i = 0; i < cart.length; i++) {
-    buttons.push([
-      { text: `➖`, callback_data: `dec:${i}` },
-      { text: `${cart[i].quantity}`, callback_data: '_' },
-      { text: `➕`, callback_data: `inc:${i}` },
-    ])
-    buttons.push([
-      { text: `🗑️ Remove ${cart[i].name}`, callback_data: `rem:${i}` },
-    ])
-  }
-
-  buttons.push([
-    { text: '📋 Add More Items', callback_data: 'menu' },
-    { text: '💳 Proceed to Checkout', callback_data: 'checkout' },
-  ])
-
-  await sendTelegramMessage(chatId, text, {
-    parse_mode: 'Markdown',
-    reply_markup: buildInlineKeyboard(buttons),
-  })
-
-  if (session.current_state !== 'viewing_cart') {
-    await updateState(session.id, 'viewing_cart')
-  }
-}
-
-async function handleStatus(chatId: number, user: TelegramUser): Promise<void> {
-  try {
-    const supabase = getServiceClient()
-    const customer = await findOrCreateBotCustomer('telegram', String(chatId), {
-      name: getUserDisplayName(user),
-    })
-
-    const { data: orders, error } = await supabase
-      .from('orders')
-      .select('order_number, status, total_cents, created_at')
-      .eq('customer_id', customer.id)
-      .order('created_at', { ascending: false })
-      .limit(3)
-
-    if (error || !orders || orders.length === 0) {
-      await sendTelegramMessage(chatId, 'You have no recent orders. Use /menu to place your first order!')
-      return
-    }
-
-    const lines: string[] = ['*Recent Orders*', '']
-    for (const order of orders) {
-      lines.push(`#${order.order_number} — ${order.status.toUpperCase()}`)
-      lines.push(`Total: ${formatPriceCents(order.total_cents)}`)
-      lines.push('')
-    }
-
-    await sendTelegramMessage(chatId, lines.join('\n'), { parse_mode: 'Markdown' })
-  } catch (e) {
-    console.error('[TelegramWebhook] Status error:', e)
-    await sendTelegramMessage(chatId, 'Unable to fetch order status. Please try again later.')
-  }
-}
-
-async function handleHelp(chatId: number): Promise<void> {
-  const text = [
-    '*Mad Krapow Bot Commands*',
-    '',
-    '/start — Start ordering',
-    '/menu — Browse menu categories',
-    '/cart — View and manage your cart',
-    '/status — Check recent order status',
-    '/help — Show this help message',
-    '/cancel — Clear your current session',
-    '',
-    'Simply follow the prompts to place your order!',
-  ].join('\n')
-
-  await sendTelegramMessage(chatId, text, { parse_mode: 'Markdown' })
-}
-
-async function handleCancel(chatId: number, session: BotSession): Promise<void> {
-  await clearSession(session.id)
-  await sendTelegramMessage(
-    chatId,
-    'Your session has been cleared. Use /start or /menu to begin again.'
-  )
-}
-
-async function handleAddressInput(
-  chatId: number,
-  session: BotSession,
-  text: string
-): Promise<void> {
-  const parsed = parseAddressInput(text)
-  const supabase = getServiceClient()
-
-  const validation = await validateAddress(supabase, parsed)
-  if (!validation.valid) {
-    const errorText = [
-      '❌ Address validation failed:',
-      ...validation.errors,
-      '',
-      'Please send a valid delivery address including:',
-      '• Street address',
-      '• City (Shah Alam)',
-      '• State (Selangor)',
-      '• Postal code',
-    ].join('\n')
-
-    await sendTelegramMessage(chatId, errorText)
-    return
-  }
-
-  let lat: number | undefined
-  let lng: number | undefined
-  try {
-    const geocodeResult = await geocodeAddress(parsed)
-    if (geocodeResult) {
-      lat = geocodeResult.latitude
-      lng = geocodeResult.longitude
-    }
-  } catch (e) {
-    console.error('[TelegramWebhook] Geocoding failed:', e)
-  }
-
-  if (lat !== undefined && lng !== undefined) {
-    const inZone = await isWithinDeliveryZone(supabase, lat, lng)
-    if (!inZone) {
-      await sendTelegramMessage(
-        chatId,
-        'Sorry, your address is outside our delivery zone. We currently only deliver within Shah Alam. Please enter a different address or type /cancel to start over.'
-      )
-      return
-    }
-  }
-
-  const addressWithCoords = {
-    ...parsed,
-    latitude: lat,
-    longitude: lng,
-  }
-
-  await updateState(session.id, 'entering_contact', {
-    address: addressWithCoords,
-  })
-
-  await sendTelegramMessage(
-    chatId,
-    '✅ Address confirmed!\n\nPlease send your name and phone number (e.g., *John Doe +60123456789*).',
-    { parse_mode: 'Markdown' }
-  )
-}
-
-function extractPhoneFromText(text: string): { phone?: string; remainder: string } {
-  const phoneMatch = text.match(/(?:\+?60|0)[\d\s-]{8,12}/)
-  if (phoneMatch) {
-    const phone = phoneMatch[0].replace(/[\s-]/g, '')
-    const remainder = text.replace(phoneMatch[0], '').trim().replace(/^[,-]\s*/, '')
-    return { phone, remainder }
-  }
-  return { remainder: text }
-}
-
-async function handleContactInput(
-  chatId: number,
-  session: BotSession,
-  text: string,
-  user: TelegramUser
-): Promise<void> {
-  const { phone, remainder } = extractPhoneFromText(text)
-  const name = remainder.trim() || getUserDisplayName(user)
-
-  const contact = {
-    name,
-    phone: phone || undefined,
-  }
-
-  try {
-    await findOrCreateBotCustomer('telegram', String(chatId), contact)
-  } catch (e) {
-    console.error('[TelegramWebhook] Failed to update customer:', e)
-  }
-
-  await updateState(session.id, 'confirming_order', {
-    contact: { name, phone: phone || null },
-  })
-
-  const cart = await getCart(session.id)
-  const supabase = getServiceClient()
-
-  const { data: storeSettings } = await supabase
-    .from('store_settings')
-    .select('delivery_fee')
-    .limit(1)
-    .single()
-
-  const deliveryFeeCents = storeSettings?.delivery_fee ?? 0
-  const summary = formatOrderSummary(cart, session.address_json, { name, phone: phone || null }, deliveryFeeCents)
-
-  const keyboard = buildInlineKeyboard([
-    [{ text: '🔒 Confirm & Pay', callback_data: 'confirm' }],
-    [{ text: '🛒 Back to Cart', callback_data: 'cart' }],
-    [{ text: '📋 Add More Items', callback_data: 'menu' }],
-  ])
-
-  await sendTelegramMessage(chatId, summary, {
-    parse_mode: 'Markdown',
-    reply_markup: keyboard,
-  })
-}
-
-async function handleCategoryCallback(
-  chatId: number,
-  _session: BotSession,
-  categoryId: string
-): Promise<void> {
-  const supabase = getServiceClient()
-  const menu = await getBotMenu(supabase)
-  const category = menu.find((c) => c.id === categoryId)
-
-  if (!category || category.items.length === 0) {
-    await sendTelegramMessage(chatId, 'This category is empty. Please try another.')
-    return
-  }
-
-  const buttons: InlineKeyboardButton[][] = category.items.map((item) => [
-    { text: `${item.name} — ${formatPriceCents(item.price_cents)}`, callback_data: `item:${item.id}` },
-  ])
-
-  buttons.push([{ text: '⬅️ Back to Categories', callback_data: 'menu' }])
-
-  await sendTelegramMessage(
-    chatId,
-    `*${category.name}*\n\nTap an item to view details:`,
-    {
-      parse_mode: 'Markdown',
-      reply_markup: buildInlineKeyboard(buttons),
-    }
-  )
-}
-
-async function handleItemCallback(
-  chatId: number,
-  session: BotSession,
-  itemId: string
-): Promise<void> {
-  const supabase = getServiceClient()
-  const item = await getBotItemWithModifiers(supabase, itemId)
-
-  if (!item) {
-    await sendTelegramMessage(chatId, 'Sorry, that item is no longer available.')
-    return
-  }
-
-  if (!item.is_available) {
-    await sendTelegramMessage(chatId, `*${item.name}* is currently unavailable.`, {
-      parse_mode: 'Markdown',
-    })
-    return
-  }
-
-  const details = formatBotItemDetails(item)
-
-  if (item.modifier_groups.length === 0) {
-    const keyboard = buildInlineKeyboard([
-      [{ text: '🛒 Add to Cart', callback_data: `add:${item.id}` }],
-      [{ text: '📋 Back to Menu', callback_data: 'menu' }],
-    ])
-
-    await sendTelegramMessage(chatId, details, {
-      parse_mode: 'Markdown',
-      reply_markup: keyboard,
-    })
-  } else {
-    await updateState(session.id, 'selecting_modifiers', {
-      selectedItemId: item.id,
-      selectedModifierGroupIndex: 0,
-    })
-
-    await showModifierGroup(chatId, item, 0, [])
-  }
-}
-
-async function showModifierGroup(
-  chatId: number,
-  item: BotItemWithAllModifiers,
-  groupIndex: number,
-  selectedModifierIds: string[]
-): Promise<void> {
-  const group = item.modifier_groups[groupIndex]
-  if (!group) {
-    await addItemToCartWithModifiers(chatId, item, selectedModifierIds)
-    return
-  }
-
-  const lines: string[] = [
-    `*${item.name}*`,
-    '',
-    `*${group.name}*${group.is_required ? ' (Required)' : ''}`,
-    `Pick ${group.min_selections}${group.max_selections > group.min_selections ? `-${group.max_selections}` : ''}`,
-    '',
-  ]
-
-  const buttons: InlineKeyboardButton[][] = []
-
-  for (const mod of group.modifiers) {
-    if (!mod.is_available) continue
-
-    const priceTag = mod.price_delta_cents > 0 ? ` (+${formatPriceCents(mod.price_delta_cents)})` : ''
-    const prevMods = selectedModifierIds.join(',')
-
-    buttons.push([
-      {
-        text: `${mod.name}${priceTag}`,
-        callback_data: `modsel:${item.id}:${groupIndex}:${prevMods}:${mod.id}`,
-      },
-    ])
-  }
-
-  if (!group.is_required) {
-    const prevMods = selectedModifierIds.join(',')
-    buttons.push([
-      {
-        text: '⏭️ Skip',
-        callback_data: `modskip:${item.id}:${groupIndex}:${prevMods}`,
-      },
-    ])
-  }
-
-  buttons.push([{ text: '❌ Cancel', callback_data: 'menu' }])
-
-  await sendTelegramMessage(chatId, lines.join('\n'), {
-    parse_mode: 'Markdown',
-    reply_markup: buildInlineKeyboard(buttons),
-  })
-}
-
-async function handleModifierSelection(
-  chatId: number,
-  session: BotSession,
-  itemId: string,
-  groupIndex: number,
-  prevSelectedModsCsv: string,
-  modifierId: string
-): Promise<void> {
-  const supabase = getServiceClient()
-  const item = await getBotItemWithModifiers(supabase, itemId)
-
-  if (!item) {
-    await sendTelegramMessage(chatId, 'Sorry, that item is no longer available.')
-    return
-  }
-
-  const selectedModifierIds = prevSelectedModsCsv ? prevSelectedModsCsv.split(',') : []
-  selectedModifierIds.push(modifierId)
-
-  const nextGroupIndex = groupIndex + 1
-
-  if (nextGroupIndex < item.modifier_groups.length) {
-    await updateState(session.id, 'selecting_modifiers', {
-      selectedItemId: itemId,
-      selectedModifierGroupIndex: nextGroupIndex,
-    })
-    await showModifierGroup(chatId, item, nextGroupIndex, selectedModifierIds)
-  } else {
-    await addItemToCartWithModifiers(chatId, item, selectedModifierIds)
-    await updateState(session.id, 'browsing_menu')
-  }
-}
-
-async function handleModifierSkip(
-  chatId: number,
-  session: BotSession,
-  itemId: string,
-  groupIndex: number,
-  prevSelectedModsCsv: string
-): Promise<void> {
-  const supabase = getServiceClient()
-  const item = await getBotItemWithModifiers(supabase, itemId)
-
-  if (!item) {
-    await sendTelegramMessage(chatId, 'Sorry, that item is no longer available.')
-    return
-  }
-
-  const selectedModifierIds = prevSelectedModsCsv ? prevSelectedModsCsv.split(',') : []
-  const nextGroupIndex = groupIndex + 1
-
-  if (nextGroupIndex < item.modifier_groups.length) {
-    await updateState(session.id, 'selecting_modifiers', {
-      selectedItemId: itemId,
-      selectedModifierGroupIndex: nextGroupIndex,
-    })
-    await showModifierGroup(chatId, item, nextGroupIndex, selectedModifierIds)
-  } else {
-    await addItemToCartWithModifiers(chatId, item, selectedModifierIds)
-    await updateState(session.id, 'browsing_menu')
-  }
-}
-
-async function addItemToCartWithModifiers(
-  chatId: number,
-  item: BotItemWithAllModifiers,
-  selectedModifierIds: string[]
-): Promise<void> {
-  const modifiers: CartModifier[] = []
-  for (const modId of selectedModifierIds) {
-    for (const group of item.modifier_groups) {
-      const mod = group.modifiers.find((m) => m.id === modId)
-      if (mod) {
-        modifiers.push({
-          modifierId: mod.id,
-          name: mod.name,
-          priceDeltaCents: mod.price_delta_cents,
-        })
-        break
-      }
-    }
-  }
-
-  const modifierTotal = modifiers.reduce((sum, m) => sum + m.priceDeltaCents, 0)
-  const totalPrice = formatPriceCents(item.price_cents + modifierTotal)
-
-  const keyboard = buildInlineKeyboard([
-    [{ text: '📋 Continue Shopping', callback_data: 'menu' }],
-    [{ text: '🛒 View Cart', callback_data: 'cart' }],
-  ])
-
-  await sendTelegramMessage(
-    chatId,
-    `✅ *${item.name}* added to cart (${totalPrice})`,
-    {
-      parse_mode: 'Markdown',
-      reply_markup: keyboard,
-    }
-  )
-}
-
-async function handleAddToCart(
-  chatId: number,
-  session: BotSession,
-  itemId: string,
-  modifierIds: string[] = []
-): Promise<void> {
-  const supabase = getServiceClient()
-  const item = await getBotItemWithModifiers(supabase, itemId)
-
-  if (!item || !item.is_available) {
-    await sendTelegramMessage(chatId, 'Sorry, that item is no longer available.')
-    return
-  }
-
-  const modifiers: CartModifier[] = []
-  for (const modId of modifierIds) {
-    for (const group of item.modifier_groups) {
-      const mod = group.modifiers.find((m) => m.id === modId)
-      if (mod) {
-        modifiers.push({
-          modifierId: mod.id,
-          name: mod.name,
-          priceDeltaCents: mod.price_delta_cents,
-        })
-        break
-      }
-    }
-  }
-
-  const cartItem: CartItem = {
-    menuItemId: item.id,
-    name: item.name,
-    priceCents: item.price_cents,
-    quantity: 1,
-    modifiers,
-  }
-
-  await addToCart(session.id, cartItem)
-
-  const modifierTotal = modifiers.reduce((sum, m) => sum + m.priceDeltaCents, 0)
-  const totalPrice = formatPriceCents(item.price_cents + modifierTotal)
-
-  const keyboard = buildInlineKeyboard([
-    [{ text: '📋 Continue Shopping', callback_data: 'menu' }],
-    [{ text: '🛒 View Cart', callback_data: 'cart' }],
-  ])
-
-  await sendTelegramMessage(
-    chatId,
-    `✅ *${item.name}* added to cart (${totalPrice})`,
-    {
-      parse_mode: 'Markdown',
-      reply_markup: keyboard,
-    }
-  )
-
-  await updateState(session.id, 'browsing_menu')
-}
-
-async function handleCartIncrement(
-  chatId: number,
-  session: BotSession,
-  index: number
-): Promise<void> {
-  const cart = await getCart(session.id)
-
-  if (index < 0 || index >= cart.length) {
-    await sendTelegramMessage(chatId, 'Item not found in cart.')
-    return
-  }
-
-  const item = cart[index]
-  const newItem: CartItem = { ...item, quantity: item.quantity + 1 }
-
-  await removeFromCart(session.id, index)
-  await addToCart(session.id, newItem)
-
-  await handleCart(chatId, session)
-}
-
-async function handleCartDecrement(
-  chatId: number,
-  session: BotSession,
-  index: number
-): Promise<void> {
-  const cart = await getCart(session.id)
-
-  if (index < 0 || index >= cart.length) {
-    await sendTelegramMessage(chatId, 'Item not found in cart.')
-    return
-  }
-
-  const item = cart[index]
-
-  if (item.quantity <= 1) {
-    await removeFromCart(session.id, index)
-  } else {
-    const newItem: CartItem = { ...item, quantity: item.quantity - 1 }
-    await removeFromCart(session.id, index)
-    await addToCart(session.id, newItem)
-  }
-
-  await handleCart(chatId, session)
-}
-
-async function handleCartRemove(
-  chatId: number,
-  session: BotSession,
-  index: number
-): Promise<void> {
-  try {
-    await removeFromCart(session.id, index)
-  } catch (e) {
-    console.error('[TelegramWebhook] Remove from cart failed:', e)
-  }
-
-  await handleCart(chatId, session)
-}
-
-async function handleCheckoutCallback(
-  chatId: number,
-  session: BotSession
-): Promise<void> {
-  const cart = await getCart(session.id)
-
-  if (cart.length === 0) {
-    await sendTelegramMessage(chatId, 'Your cart is empty. Use /menu to add items.')
-    return
-  }
-
-  await updateState(session.id, 'entering_address')
-
-  await sendTelegramMessage(
-    chatId,
-    'Please send your delivery address. Include:\n• Street address\n• City (Shah Alam)\n• State (Selangor)\n• Postal code'
-  )
-}
-
-async function handleConfirmCallback(
-  chatId: number,
-  session: BotSession
-): Promise<void> {
-  const cart = await getCart(session.id)
-
-  if (cart.length === 0) {
-    await sendTelegramMessage(chatId, 'Your cart is empty. Use /menu to add items.')
-    return
-  }
-
-  if (!session.address_json) {
-    await sendTelegramMessage(chatId, 'Please provide a delivery address first.')
-    await updateState(session.id, 'entering_address')
-    return
-  }
-
-  if (!session.contact_json) {
-    await sendTelegramMessage(chatId, 'Please provide your contact details first.')
-    await updateState(session.id, 'entering_contact')
-    return
-  }
-
-  const contactName = (session.contact_json.name as string) || 'Customer'
-  const contactPhone = (session.contact_json.phone as string) || ''
-
-  const items = cart.map((item) => ({
-    menuItemId: item.menuItemId,
-    quantity: item.quantity,
-    modifiers: item.modifiers.map((m) => ({ modifierId: m.modifierId })),
+function boundedKeyboard(buttons: InlineKeyboardButton[][]) {
+  return buttons.map(row => row.map(button => {
+    if (button.callback_data && Buffer.byteLength(button.callback_data, 'utf8') > 64) throw new Error('Telegram callback exceeds 64 bytes')
+    return { ...button, text: telegramClip(button.text, 64) }
   }))
+}
 
-  const deliveryAddress = {
-    address_line1: String(session.address_json.address_line1 || ''),
-    address_line2: session.address_json.address_line2
-      ? String(session.address_json.address_line2)
-      : undefined,
-    city: String(session.address_json.city || ''),
-    state: String(session.address_json.state || ''),
-    postal_code: String(session.address_json.postal_code || ''),
-    latitude: session.address_json.latitude as number | undefined,
-    longitude: session.address_json.longitude as number | undefined,
+function send(ctx: Context, text: string, buttons?: InlineKeyboardButton[][]) {
+  return sendTelegramMessage(ctx.chatId, telegramClip(text, 4096),
+    buttons ? { reply_markup: { inline_keyboard: boundedKeyboard(buttons) } } : {})
+}
+
+function draftFingerprint(session: BotSession) {
+  return createHash('sha256').update(JSON.stringify([cartKey(session), session.current_state,
+    session.selected_item_id, session.selected_modifier_group_index, session.draft_key])).digest('base64url').slice(0, 16)
+}
+
+function navigation(index: number, pages: number, key: (target: number) => string): InlineKeyboardButton[][] {
+  if (pages < 2) return []
+  const row = []
+  if (index > 0) row.push({ text: '‹ Previous', callback_data: key(index - 1) })
+  if (index + 1 < pages) row.push({ text: 'Next ›', callback_data: key(index + 1) })
+  return [row]
+}
+
+function pageLabel(index: number, pages: number) {
+  return pages > 1 ? ` (page ${index + 1} of ${pages})` : ''
+}
+
+function paused(ctx: Context) {
+  return send(ctx, PAUSED, [[statusButton], [cart]])
+}
+
+function pickupContext(ctx: Context) {
+  const hours = getOperatingHoursForBot(ctx.settings)
+  return [hours.isOpen ? pickupEstimate(ctx.settings?.kitchen_lead_minutes) : null, READY, ctx.instructions ? telegramClip(ctx.instructions, 500) : null]
+    .filter((line): line is string => Boolean(line))
+}
+
+function contactPrompt(ctx: Context) {
+  return sendTelegramMessage(ctx.chatId, CONTACT_PROMPT, { reply_markup: CONTACT_KEYBOARD })
+}
+
+function lineTotal(line: CartItem) {
+  return line.quantity * (line.priceCents + line.modifiers.reduce((sum, mod) => sum + mod.priceDeltaCents, 0))
+}
+
+function linesForCart(items: CartItem[]) {
+  return items.map(line => {
+    const options = line.modifiers.length ? ` (${telegramClip(line.modifiers.map(mod => mod.name).join(', '), 180)})` : ''
+    return `${telegramClip(line.name, 100)}${options} ×${line.quantity} — ${formatPriceCents(lineTotal(line))}`
+  })
+}
+
+const RESUME_DRAFT = { text: 'Resume selection or checkout', callback_data: 'resume_draft' }
+const PAYMENT_ACTIONS = [
+  [{ text: 'Resume payment', callback_data: 'pay' }],
+  [{ text: 'Cancel pending checkout', callback_data: 'cancel_prompt' }],
+]
+
+function draftInProgress(session: BotSession) {
+  return ['selecting_modifiers', 'entering_contact', 'confirming_order'].includes(session.current_state)
+}
+
+async function viewCart(ctx: Context, requested?: string, explicitEdit = false) {
+  const pending = ctx.session.current_state === 'awaiting_payment'
+  const preview = draftInProgress(ctx.session) && !explicitEdit
+  const editing = ctx.ordering && !pending && !preview
+  let session = ctx.session
+  if (editing && session.current_state !== 'viewing_cart') {
+    if (session.current_state === 'complete') session = await updateState(session.id, 'idle')
+    session = await updateState(session.id, 'viewing_cart', { draftKey: null, draftModifiers: [], selectedItemId: null, selectedModifierGroupIndex: null })
   }
+  const items = session.cart_json
+  const key = cartKey(session)
+  const page = telegramPage(items, requested, 6)
+  const buttons = editing ? page.items.map((_, i) => {
+    const at = page.start + i
+    return [
+      { text: `− #${at + 1}`, callback_data: `dec:${key}:${at}:${page.index}` },
+      { text: `+ #${at + 1}`, callback_data: `inc:${key}:${at}:${page.index}` },
+      { text: `Remove #${at + 1}`, callback_data: `rem:${key}:${at}:${page.index}` },
+    ]
+  }) : []
+  return send(ctx, [
+    items.length ? 'Your pickup cart' + pageLabel(page.index, page.pages) : 'Your cart is empty.',
+    ...linesForCart(page.items).map((line, i) => `#${page.start + i + 1} ${line}`),
+    ...(items.length ? [`Total: ${formatPriceCents(items.reduce((sum, item) => sum + lineTotal(item), 0))}`] : []),
+    ...(pending ? ['Complete or cancel the pending checkout before editing your cart.']
+      : !ctx.ordering ? ['New orders are paused. Your cart has not been changed.']
+        : preview ? ['Your unfinished selection or checkout is saved.'] : []),
+  ].join('\n'), [
+    ...buttons, ...navigation(page.index, page.pages, target => `cart:${target}`), [menu], [statusButton],
+    ...(pending ? PAYMENT_ACTIONS
+      : ctx.ordering && preview ? [[RESUME_DRAFT], ...(items.length ? [[{ text: 'Edit cart (discard unfinished selection or checkout)', callback_data: `cart_edit:${draftFingerprint(session)}:${page.index}` }]] : [])]
+        : editing && items.length ? [[{ text: 'Continue to pickup checkout', callback_data: `checkout:${key}` }]] : []),
+  ])
+}
 
-  try {
-    const response = await fetch(`${env.NEXT_PUBLIC_URL}/api/bots/checkout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        platform: 'telegram',
-        platformUserId: String(chatId),
-        items,
-        deliveryAddress,
-        contactName,
-        contactPhone,
-        deliveryType: 'delivery',
-      }),
-    })
+async function browse(ctx: Context, requested?: string) {
+  // Navigation is read-only. Selecting another dish is an explicit change,
+  // but a Commands-menu tap must not discard an unfinished draft or contact.
+  const categories = (await getBotMenu(db(), 'telegram-pickup')).filter(entry => entry.items.length > 0)
+  const page = telegramPage(categories, requested)
+  const hours = getOperatingHoursForBot(ctx.settings)
+  const notice = !ctx.ordering ? 'New pickup orders are paused.' : !hours.isOpen
+    ? (hours.nextOpenLabel ? `Ordering reopens ${hours.nextOpenLabel}. You can still browse.` : 'Ordering is closed. You can still browse.')
+    : null
+  const title = categories.length ? 'Choose a category for pickup' + pageLabel(page.index, page.pages) + ':' : 'No pickup menu items are available.'
+  return send(ctx, [title, notice].filter(Boolean).join('\n'), [
+    ...page.items.map(category => [{ text: category.name, callback_data: `cat:${category.id}` }]),
+    ...navigation(page.index, page.pages, index => `menu:${index}`), [cart],
+    ...(draftInProgress(ctx.session) && ctx.ordering ? [[RESUME_DRAFT]] : []),
+  ])
+}
 
-    const result = await response.json()
+async function category(ctx: Context, id: string, requested?: string) {
+  const categories = await getBotMenu(db(), 'telegram-pickup')
+  const selected = categories.find(entry => entry.id === id)
+  const page = telegramPage(selected?.items ?? [], requested)
+  return send(ctx, (selected ? telegramClip(selected.name, 120) + pageLabel(page.index, page.pages) : 'That category is no longer available.'), [
+    ...page.items.map(item => [{
+      text: `${telegramClip(item.name, 46)} — ${formatPriceCents(item.price_cents)}`,
+      callback_data: `item:${item.id}`,
+    }]),
+    ...navigation(page.index, page.pages, index => `cat:${id}:${index}`), [menu], [cart],
+  ])
+}
 
-    if (!response.ok || !result.success) {
-      const errorMsg = result.error || 'Unable to process checkout. Please try again.'
-      await sendTelegramMessage(chatId, `❌ ${errorMsg}`)
-      return
-    }
+function groupBounds(group: ModifierGroup) {
+  return { min: Math.max(group.min_selections, group.is_required ? 1 : 0), max: group.max_selections }
+}
 
-    const { checkoutUrl, orderNumber } = result
+function selectionsIn(group: ModifierGroup, draft: CartModifier[]) {
+  return draft.filter(pick => group.modifiers.some(mod => mod.id === pick.modifierId))
+}
 
-    await updateState(session.id, 'awaiting_payment')
-
-    const keyboard = buildInlineKeyboard([
-      [{ text: `🔒 Pay Now`, url: checkoutUrl }],
+async function promptItem(ctx: Context, item: BotItemWithAllModifiers, requested?: string, showPhoto = false) {
+  const { selected_modifier_group_index: index, draft_key: key, draft_modifiers: draft = [] } = ctx.session
+  if (!key || index == null) throw new Error('Missing Telegram modifier prompt state')
+  const group = item.modifier_groups[index]
+  // A single dish card when explicitly selected. Changing a modifier,
+  // resuming or recovering an update redraws controls without another photo.
+  const display = (buttons: InlineKeyboardButton[][], details?: string) => showPhoto
+    ? sendTelegramCatalogueItem({ chatId: ctx.chatId, item, details,
+      markup: { inline_keyboard: boundedKeyboard(buttons) } })
+    : send(ctx, [telegramClip(item.name, 120) + ' — ' + formatPriceCents(item.price_cents), details]
+        .filter(Boolean).join('\n'), buttons)
+  if (!group) {
+    return display([
+      [{ text: 'Add to cart', callback_data: `m:${key}:done` }], [menu], [cart],
     ])
-
-    await sendTelegramMessage(
-      chatId,
-      `✅ Order *#${orderNumber}* created!\n\nClick the button below to complete payment:`,
-      {
-        parse_mode: 'Markdown',
-        reply_markup: keyboard,
-      }
-    )
-  } catch (e) {
-    console.error('[TelegramWebhook] Checkout failed:', e)
-    await sendTelegramMessage(
-      chatId,
-      'Sorry, we were unable to process your checkout. Please try again later.'
-    )
   }
+  const { min, max } = groupBounds(group)
+  if (group.modifiers.filter(mod => mod.is_available).length < min) {
+    return send(ctx, 'This item does not have enough available options. Please choose another item.', [[menu], [cart]])
+  }
+  const count = selectionsIn(group, draft).length
+  const available = group.modifiers.flatMap(mod => {
+    const shortId = modifierKey(mod.id)
+    return mod.is_available && shortId ? [{ mod, shortId }] : []
+  })
+  const page = telegramPage(available, requested)
+  const buttons: InlineKeyboardButton[][] = page.items.map(({ mod, shortId }) => {
+    return [{
+      text: `${draft.some(pick => pick.modifierId === mod.id) ? '✓ ' : ''}${telegramClip(mod.name, 46)}${mod.price_delta_cents ? ` (${formatPriceCents(mod.price_delta_cents)})` : ''}`,
+      callback_data: `m:${key}:${shortId}:${page.index}`,
+    }]
+  })
+  buttons.push(...navigation(page.index, page.pages, index => `opts:${key}:${index}`))
+  if (count >= min && count <= max) {
+    const final = index === item.modifier_groups.length - 1
+    const total = item.price_cents + draft.reduce((n, value) => n + value.priceDeltaCents, 0)
+    const action = final
+      ? (count === 0 ? 'Skip & add to cart' : 'Add to cart') + ' · ' + formatPriceCents(total)
+      : count === 0 ? 'Skip' : 'Done'
+    buttons.push([{ text: action, callback_data: `m:${key}:${count === 0 ? 'skip' : 'done'}` }])
+  }
+  buttons.push([menu], [cart])
+  return display(buttons, `${telegramClip(group.name, 120)}${pageLabel(page.index, page.pages)}\nChoose ${min === max ? min : `${min}–${max}`}. Selected: ${count}.`)
+}
+
+async function selectItem(ctx: Context, itemId: string, replacement?: string) {
+  const item = await getBotItemWithModifiers(db(), itemId, 'telegram-pickup')
+  if (!item?.is_available) return send(ctx, 'That item is no longer available.', [[menu]])
+  if (ctx.session.current_state === 'selecting_modifiers' && ctx.session.selected_item_id === item.id &&
+      ctx.session.draft_key && ctx.session.selected_modifier_group_index != null) {
+    return promptItem(ctx, item)
+  }
+  if (replacement && (!draftInProgress(ctx.session) || replacement !== draftFingerprint(ctx.session))) {
+    return send(ctx, 'That selection has changed. Please use the latest menu or cart.', [[menu], [cart]])
+  }
+  if (draftInProgress(ctx.session) && !replacement) {
+    // An old dish button is not consent to discard a partially built selection.
+    return send(ctx, 'Replace your unfinished selection or checkout with ' + telegramClip(item.name, 120) +
+      '? Items already in your cart will stay there.', [
+      [{ text: 'Replace unfinished selection', callback_data: 'replace:' + item.id + ':' + draftFingerprint(ctx.session) }],
+      [RESUME_DRAFT], [cart],
+    ])
+  }
+  // Passive browsing didn't advance the conversation state. Follow the
+  // existing transition graph only when the customer actually picks a dish.
+  let step = ctx.session
+  if (step.current_state === 'complete') step = await updateState(step.id, 'idle')
+  if (step.current_state === 'awaiting_payment') return viewCart(ctx)
+  if (step.current_state === 'entering_contact' || step.current_state === 'entering_address') {
+    step = await updateState(step.id, 'viewing_cart')
+  }
+  if (step.current_state !== 'browsing_menu' && step.current_state !== 'selecting_modifiers') {
+    step = await updateState(step.id, 'browsing_menu')
+  }
+  const session = await updateState(step.id, 'selecting_modifiers', {
+    selectedItemId: item.id, selectedModifierGroupIndex: 0, draftKey: uuidKey(), draftModifiers: [],
+  })
+  return promptItem({ ...ctx, session }, item, undefined, true)
+}
+
+async function changeModifier(ctx: Context, key: string, choice: string, requested?: string, navigate = false) {
+  const session = ctx.session
+  if (session.current_state !== 'selecting_modifiers') {
+    return send(ctx, 'This menu button has expired. Use the latest message or open the menu again.', [[menu], [cart]])
+  }
+  const item = session.selected_item_id ? await getBotItemWithModifiers(db(), session.selected_item_id, 'telegram-pickup') : null
+  if (!item?.is_available) return send(ctx, 'That item is no longer available.', [[menu]])
+  if (session.draft_key !== key) return promptItem(ctx, item)
+  if (navigate) return promptItem(ctx, item, requested)
+  const index = session.selected_modifier_group_index ?? 0
+  const group = item.modifier_groups[index]
+  const draft = (session.draft_modifiers ?? []).filter(selected =>
+    item.modifier_groups.some(g => g.modifiers.some(mod => mod.is_available && mod.id === selected.modifierId)),
+  )
+  if (/^[A-Za-z0-9_-]{22}$/.test(choice)) {
+    const modifier = group?.modifiers.find(candidate => modifierKey(candidate.id) === choice)
+    if (!modifier?.is_available) return send(ctx, 'That choice is no longer available.', [[menu]])
+    const alreadySelected = draft.some(pick => pick.modifierId === modifier.id)
+    if (!alreadySelected && selectionsIn(group, draft).length >= groupBounds(group).max) {
+      return send(ctx, 'Remove a selected option before choosing another.')
+    }
+    const nextDraft = alreadySelected
+      ? draft.filter(pick => pick.modifierId !== modifier.id)
+      : [...draft, { modifierId: modifier.id, name: modifier.name, priceDeltaCents: modifier.price_delta_cents }]
+    const updated = await updateState(session.id, 'selecting_modifiers', { draftModifiers: nextDraft, draftKey: uuidKey() })
+    return promptItem({ ...ctx, session: updated }, item, requested)
+  }
+  if (choice !== 'done' && choice !== 'skip') return
+  if (group) {
+    const { min, max } = groupBounds(group)
+    if (group.modifiers.filter(mod => mod.is_available).length < min) {
+      return send(ctx, 'This item does not have enough available options. Please choose another item.', [[menu], [cart]])
+    }
+    const count = selectionsIn(group, draft).length
+    if (count < min || count > max || (choice === 'skip' && count !== 0)) return promptItem(ctx, item)
+  } else if (choice !== 'done' || item.modifier_groups.length !== 0) return
+  if (index + 1 < item.modifier_groups.length) {
+    const updated = await updateState(session.id, 'selecting_modifiers', { selectedModifierGroupIndex: index + 1, draftModifiers: draft, draftKey: uuidKey() })
+    return promptItem({ ...ctx, session: updated }, item)
+  }
+  if (item.modifier_groups.some(g => {
+    const count = selectionsIn(g, draft).length
+    const { min, max } = groupBounds(g)
+    return count < min || count > max
+  })) return send(ctx, 'The menu choices changed. Please select the item again.', [[menu]])
+  const line = { menuItemId: item.id, name: item.name, priceCents: item.price_cents, quantity: 1, modifiers: draft }
+  await updateState(session.id, 'browsing_menu', {
+    cart: [...session.cart_json, line], draftModifiers: [], draftKey: null, selectedItemId: null, selectedModifierGroupIndex: null,
+  })
+  return send(ctx, `Added ${telegramClip(line.name, 120)} to your cart (${formatPriceCents(lineTotal(line))}).`, [[menu], [cart]])
+}
+
+function normalizeMobile(value: string): string | null {
+  const compact = value.replace(/[\s()-]+/g, '')
+  const local = compact.replace(/^(?:\+?60|0)/, '')
+  return /^(?:11\d{8}|1[02-9]\d{7})$/.test(local) && /^(?:\+?60|0)/.test(compact) ? `+60${local}` : null
+}
+
+async function captureContact(ctx: Context, message: NonNullable<TelegramUpdate['message']>) {
+  let name: string
+  let phone: string | null
+  if (message.contact && message.contact.user_id === ctx.user.id && typeof message.contact.phone_number === 'string') {
+    name = userName(message.contact)
+    phone = normalizeMobile(message.contact.phone_number)
+  } else if (typeof message.text === 'string') {
+    const match = message.text.trim().match(/^(.+?)\s+(\+?\d[\d\s()-]{7,23})$/)
+    name = match?.[1]?.trim().slice(0, 100) ?? ''
+    phone = match ? normalizeMobile(match[2]) : null
+  } else {
+    return contactPrompt(ctx)
+  }
+  if (!name || !phone || !ctx.session.cart_json.length) return contactPrompt(ctx)
+  const draftKey = uuidKey()
+  await updateState(ctx.session.id, 'confirming_order', { contact: { name, phone }, draftKey })
+  await sendTelegramMessage(ctx.chatId, 'Contact saved for pickup.', { reply_markup: { remove_keyboard: true } })
+  return sendSummary(ctx, name, phone, draftKey)
+}
+
+function sendSummary(ctx: Context, name: string, phone: string, key: string) {
+  const items = ctx.session.cart_json
+  const shown = items.slice(0, 7)
+  return send(ctx, [
+    'Review your pickup order',
+    ...linesForCart(shown),
+    ...(shown.length < items.length ? [`Plus ${items.length - shown.length} more cart lines. Use View cart to review all items.`] : []),
+    `Total: ${formatPriceCents(items.reduce((sum, line) => sum + lineTotal(line), 0))}`,
+    `Contact: ${name} ${phone}`,
+    ...pickupContext(ctx),
+  ].join('\n'), [
+    [{ text: 'Confirm & pay', callback_data: `confirm:${key}` }],
+    [{ text: 'Edit contact', callback_data: `contact:${key}` }, cart],
+  ])
+}
+
+async function offerPayment(ctx: Context) {
+  let order: Awaited<ReturnType<typeof checkoutPickup>>
+  try {
+    order = await checkoutPickup(ctx.session)
+  } catch (error) {
+    return send(ctx, error instanceof Error ? error.message : 'Unable to open checkout. Please try again.')
+  }
+  // Do not swallow a Telegram send failure: a retry can safely resume the same order.
+  // The shared service returns the matching customer-facing display code when saved.
+  return send(ctx, [`Pickup order #${order.orderNumber}. Use the button to pay.`, ...pickupContext(ctx)].join('\n'), [
+    [{ text: 'Pay now', url: order.checkoutUrl }], [{ text: 'Cancel pending checkout', callback_data: 'cancel_prompt' }],
+  ])
+}
+
+async function status(ctx: Context) {
+  const { data, error } = await db().from('orders').select('order_number,display_code,status,total_cents')
+    .eq('bot_session_id', ctx.session.id).eq('source', 'telegram').eq('delivery_type', 'self_pickup')
+    .order('created_at', { ascending: false }).limit(3)
+  if (error) throw new Error('Could not load Telegram order status')
+  if (!data?.length) return send(ctx, 'You have no recent Telegram pickup orders.')
+  const lines = data.map(order => `#${pickupOrderCode(order.display_code, order.order_number)} — ${pickupStatusLabel(order.status)} (${formatPriceCents(order.total_cents)})`)
+  if (data.some(order => order.status === 'ready')) {
+    lines.push('', 'Show your order code at pickup.')
+    if (ctx.instructions) lines.push(telegramClip(ctx.instructions, 500))
+  }
+  return send(ctx, lines.join('\n'))
+}
+
+async function cancel(ctx: Context) {
+  if (ctx.session.current_state === 'awaiting_payment') {
+    // Bind the prompt to the pending checkout rather than the permanent Telegram chat/session ID.
+    return send(ctx, 'Cancel your current unpaid pickup checkout? This will not cancel a paid order.', [[
+      { text: 'Yes, cancel', callback_data: `cancel:${ctx.session.draft_key ?? 'missing'}` },
+      { text: 'Back to payment', callback_data: 'pay' },
+    ]])
+  }
+  await clearSession(ctx.session.id)
+  return send(ctx, 'Cart cleared.', [[menu]])
+}
+
+async function dispatch(ctx: Context, update: TelegramUpdate, recover = false) {
+  const callback = update.callback_query
+  const message = update.message
+  const command = typeof message?.text === 'string' ? message.text.trim().match(/^\/([a-z]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase() : undefined
+  const [action, a, b, c] = typeof callback?.data === 'string' ? callback.data.split(':') : [command ?? '']
+  const session = ctx.session
+  if (callback && typeof callback.id === 'string') {
+    // Query acknowledgement is UX-only and may expire; it cannot gate the update.
+    await answerCallbackQuery(callback.id).catch(() => {})
+  }
+  if (action === 'status') return status(ctx)
+  if (action === 'help') return send(ctx, HELP, [[menu], [cart], [statusButton],
+    ...(session.current_state === 'awaiting_payment' ? PAYMENT_ACTIONS
+      : draftInProgress(session) && ctx.ordering ? [[RESUME_DRAFT]] : []),
+  ])
+  // Browsing and onboarding never reach Stripe or reset an active cart.
+  if (action === 'menu') return browse(ctx, a)
+  if (action === 'cat') return category(ctx, a, b)
+  if (action === 'cart') return viewCart(ctx, a)
+  if (action === 'start') {
+    if (session.current_state === 'awaiting_payment') return viewCart(ctx)
+    return ctx.ordering
+      ? send(ctx, 'Welcome to Mad Krapow. Order here for pickup. Choose your items, pay securely, then wait for a ready message.',
+        [[menu], [cart], [statusButton], ...(draftInProgress(session) ? [[RESUME_DRAFT]] : [])])
+      : paused(ctx)
+  }
+  if (recover) return recoverUpdate(ctx)
+  if (action === 'resume_draft' && session.current_state !== 'awaiting_payment') return recoverUpdate(ctx)
+  if (action === 'cancel_prompt' && session.current_state !== 'awaiting_payment') return send(ctx, 'That checkout is no longer pending.')
+  if (session.current_state === 'awaiting_payment') {
+    if (action === 'cancel' && callback) {
+      if (!session.draft_key || a !== session.draft_key) {
+        return send(ctx, 'That checkout confirmation is no longer current.', PAYMENT_ACTIONS)
+      }
+      try {
+        await cancelPickup(session)
+      } catch (error) {
+        return send(ctx, error instanceof Error ? error.message : 'Unable to cancel the pending checkout.')
+      }
+      return send(ctx, 'Pending pickup checkout cancelled.', [[menu], [cart]])
+    }
+    if (action === 'cancel' || action === 'cancel_prompt') return cancel(ctx)
+    if (action === 'confirm' && (!session.draft_key || a !== session.draft_key)) {
+      return send(ctx, 'This confirmation is no longer current. Use /pay to resume the existing checkout.', [[statusButton]])
+    }
+    if (['pay', 'confirm'].includes(action)) return offerPayment(ctx)
+    return send(ctx, 'Complete or cancel the pending checkout before editing your cart.', PAYMENT_ACTIONS)
+  }
+  switch (action) {
+    case 'item': return ctx.ordering ? selectItem(ctx, a) : paused(ctx)
+    case 'replace':
+      if (!ctx.ordering) return paused(ctx)
+      return callback && a && b && b === draftFingerprint(session)
+        ? selectItem(ctx, a, b) : send(ctx, 'Please use the latest menu or cart.', [[menu], [cart]])
+    case 'm': return ctx.ordering ? changeModifier(ctx, a, b, c) : paused(ctx)
+    case 'opts': return ctx.ordering ? changeModifier(ctx, a, '', b, true) : paused(ctx)
+    case 'cart_edit':
+      if (!callback || !draftInProgress(session) || a !== draftFingerprint(session)) return viewCart(ctx)
+      return viewCart(ctx, b, true)
+    case 'inc':
+    case 'dec':
+    case 'rem': {
+      if (!ctx.ordering) return paused(ctx)
+      if (session.current_state !== 'viewing_cart' || a !== cartKey(session) || !/^\d+$/.test(b)) return viewCart(ctx)
+      const index = Number(b)
+      const item = session.cart_json[index]
+      if (!item) return viewCart(ctx)
+      const qty = item.quantity + (action === 'inc' ? 1 : -1)
+      if (qty > 99) return send(ctx, 'Maximum 99 per line.', [[cart]])
+      const edited = session.cart_json.flatMap((line, i) => i !== index
+        ? [line]
+        : qty > 0 && action !== 'rem' ? [{ ...line, quantity: qty }] : [])
+      return viewCart({ ...ctx, session: await updateState(session.id, 'viewing_cart', { cart: edited }) }, c)
+    }
+    case 'checkout':
+      if (!ctx.ordering) return paused(ctx)
+      if (session.current_state === 'entering_contact' && a === cartKey(session)) return contactPrompt(ctx)
+      if (session.current_state !== 'viewing_cart' || a !== cartKey(session) || !session.cart_json.length) return viewCart(ctx)
+      await updateState(session.id, 'entering_contact', { draftKey: uuidKey() })
+      return contactPrompt(ctx)
+    case 'contact':
+      if (!ctx.ordering) return paused(ctx)
+      if (session.current_state !== 'confirming_order' || session.draft_key !== a) return
+      await updateState(session.id, 'entering_contact', { draftKey: uuidKey() })
+      return contactPrompt(ctx)
+    case 'confirm':
+    case 'pay':
+      if (!ctx.ordering) return paused(ctx)
+      // A resume button from an earlier order never confirms a new cart.
+      if (action === 'confirm' && session.current_state === 'confirming_order' && session.draft_key && session.draft_key === a) {
+        const hours = getOperatingHoursForBot(ctx.settings)
+        if (!hours.isOpen) {
+          return send(ctx, hours.nextOpenLabel
+            ? `Pickup ordering is closed. We reopen ${hours.nextOpenLabel}. Your cart is saved.`
+            : 'Pickup ordering is closed. Your cart is saved.', [[cart], [menu]])
+        }
+        return offerPayment(ctx)
+      }
+      return send(ctx, 'Open your cart to continue to checkout.', [[cart]])
+    case 'cancel':
+      if (callback) return send(ctx, 'That checkout is no longer pending.')
+      return cancel(ctx)
+    default: {
+      if (!ctx.ordering) return callback ? undefined : paused(ctx)
+      if (session.current_state === 'entering_contact' && message && !command) return captureContact(ctx, message)
+      const { name, phone } = session.contact_json ?? {}
+      if (session.current_state === 'confirming_order' && typeof name === 'string' && typeof phone === 'string' && session.draft_key && !callback) {
+        return sendSummary(ctx, name, phone, session.draft_key)
+      }
+      if (!callback) return send(ctx, HELP, [[menu], [cart]])
+    }
+  }
+}
+
+async function recoverUpdate(ctx: Context) {
+  const session = ctx.session
+  if (session.current_state === 'awaiting_payment') return offerPayment(ctx)
+  if (!ctx.ordering) return paused(ctx)
+  if (session.current_state === 'entering_contact') return contactPrompt(ctx)
+  if (session.current_state === 'confirming_order') {
+    const { name, phone } = session.contact_json ?? {}
+    if (typeof name === 'string' && typeof phone === 'string' && session.draft_key) return sendSummary(ctx, name, phone, session.draft_key)
+  }
+  if (session.current_state === 'selecting_modifiers' && session.selected_item_id) {
+    const item = await getBotItemWithModifiers(db(), session.selected_item_id, 'telegram-pickup')
+    if (item?.is_available) return promptItem(ctx, item)
+  }
+  return send(ctx, 'Your update was saved. Continue with your current cart or menu.', [[cart], [menu]])
+}
+
+function hasValidSecret(req: NextRequest, secret: string) {
+  const token = Buffer.from(req.headers.get('x-telegram-bot-api-secret-token') || '')
+  const expected = Buffer.from(secret)
+  return token.length === expected.length && timingSafeEqual(token, expected)
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  const secret = getTelegramWebhookSecret()
+  if (!secret) return NextResponse.json({ success: false }, { status: 503 })
+  if (!hasValidSecret(req, secret)) return NextResponse.json({ success: false }, { status: 401 })
+  const deployment = telegramDeployment()
+  if (!deployment) {
+    // A disabled deployment is a no-op; an explicitly configured but invalid
+    // hosted deployment should let Telegram retry rather than consume updates.
+    return process.env.TELEGRAM_PICKUP_MODE === undefined
+      ? NextResponse.json({ success: true })
+      : NextResponse.json({ success: false }, { status: 503 })
+  }
+  let update: TelegramUpdate
   try {
-    const secretToken = env.TELEGRAM_WEBHOOK_SECRET
-    if (secretToken) {
-      const headerToken = req.headers.get('x-telegram-bot-api-secret-token')
-      if (headerToken !== secretToken) {
-        console.error('[TelegramWebhook] Invalid secret token')
-        return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
-      }
-    }
-
-    let update: TelegramUpdate
-    try {
-      update = await req.json()
-    } catch (e) {
-      console.error('[TelegramWebhook] Invalid JSON:', e)
-      return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 })
-    }
-
-    const message = update.message
-    const callbackQuery = update.callback_query
-
-    if (!message && !callbackQuery) {
-      return NextResponse.json({ success: true }, { status: 200 })
-    }
-
-    const chatId = message?.chat.id ?? callbackQuery?.message?.chat.id
-    const user = message?.from ?? callbackQuery?.from
-
-    if (!chatId || !user) {
-      return NextResponse.json({ success: true }, { status: 200 })
-    }
-
-    const availability = await checkBotAvailable()
-    if (!availability.ok) {
-      await sendTelegramMessage(chatId, availability.message!)
-      return NextResponse.json({ success: true }, { status: 200 })
-    }
-
-    const session = await getOrCreateSession('telegram', String(chatId))
-
-    if (callbackQuery) {
-      const data = callbackQuery.data || ''
-      const { action, args } = parseCallbackData(data)
-
-      try {
-        await answerCallbackQuery(callbackQuery.id)
-      } catch (e) {
-        console.error('[TelegramWebhook] answerCallbackQuery failed:', e)
-      }
-
-      switch (action) {
-        case 'menu':
-          await handleMenu(chatId, session)
-          break
-        case 'cat':
-          await handleCategoryCallback(chatId, session, args[0])
-          break
-        case 'item':
-          await handleItemCallback(chatId, session, args[0])
-          break
-        case 'modsel':
-          await handleModifierSelection(
-            chatId,
-            session,
-            args[0],
-            parseInt(args[1], 10),
-            args[2] || '',
-            args[3]
-          )
-          break
-        case 'modskip':
-          await handleModifierSkip(
-            chatId,
-            session,
-            args[0],
-            parseInt(args[1], 10),
-            args[2] || ''
-          )
-          break
-        case 'add':
-          await handleAddToCart(chatId, session, args[0], args[1] ? args[1].split(',') : [])
-          break
-        case 'cart':
-          await handleCart(chatId, session)
-          break
-        case 'inc':
-          await handleCartIncrement(chatId, session, parseInt(args[0], 10))
-          break
-        case 'dec':
-          await handleCartDecrement(chatId, session, parseInt(args[0], 10))
-          break
-        case 'rem':
-          await handleCartRemove(chatId, session, parseInt(args[0], 10))
-          break
-        case 'checkout':
-          await handleCheckoutCallback(chatId, session)
-          break
-        case 'confirm':
-          await handleConfirmCallback(chatId, session)
-          break
-        case 'help':
-          await handleHelp(chatId)
-          break
-        case 'cancel':
-          await handleCancel(chatId, session)
-          break
-        case 'status':
-          await handleStatus(chatId, user)
-          break
-        default:
-          break
-      }
-
-      return NextResponse.json({ success: true }, { status: 200 })
-    }
-
-    if (message && message.text) {
-      const text = message.text.trim()
-      const command = extractCommand(text)
-
-      if (command) {
-        switch (command) {
-          case 'start':
-            await handleStart(chatId, session, user)
-            break
-          case 'menu':
-            await handleMenu(chatId, session)
-            break
-          case 'cart':
-            await handleCart(chatId, session)
-            break
-          case 'status':
-            await handleStatus(chatId, user)
-            break
-          case 'help':
-            await handleHelp(chatId)
-            break
-          case 'cancel':
-            await handleCancel(chatId, session)
-            break
-          default:
-            await sendTelegramMessage(
-              chatId,
-              "I didn't understand that command. Type /help for available commands."
-            )
-            break
-        }
-
-        return NextResponse.json({ success: true }, { status: 200 })
-      }
-
-      switch (session.current_state) {
-        case 'entering_address':
-          await handleAddressInput(chatId, session, text)
-          break
-        case 'entering_contact':
-          await handleContactInput(chatId, session, text, user)
-          break
-        case 'browsing_menu':
-        case 'selecting_modifiers':
-        case 'viewing_cart':
-        case 'confirming_order':
-        case 'awaiting_payment':
-        case 'complete':
-        case 'idle':
-        default:
-          await sendTelegramMessage(
-            chatId,
-            "I didn't understand that. Use /menu to browse items or /help for commands."
-          )
-          break
-      }
-    }
-
-    return NextResponse.json({ success: true }, { status: 200 })
-  } catch (error) {
-    console.error('[TelegramWebhook] Unhandled error:', error)
-
-    try {
-      const body = await req.json().catch(() => null)
-      const chatId =
-        body?.message?.chat?.id ?? body?.callback_query?.message?.chat?.id
-      if (chatId) {
-        await sendErrorMessage(chatId)
-      }
-    } catch {
-    }
-
-    return NextResponse.json({ success: false, error: 'Internal error' }, { status: 200 })
+    update = await req.json()
+  } catch {
+    return NextResponse.json({ success: false }, { status: 400 })
+  }
+  const user = update?.callback_query?.from ?? update?.message?.from
+  const chat = update?.callback_query?.message?.chat ?? update?.message?.chat
+  if (!Number.isSafeInteger(update?.update_id) || !user || !chat || chat.type !== 'private' ||
+      !Number.isSafeInteger(user.id) || chat.id !== user.id || !telegramUserAllowed(user.id)) {
+    return NextResponse.json({ success: true })
+  }
+  try {
+    if (!(await telegramRuntimeReady())) throw new Error('Telegram runtime is not ready')
+    const settings = await getFreshBotSettings()
+    if (!settings) throw new Error('Could not read Telegram bot settings')
+    await processBotEvent('telegram', String(user.id), String(update.update_id), async (recover) => {
+      const session = await getOrCreateSession('telegram', String(user.id))
+      const ctx = { session, chatId: chat.id, user, settings, instructions: deployment.instructions, ordering: telegramCanStart(settings) }
+      await dispatch(ctx, update, recover)
+    })
+    return NextResponse.json({ success: true })
+  } catch {
+    // Avoid logging an inbound payload/phone number and let Telegram re-deliver.
+    console.error('[TelegramWebhook] Update processing did not complete')
+    return NextResponse.json({ success: false }, { status: 503 })
   }
 }

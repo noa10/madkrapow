@@ -1,5 +1,7 @@
 # Bot API Reference
 
+> **Telegram:** The flow below is historical for this channel. Use the [Telegram pickup runbook](runbooks/telegram-pickup.md). Telegram checkout now runs only inside its verified webhook, not through the shared checkout POST.
+
 This document describes the API endpoints used by the Mad Krapow ordering bots. These endpoints are consumed internally by the Telegram and WhatsApp webhook handlers, but they are also useful for integration testing and debugging.
 
 ## Table of Contents

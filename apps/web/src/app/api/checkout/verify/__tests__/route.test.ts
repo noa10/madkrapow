@@ -118,6 +118,16 @@ beforeEach(() => {
 })
 
 describe('POST /api/checkout/verify', () => {
+  it('leaves Telegram pickup payment processing to the bound checkout service', async () => {
+    mockCreateServerClient.mockReturnValue(buildSupabase({
+      ...stripeOrder, source: 'telegram', delivery_type: 'self_pickup', bot_session_id: 'test-actor',
+    }))
+    const res = await POST(makeRequest({ orderId: stripeOrder.id }) as never)
+    expect(res.status).toBe(404)
+    expect(mockRetrieveSession).not.toHaveBeenCalled()
+    expect(mockFinalize).not.toHaveBeenCalled()
+  })
+
   it('returns 404 when the order does not exist', async () => {
     mockCreateServerClient.mockReturnValue(buildSupabase(null))
 

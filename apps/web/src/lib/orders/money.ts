@@ -35,7 +35,7 @@ export function formatMoney(cents: number | null | undefined): string {
  *
  * `orders.total_cents` is persisted **inclusive of the delivery fee** and net of
  * discount — every writer stores `subtotal_cents + delivery_fee_cents -
- * discount_cents` (`api/checkout/create/route.ts`, `api/bots/checkout/route.ts`,
+ * discount_cents` (`api/checkout/create/route.ts`, `api/bots/checkout/route.ts`, `lib/bots/checkout.ts`,
  * `api/checkout/bulk/route.ts`), and Stripe is handed the items plus a separate
  * "Delivery Fee" line, so that sum is the charged amount. Adding
  * `delivery_fee_cents` on top therefore double-counts the fee, inflating a

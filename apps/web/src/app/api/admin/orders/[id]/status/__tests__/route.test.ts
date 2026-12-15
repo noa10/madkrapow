@@ -73,6 +73,8 @@ function clientFor(
                 source,
                 kitchen_status: kitchenStatus,
                 order_number: 'MK-1001',
+                bot_session_id: source === 'telegram' ? 'session-1' : null,
+                payment_method: source === 'telegram' ? 'stripe' : null,
               },
               error: null,
             }
@@ -138,6 +140,24 @@ describe('POST /api/admin/orders/[id]/status role gates', () => {
     sendGrabOrderReadyAckMock.mockReset()
     scheduledTasks.length = 0
   })
+
+  it('uses only the queued notification when a Telegram pickup is ready', async () => {
+    requireRoleMock.mockResolvedValue(auth('kitchen', 'preparing', 'self_pickup', 'telegram'))
+    const response = await POST(makeRequest('ready') as never, context() as never)
+    expect(response.status).toBe(200)
+    await flushScheduled()
+    expect(sendOrderStatusNotificationMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['paid', 'cancelled'])(
+    'keeps a pending Telegram pickup out of manual %s transitions', async target => {
+      const session = auth('manager', 'pending', 'self_pickup', 'telegram')
+      requireRoleMock.mockResolvedValue(session)
+      const response = await POST(makeRequest(target) as never, context() as never)
+      expect(response.status).toBe(409)
+      expect(session.client.updates).toEqual([])
+    }
+  )
 
   it('lets a cashier advance a paid ticket to preparing', async () => {
     const session = auth('cashier', 'paid')

@@ -138,6 +138,15 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
       sessionId,
     } = parsed.data
 
+    // Telegram accepts checkout only inside its authenticated webhook. Keep
+    // the legacy HTTP path for the other channel, never for Telegram sessions.
+    if (platform === 'telegram') {
+      return NextResponse.json(
+        { success: false, error: 'Use the Telegram order chat.', code: 'TELEGRAM_CHECKOUT_RETIRED' },
+        { status: 410 }
+      )
+    }
+
     const supabase = getServiceClient()
 
     // ── Bot settings & operating hours check ───────────────────────
@@ -331,17 +340,11 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
 
     const totalCents = subtotalCents + deliveryFeeCents
 
-    // ── Find or create bot customer ────────────────────────────────
-    const customer = await findOrCreateBotCustomer(platform, platformUserId, {
-      name: contactName,
-      phone: contactPhone,
-    })
-
     // ── Validate session exists ────────────────────────────────────
     const { data: botSession } = await supabase
       .from('bot_sessions')
       .select('id')
-      .eq('id', sessionId)
+      .match({ id: sessionId, platform, platform_user_id: platformUserId })
       .maybeSingle()
 
     if (!botSession) {
@@ -350,6 +353,12 @@ export async function POST(req: NextRequest): Promise<NextResponse<BotCheckoutRe
         { status: 400 }
       )
     }
+
+    // ── Find or create bot customer ────────────────────────────────
+    const customer = await findOrCreateBotCustomer(platform, platformUserId, {
+      name: contactName,
+      phone: contactPhone,
+    })
 
     // ── Generate order number ──────────────────────────────────────
     const orderNumber = generateOrderNumber()

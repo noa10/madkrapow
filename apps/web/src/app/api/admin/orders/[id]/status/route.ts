@@ -134,7 +134,7 @@ export async function POST(
 
     const { data: order, error: fetchError } = await db
       .from('orders')
-      .select('status, delivery_type, source, kitchen_status, order_number')
+      .select('status, delivery_type, source, kitchen_status, order_number, bot_session_id, payment_method')
       .eq('id', id)
       .single();
 
@@ -165,6 +165,17 @@ export async function POST(
         status: savedStatus,
         already: true,
       });
+    }
+
+    // A manual status write can leave an unpaid Stripe link open or skip
+    // the payment ledger. Bot pickup is finalised by its verified gateway.
+    const telegramPickup = order.source === 'telegram' && order.delivery_type === 'self_pickup' &&
+      order.bot_session_id && order.payment_method === 'stripe';
+    if (order.status === 'pending' && telegramPickup) {
+      return NextResponse.json(
+        { error: 'Await Stripe payment or cancel the unpaid checkout in the original order chat.' },
+        { status: 409 }
+      );
     }
 
     const isPosOrder =
@@ -330,7 +341,8 @@ export async function POST(
     // orders — up to a second of upstream latency. Run it after the response so
     // "Mark ready" returns as soon as the order row is written; the route
     // already reuses the order read above instead of querying it again.
-    scheduleAfterResponse(async () => {
+    // A Telegram pickup's status notification is already queued by the database.
+    if (!telegramPickup) scheduleAfterResponse(async () => {
       try {
         const { sendOrderStatusNotification } = await import('@/lib/bots/order-notifications')
         await sendOrderStatusNotification(id, savedStatus, {

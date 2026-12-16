@@ -416,6 +416,7 @@ class MerchantApp extends ConsumerWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ref.watch(merchantAppearanceProvider).themeMode,
+      themeAnimationDuration: Duration.zero,
       routerConfig: router,
       builder: (context, child) {
         final palette = AppColors.of(context);

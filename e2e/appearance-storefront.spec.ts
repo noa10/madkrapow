@@ -24,16 +24,28 @@ test.beforeEach(async ({ context }) => {
 });
 
 const logo = (page: Page) => page.getByRole('link', { name: 'Mad Krapow — home' });
-const appearance = (page: Page) => page.getByRole('combobox', { name: 'Appearance', exact: true });
+const quickToggle = (page: Page) => page.getByRole('button', { name: /^Switch to (Dark|Light)$/ });
 const mobileMenu = (page: Page) => page.getByRole('button', { name: 'Toggle navigation' });
+const settingsTrigger = (page: Page) => page.getByRole('button', { name: 'Personal Settings', exact: true });
+const settingsDialog = (page: Page) => page.getByRole('dialog', { name: 'Personal Settings', exact: true });
 const firstCard = (page: Page) => page.locator('button[aria-label^="View details for "]').first();
 
-async function chooseTheme(page: Page, theme: 'light' | 'dark', mobile: boolean) {
-  if (mobile) await mobileMenu(page).click();
-  await expect(appearance(page)).toBeVisible();
-  await appearance(page).selectOption(theme);
+async function chooseTheme(page: Page, theme: 'light' | 'dark') {
+  const toggle = quickToggle(page);
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle).toHaveAccessibleName(theme === 'light' ? 'Switch to Light' : 'Switch to Dark');
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  await expect(page.locator('html')).toHaveAttribute('data-appearance', theme);
+}
+
+async function openSettings(page: Page, mobile: boolean) {
   if (mobile) await mobileMenu(page).click();
+  await settingsTrigger(page).click();
+  const dialog = settingsDialog(page);
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 async function top(page: Page) {
@@ -105,18 +117,26 @@ for (const viewport of [
     expect(await hasOverflow()).toBe(false);
     await verifyLightActions(page);
     if (name !== 'narrow') await capture(page, name + '-light');
+    await expect(quickToggle(page)).toBeEnabled();
+    const hitArea = await quickToggle(page).boundingBox();
+    expect(hitArea?.width).toBeGreaterThanOrEqual(44);
+    expect(hitArea?.height).toBeGreaterThanOrEqual(44);
+    await expect(page.getByRole('button', { name: 'System', exact: true })).toHaveCount(0);
+    const dialog = await openSettings(page, mobile);
+    await expect(dialog.getByRole('button', { name: 'System', exact: true })).toBeEnabled();
+    if (name === 'mobile') await capture(page, 'mobile-appearance');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(settingsTrigger(page)).toBeFocused();
+    if (mobile) await mobileMenu(page).click();
     if (name === 'mobile') {
-      await mobileMenu(page).click();
-      await expect(appearance(page)).toBeVisible();
-      await capture(page, 'mobile-appearance');
-      await mobileMenu(page).click();
       await page.getByRole('link', { name: 'Explore menu' }).click();
       await expect(firstCard(page)).toBeInViewport();
       await capture(page, 'mobile-menu-light');
       await top(page);
     }
 
-    await chooseTheme(page, 'dark', mobile);
+    await chooseTheme(page, 'dark');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     expect(await hasOverflow()).toBe(false);
@@ -132,8 +152,62 @@ for (const viewport of [
     await item.getByRole('button', { name: 'Close item view' }).click();
     await expect(item).toBeHidden();
     await top(page);
-    await chooseTheme(page, 'light', mobile);
+    await chooseTheme(page, 'light');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   });
 }
+
+test('guest System follows the OS, then either quick action selects an explicit saved mode', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await expect(quickToggle(page)).toBeEnabled();
+  let dialog = await openSettings(page, true);
+  await dialog.getByRole('button', { name: 'System', exact: true }).click();
+  await expect(html).toHaveAttribute('data-appearance', 'system');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(html).toHaveAttribute('data-appearance', 'system');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await chooseTheme(page, 'dark');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-appearance', 'dark');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  dialog = await openSettings(page, true);
+  await dialog.getByRole('button', { name: 'System', exact: true }).click();
+  await expect(html).toHaveAttribute('data-appearance', 'system');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await chooseTheme(page, 'light');
+  await page.reload();
+  await expect(html).toHaveAttribute('data-appearance', 'light');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+});
+
+test('guest Settings remains operable when the mobile menu hides on resize', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(quickToggle(page)).toBeEnabled();
+  const dialog = await openSettings(page, true);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // A dialog mounted under the mobile-only navigation can become invisible
+  // but still modal after resize, preventing interaction with the whole page.
+  await expect(dialog.getByRole('heading', { name: 'Personal Settings' })).toBeInViewport();
+  await dialog.getByRole('button', { name: 'Dark', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(settingsTrigger(page)).toBeFocused();
+  await chooseTheme(page, 'light');
+});

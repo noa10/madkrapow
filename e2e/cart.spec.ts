@@ -3,9 +3,9 @@ import { test, expect } from '@playwright/test';
 test.describe('Shopping Cart', () => {
   test('should add item to cart from menu', async ({ page }) => {
     await page.goto('/');
-    // The real Appearance picker is disabled on the server and enabled only
+    // The real Appearance toggle is disabled on the server and enabled only
     // after the client shell hydrates. A visible SSR item alone is not ready.
-    await expect(page.getByRole('combobox', { name: 'Appearance', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /^Switch to (Dark|Light)$/ })).toBeEnabled();
 
     const simpleItem = page
       .locator('article')

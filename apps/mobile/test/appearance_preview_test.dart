@@ -20,7 +20,16 @@ import 'package:madkrapow_mobile/features/cart/data/cart_item.dart';
 import 'package:madkrapow_mobile/features/cart/presentation/screens/cart_screen.dart';
 import 'package:madkrapow_mobile/features/cart/providers/cart_provider.dart';
 import 'package:madkrapow_mobile/features/checkout/providers/checkout_providers.dart';
+import 'package:madkrapow_mobile/features/menu/data/grab_reviews_repository.dart';
+import 'package:madkrapow_mobile/features/menu/presentation/screens/home_screen.dart';
+import 'package:madkrapow_mobile/features/menu/providers/menu_providers.dart';
+import 'package:madkrapow_mobile/features/menu/providers/promo_preview_provider.dart';
+import 'package:madkrapow_mobile/features/profile/data/profile_repository.dart';
+import 'package:madkrapow_mobile/features/profile/data/store_settings_repository.dart';
 import 'package:madkrapow_mobile/features/profile/presentation/screens/app_settings_screen.dart';
+import 'package:madkrapow_mobile/features/profile/presentation/screens/profile_screen.dart';
+import 'package:madkrapow_mobile/generated/tables/customers.dart';
+import 'package:madkrapow_mobile/generated/tables/store_settings.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -176,6 +185,137 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Home quick toggle converts either System brightness to an explicit mode',
+    (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final fixture = await _mount(
+        tester,
+        storedMode: 'system',
+        useAppRouter: true,
+        overrides: [
+          supabaseProvider.overrideWith(
+            (_) => throw StateError('Offline test'),
+          ),
+          currentUserProvider.overrideWithValue(_syntheticUser),
+          profileProvider.overrideWith(
+            (_) async => CustomerProfile(
+              customer: CustomersRow.fromJson({
+                'id': 'fixture-customer',
+                'auth_user_id': _syntheticUser.id,
+                'name': 'Fixture Customer',
+              }),
+            ),
+          ),
+          categoriesWithItemsProvider.overrideWith((_) async => []),
+          grabReviewSummaryProvider.overrideWith((_) async => null),
+          storeOpenProvider.overrideWithValue(true),
+          storeSettingsProvider.overrideWith(
+            (_) async => StoreSettingsRow.fromJson({
+              'delivery_enabled': true,
+              'pickup_enabled': true,
+            }),
+          ),
+          storeBrandingProvider.overrideWith(
+            (_) => const StoreBranding(storeName: 'Mad Krapow'),
+          ),
+          menuRealtimeWatcherProvider.overrideWith((_) {}),
+          menuPeriodicRefreshProvider.overrideWith((_) => null),
+          promoRealtimeWatcherProvider.overrideWith((_) {}),
+          brandingRealtimeWatcherProvider.overrideWith((_) {}),
+        ],
+      );
+      fixture.router.go(AppRoutes.home);
+      await tester.pumpAndSettle();
+      final home = tester.state(find.byType(HomeScreen));
+      final originalRoute =
+          fixture.router.routerDelegate.currentConfiguration.last;
+      final cart = fixture.container.read(cartProvider);
+      fixture.container
+          .read(checkoutProvider.notifier)
+          .toggleManualContact(true);
+      final checkout = fixture.container.read(checkoutProvider);
+
+      _expectQuickAction(tester, AppThemePreference.dark);
+      expect(find.byType(RadioGroup<AppThemePreference>), findsNothing);
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pump();
+      final goLight = _expectQuickAction(tester, AppThemePreference.light);
+      _expectStoredAppearance(fixture, AppThemePreference.system);
+      await tester.tap(goLight);
+      await tester.pump();
+      expect(_brightness(tester, HomeScreen), Brightness.light);
+      _expectStoredAppearance(fixture, AppThemePreference.light);
+      _expectQuickAction(tester, AppThemePreference.dark);
+      expect(
+        fixture.router.routerDelegate.currentConfiguration.last,
+        same(originalRoute),
+      );
+      expect(tester.state(find.byType(HomeScreen)), same(home));
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pump();
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pump();
+      expect(_brightness(tester, HomeScreen), Brightness.light);
+
+      // The normal More > Settings entry still offers all three modes.
+      await tester.tap(_navTab('More'));
+      await tester.pumpAndSettle();
+      final settings = find.widgetWithText(ListTile, 'Settings');
+      await tester.scrollUntilVisible(
+        settings,
+        150,
+        scrollable: find.descendant(
+          of: find.byType(ProfileScreen),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSettingsScreen), findsOneWidget);
+      expect(find.byType(AppAppearanceToggle), findsNothing);
+      expect(find.byType(RadioListTile<AppThemePreference>), findsNWidgets(3));
+      await tester.tap(find.text('System'));
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pumpAndSettle();
+      expect(_brightness(tester, AppSettingsScreen), Brightness.light);
+      _expectStoredAppearance(fixture, AppThemePreference.system);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(_navTab('Home'));
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(HomeScreen)), same(home));
+
+      final goDark = _expectQuickAction(tester, AppThemePreference.dark);
+      final currentRoute =
+          fixture.router.routerDelegate.currentConfiguration.last;
+      await tester.tap(goDark);
+      await tester.pump();
+      expect(_brightness(tester, HomeScreen), Brightness.dark);
+      _expectStoredAppearance(fixture, AppThemePreference.dark);
+      _expectQuickAction(tester, AppThemePreference.light);
+      expect(
+        fixture.router.routerDelegate.currentConfiguration.last,
+        same(currentRoute),
+      );
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pump();
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pump();
+      expect(_brightness(tester, HomeScreen), Brightness.dark);
+
+      await tester.tap(_navTab('Cart'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pad Krapow Chicken'), findsOneWidget);
+      expect(fixture.container.read(routerProvider), same(fixture.router));
+      expect(fixture.container.read(cartProvider), same(cart));
+      expect(fixture.container.read(checkoutProvider), same(checkout));
+      expect(tester.takeException(), isNull);
+      await fixture.finish(tester);
+    },
+  );
+
   test(
     'unknown values default to Light and rapid picks persist the last choice',
     () async {
@@ -203,6 +343,52 @@ void main() {
 Brightness _brightness(WidgetTester tester, Type screen) =>
     Theme.of(tester.element(find.byType(screen))).brightness;
 
+Finder _navTab(String label) =>
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+Finder _expectQuickAction(WidgetTester tester, AppThemePreference target) {
+  final tooltip = 'Switch to ${target.name} mode';
+  final icon = target == AppThemePreference.dark
+      ? Icons.dark_mode_outlined
+      : Icons.light_mode_outlined;
+  final quick = find.byType(AppAppearanceToggle);
+  expect(quick, findsOneWidget);
+  expect(
+    find.descendant(of: quick, matching: find.byType(IconButton)),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(of: quick, matching: find.byIcon(icon)),
+    findsOneWidget,
+  );
+  final button = find.byTooltip(tooltip);
+  expect(button, findsOneWidget);
+  final data = tester.getSemantics(button).getSemanticsData();
+  expect(data.tooltip, tooltip);
+  expect(data.flagsCollection.isButton, isTrue);
+  expect(data.hasAction(ui.SemanticsAction.tap), isTrue);
+  return button;
+}
+
+void _expectStoredAppearance(
+  _AppearanceFixture fixture,
+  AppThemePreference preference,
+) {
+  expect(fixture.container.read(appearanceProvider), preference);
+  expect(
+    fixture.preferences.getString(AppThemePreference.storageKey),
+    preference.name,
+  );
+}
+
+const _syntheticUser = User(
+  id: 'fixture-user',
+  appMetadata: {},
+  userMetadata: {},
+  aud: 'authenticated',
+  createdAt: '2026-01-01T00:00:00Z',
+);
+
 Future<void> _capture(
   WidgetTester tester,
   _AppearanceFixture fixture,
@@ -227,6 +413,8 @@ Future<void> _capture(
 Future<_AppearanceFixture> _mount(
   WidgetTester tester, {
   String? storedMode,
+  bool useAppRouter = false,
+  List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues({
     AppThemePreference.storageKey: ?storedMode,
@@ -239,25 +427,30 @@ Future<_AppearanceFixture> _mount(
     (_) async => const UpdateCheckResult(status: UpdateCheckStatus.upToDate),
   );
 
-  final router = GoRouter(
-    initialLocation: AppRoutes.cart,
-    routes: [
-      GoRoute(path: AppRoutes.cart, builder: (_, _) => const CartScreen()),
-      GoRoute(
-        path: AppRoutes.appSettings,
-        builder: (_, _) => const AppSettingsScreen(),
-      ),
-      GoRoute(
-        path: AppRoutes.checkout,
-        builder: (_, _) => const _CheckoutRouteProbe(),
-      ),
-    ],
-  );
+  final router = useAppRouter
+      ? null
+      : GoRouter(
+          initialLocation: AppRoutes.cart,
+          routes: [
+            GoRoute(
+              path: AppRoutes.cart,
+              builder: (_, _) => const CartScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.appSettings,
+              builder: (_, _) => const AppSettingsScreen(),
+            ),
+            GoRoute(
+              path: AppRoutes.checkout,
+              builder: (_, _) => const _CheckoutRouteProbe(),
+            ),
+          ],
+        );
   final container = ProviderContainer(
     overrides: [
       appearancePreferencesProvider.overrideWithValue(preferences),
       authStateProvider.overrideWith((_) => const Stream<AuthState>.empty()),
-      routerProvider.overrideWithValue(router),
+      if (router != null) routerProvider.overrideWithValue(router),
       cartProvider.overrideWith(_SyntheticCart.new),
       updateSettingsProvider.overrideWithValue(
         UpdateSettingsService(preferences),
@@ -271,11 +464,12 @@ Future<_AppearanceFixture> _mount(
         ),
       ),
       githubUpdaterProvider.overrideWithValue(updater),
+      ...overrides,
     ],
   );
   final fixture = _AppearanceFixture(
     container,
-    router,
+    container.read(routerProvider),
     preferences,
     GlobalKey(),
   );

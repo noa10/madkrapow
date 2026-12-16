@@ -10,14 +10,21 @@ changes to the OS appearance. The choice is local to the browser profile and
 site, or the installed Flutter app. It is not an account preference. Changing
 it should not restart navigation, clear drafts, or change operation permissions.
 
+Outside Settings, the single sun/moon button switches to the opposite visible
+theme and saves that explicit choice, even when you were following System. The
+button names the action it will take. To start following the device again,
+choose System in Settings.
+
 ### Where to change it
 
-- Storefront guests: desktop header or mobile menu. Signed-in customers:
-  Profile → Appearance.
-- Admin/Kitchen: Appearance in the sidebar or mobile More. Counter POS:
-  Appearance in the register header. Access to staff features is unchanged.
-- Flutter Customer: Settings → Appearance. Flutter Merchant: More →
-  Appearance.
+- Web storefront: the header has the sun/moon shortcut. The desktop Settings
+  button, mobile menu, and signed-in Profile open Personal Settings for the
+  full choice.
+- Web Admin/Kitchen and Counter POS: use the sun/moon shortcut. Personal
+  Settings is separate from restricted store settings.
+- Flutter Customer: the storefront shortcut switches themes; choose System in
+  Settings → Appearance. Flutter Merchant: More has the shortcut and a
+  separate Appearance settings entry.
 
 ### Adding another screen
 
@@ -36,7 +43,9 @@ preference; the chosen theme applies to the first Flutter frame.
 ### Verification
 
 Verify default Light under a dark OS, stored Dark after restart, System changing
-live, and explicit Light/Dark ignoring OS changes. Check representative desktop,
+live, and explicit Light/Dark ignoring OS changes. While in System, change the
+OS mode, then use the shortcut and verify it saves the opposite explicit theme.
+Check representative desktop,
 narrow mobile, tablet and wide POS layouts, plus empty, loading, error,
 validation, disabled, focus, dialog and status states. Try a theme change with an
 active cart, checkout draft or POS draft and confirm the state is intact.

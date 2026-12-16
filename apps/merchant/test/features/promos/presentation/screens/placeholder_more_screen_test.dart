@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/core/constants/roles.dart';
 import 'package:madkrapow_merchant/features/auth/providers/admin_auth_providers.dart';
 import 'package:madkrapow_merchant/features/promos/presentation/screens/placeholder_more_screen.dart';
+import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:madkrapow_merchant/features/settings/providers/appearance_provider.dart';
@@ -54,7 +55,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('HubboPOS integration and store config'), findsNothing);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.byType(AppAppearanceToggle), findsOneWidget);
+    expect(find.text('System'), findsNothing);
   });
 
   testUITheme('manager sees staff management but not the settings tile', (
@@ -63,7 +66,9 @@ void main() {
     await pumpMore(tester, role: StaffRole.manager);
     expect(find.text('Staff Management'), findsOneWidget);
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.byType(AppAppearanceToggle), findsOneWidget);
+    expect(find.text('System'), findsNothing);
     // An always-present tile must still render, so a blank screen fails too.
     expect(find.text('Sign Out'), findsOneWidget);
   });
@@ -71,7 +76,9 @@ void main() {
   testUITheme('non-admin does not see the settings tile', (tester) async {
     await pumpMore(tester, role: null);
     expect(find.text('Settings'), findsNothing);
-    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('Appearance settings'), findsOneWidget);
+    expect(find.byType(AppAppearanceToggle), findsOneWidget);
+    expect(find.text('System'), findsNothing);
     // Guard against a blank-screen regression passing the negative assertion.
     expect(find.text('Sign Out'), findsOneWidget);
     expect(find.text('Notification Settings'), findsOneWidget);

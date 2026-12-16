@@ -35,7 +35,7 @@ class _AppearanceScreenState extends ConsumerState<AppearanceScreen> {
   Widget build(BuildContext context) {
     final selected = ref.watch(merchantAppearanceProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Appearance')),
+      appBar: AppBar(title: const Text('Appearance settings')),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(

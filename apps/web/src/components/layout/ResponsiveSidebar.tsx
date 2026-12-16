@@ -29,7 +29,8 @@ export function ResponsiveSidebar({
 }: ResponsiveSidebarProps) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && mobileOpen) {
+      // An open native dialog (such as Personal Settings) gets Escape first.
+      if (e.key === "Escape" && mobileOpen && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
         onMobileClose()
       }
     }

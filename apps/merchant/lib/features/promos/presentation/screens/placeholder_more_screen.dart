@@ -40,6 +40,18 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
     }
   }
 
+  Future<void> _switchAppearance(AppThemePreference preference) async {
+    try {
+      await ref.read(merchantAppearanceProvider.notifier).select(preference);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save your appearance.')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final canManageStaff = ref.watch(canManageStaffProvider);
@@ -50,21 +62,31 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
     return ListView(
       children: [
         const SizedBox(height: 32),
-        Center(
-          child: Column(
-            children: [
-              Icon(
-                Icons.settings,
-                size: 48,
-                color: AppColors.of(context).muted,
+        Stack(
+          alignment: Alignment.topCenter,
+          children: [
+            Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.settings,
+                    size: 48,
+                    color: AppColors.of(context).muted,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'More',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'More',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
+            ),
+            PositionedDirectional(
+              top: 0,
+              end: 12,
+              child: AppAppearanceToggle(onChanged: _switchAppearance),
+            ),
+          ],
         ),
         const SizedBox(height: 32),
         // Kitchen Display
@@ -111,8 +133,8 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         const Divider(),
         ListTile(
           leading: const Icon(Icons.palette_outlined),
-          title: const Text('Appearance'),
-          subtitle: Text(ref.watch(merchantAppearanceProvider).label),
+          title: const Text('Appearance settings'),
+          subtitle: const Text('Choose how Merchant looks on this device'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.push(AppRoutes.appearance),
         ),

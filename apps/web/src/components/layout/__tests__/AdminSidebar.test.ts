@@ -79,6 +79,13 @@ describe("AdminSidebar grouping", () => {
     }
   })
 
+  it.each([false, true])("keeps a named shortcut and Personal Settings when collapsed is %s", (collapsed) => {
+    const html = render(collapsed)
+    expect(html).toContain('aria-label="Switch to Dark"')
+    expect(html).toContain("Personal Settings")
+    expect(html).not.toContain("<select")
+  })
+
   it("hides group labels on collapsed desktop but keeps them for the mobile drawer", () => {
     expect(render(true)).toContain('class="hidden lg:block border-t border-border pt-2 dark:border-white/8"')
     // Group-label paragraphs carry lg:hidden only when collapsed; on mobile

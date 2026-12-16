@@ -120,7 +120,14 @@ for (const theme of ['light', 'dark'] as const) {
       await page.route('http://127.0.0.1:4880/api/orders', route => route.fulfill({ json: orders }));
       await page.goto('/profile');
       await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toBeVisible();
-      await expect(page.getByRole('group', { name: 'Theme' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'System', exact: true })).toHaveCount(0);
+      const profileSettings = page.getByRole('main').getByRole('button', { name: 'Personal Settings', exact: true });
+      await profileSettings.click();
+      const settings = page.getByRole('dialog', { name: 'Personal Settings', exact: true });
+      await expect(settings.getByRole('button', { name: 'System', exact: true })).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await expect(settings).toBeHidden();
+      await expect(profileSettings).toBeFocused();
       await page.goto('/orders');
       await expect(page.getByText('No orders found')).toBeVisible();
       orders = { ...orders, orders: [mockOrder] };
@@ -216,15 +223,30 @@ for (const theme of ['light', 'dark'] as const) {
         await settings.route('http://127.0.0.1:4880/api/orders', route => route.fulfill({
           json: { success: true, orders: [] },
         }));
+        const expectDraftKept = async () => {
+          expect(await draftItems()).toEqual(before);
+          await expect(fpx).toBeChecked();
+          await expect(slot).toHaveAttribute('aria-pressed', 'true');
+          await expect(slot).toHaveText(chosenSlot!);
+          await expect(pay).toBeEnabled();
+        };
+        await page.emulateMedia({ colorScheme: nextTheme });
+        await settings.emulateMedia({ colorScheme: nextTheme });
         await settings.goto('/profile');
-        const setting = settings.getByRole('group', { name: 'Theme' });
-        await setting.getByRole('button', { name: new RegExp('^' + nextTheme + '$', 'i') }).click();
+        await settings.getByRole('main').getByRole('button', { name: 'Personal Settings', exact: true }).click();
+        const dialog = settings.getByRole('dialog', { name: 'Personal Settings', exact: true });
+        await dialog.getByRole('button', { name: 'System', exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-appearance', 'system');
         await expect(page.locator('html')).toHaveAttribute('data-theme', nextTheme);
-        expect(await draftItems()).toEqual(before);
-        await expect(fpx).toBeChecked();
-        await expect(slot).toHaveAttribute('aria-pressed', 'true');
-        await expect(slot).toHaveText(chosenSlot!);
-        await expect(pay).toBeEnabled();
+        await expectDraftKept();
+
+        await settings.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        const action = theme === 'light' ? 'Switch to Light' : 'Switch to Dark';
+        await settings.getByRole('button', { name: action, exact: true }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-appearance', theme);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await expectDraftKept();
       } finally {
         await settings.close();
       }

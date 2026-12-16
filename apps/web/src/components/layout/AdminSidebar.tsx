@@ -9,7 +9,8 @@ import { findActiveNavItem } from "@/lib/admin/nav-active"
 import { ResponsiveSidebar } from "@/components/layout/ResponsiveSidebar"
 import { SidebarHeader } from "@/components/layout/SidebarHeader"
 import { Tooltip } from "@/components/ui/Tooltip"
-import { AdminAppearanceDialog } from "@/components/layout/AdminAppearanceDialog"
+import { AppearanceToggle } from "@/components/appearance/AppearanceToggle"
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog"
 
 interface NavItem {
   key: string
@@ -102,8 +103,11 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
         </nav>
 
         {/* Bottom section — pinned; the nav above it scrolls instead */}
-        <div className="flex shrink-0 flex-col gap-1 border-t border-border p-4 dark:border-white/8">
-          <AdminAppearanceDialog collapsed={collapsed} />
+        <div className={cn("flex shrink-0 flex-col gap-1 border-t border-border p-4 dark:border-white/8", collapsed && "lg:px-2.5")}>
+          <div className={cn("flex items-center gap-2", collapsed && "lg:flex-col")}>
+            <AppearanceToggle />
+            <AppearanceSettingsDialog compact={collapsed} />
+          </div>
           {collapsed ? (
             <Tooltip content="Back to Store">
               <Link

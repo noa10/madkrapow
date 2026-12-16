@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Ellipsis, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { AppearanceControl } from "@/components/appearance/AppearanceControl";
+import { AppearanceToggle } from "@/components/appearance/AppearanceToggle";
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog";
 import { cn } from "@/lib/utils";
 import { findActiveNavItem } from "@/lib/admin/nav-active";
 import type { NavItem } from "@/lib/admin/nav-items";
@@ -105,8 +106,9 @@ export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
               <X className="size-5" />
             </button>
           </div>
-          <div className="border-t border-border px-3 py-3">
-            <AppearanceControl variant="select" />
+          <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-3">
+            <AppearanceSettingsDialog />
+            <AppearanceToggle />
           </div>
           {groups.map(({ title, keys }) => {
             const items = visible(keys);

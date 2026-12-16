@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { build } from 'vite'
-import { APPEARANCE_BOOTSTRAP_SCRIPT } from '../apps/web/src/lib/appearance/theme'
+import { APPEARANCE_BOOTSTRAP_SCRIPT, APPEARANCE_STORAGE_KEY } from '../apps/web/src/lib/appearance/theme'
 
 async function startPosFixture() {
   const src = path.resolve('apps/web/src')
@@ -101,8 +101,6 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
       const cached = await shell.match(new URL('/pos', location.href).href)
       return Boolean(cached && navigator.serviceWorker.controller && (await cached.text()).includes(bootstrap))
     }, APPEARANCE_BOOTSTRAP_SCRIPT)).toBe(true)
-    await page.getByRole('combobox', { name: 'Appearance' }).selectOption('dark')
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
     expect(await page.evaluate(() => new Promise((resolve, reject) => {
       const channel = new MessageChannel()
@@ -132,6 +130,14 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     const notes = page.getByLabel('Special instructions for this order', { exact: true })
     await expect(notes).toHaveAttribute('maxlength', '500')
     await notes.fill('  ' + instructions + '  ')
+    // This is a live in-memory draft, not a fixture reset. The shortcut must
+    // work while offline without changing the draft or prematurely sending it.
+    await page.getByRole('button', { name: 'Switch to Dark', exact: true }).press('Space')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark')
+    await expect.poll(() => page.evaluate(key => localStorage.getItem(key), APPEARANCE_STORAGE_KEY)).toBe('dark')
+    await expect(notes).toHaveValue('  ' + instructions + '  ')
+    await expect(page.getByLabel('Customer name')).toHaveValue('Synthetic Customer')
     await expect(page.getByRole('button', { name: 'Company QR', exact: true })).toBeDisabled()
     await page.getByRole('button', { name: 'Charge RM 14.00', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Collect cash' })).toBeVisible()
@@ -150,7 +156,8 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     const offlineNavigation = await page.goto(url)
     expect(offlineNavigation?.fromServiceWorker()).toBe(true)
     await expect(page.locator('html')).toHaveAttribute('data-fixture-prepaint-theme', 'dark')
-    await expect(page.getByRole('combobox', { name: 'Appearance' })).toHaveValue('dark')
+    await expect(page.locator('html')).toHaveAttribute('data-appearance', 'dark')
+    await expect(page.getByRole('button', { name: 'Switch to Light', exact: true })).toBeEnabled()
     await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
     await page.evaluate(() => localStorage.setItem('test-staff', 'other'))
     await page.reload()

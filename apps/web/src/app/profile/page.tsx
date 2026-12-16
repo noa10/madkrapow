@@ -2,9 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
-import { LogOut, Loader2 } from "lucide-react"
+import { LogOut, Loader2, Settings } from "lucide-react"
 import { getBrowserClient } from "@/lib/supabase/client"
-import { AppearanceControl } from "@/components/appearance/AppearanceControl"
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog"
 import { ClientPageShell } from "@/components/layout/ClientPageShell"
 import { DashboardStats } from "@/components/dashboard/DashboardStats"
 import { QuickActions } from "@/components/dashboard/QuickActions"
@@ -173,7 +173,14 @@ export default function ProfilePage() {
           <section aria-labelledby="profile-appearance" className="rounded-xl border border-border bg-card p-4 sm:p-5">
             <h2 id="profile-appearance" className="font-display text-lg font-semibold text-foreground">Appearance</h2>
             <p className="mb-4 mt-1 text-sm text-muted-foreground">Choose how Mad Krapow looks in this browser.</p>
-            <AppearanceControl className="max-w-sm" label="Theme" />
+            <AppearanceSettingsDialog
+              trigger={
+                <Button type="button" variant="outline">
+                  <Settings aria-hidden="true" />
+                  Personal Settings
+                </Button>
+              }
+            />
           </section>
 
           {/* Profile & Addresses */}

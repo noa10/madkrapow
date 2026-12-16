@@ -15,6 +15,7 @@ export 'src/theme.dart';
 export 'src/utils/notice_settings.dart';
 export 'src/utils/price_formatter.dart';
 export 'src/utils/order_notes_splitter.dart';
+export 'src/widgets/app_appearance_toggle.dart';
 export 'src/widgets/app_card.dart';
 export 'src/widgets/app_empty_state.dart';
 export 'src/widgets/app_logo.dart';

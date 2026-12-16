@@ -288,6 +288,8 @@ class MadKrapowApp extends ConsumerWidget {
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
         themeMode: appearance.themeMode,
+        // The Home action must reflect the new brightness on the next frame.
+        themeAnimationDuration: Duration.zero,
         routerConfig: router,
         builder: (context, child) {
           return UpdateLifecycleObserver(

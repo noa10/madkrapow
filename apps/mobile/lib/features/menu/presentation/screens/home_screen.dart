@@ -4,6 +4,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../config/env.dart';
+import '../../../../core/providers/appearance_provider.dart';
 import '../../../../core/utils/grab_food_url.dart';
 import '../../../profile/data/store_settings_repository.dart';
 import '../../data/grab_reviews_repository.dart';
@@ -357,6 +358,19 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     return slivers;
   }
 
+  Future<void> _selectQuickAppearance(AppThemePreference preference) async {
+    final saved = await ref
+        .read(appearanceProvider.notifier)
+        .select(preference);
+    if (saved || !mounted || ref.read(appearanceProvider) != preference) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Appearance changed, but could not be saved.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesWithItemsProvider);
@@ -383,7 +397,10 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const BrandLogo(height: 34)),
+      appBar: AppBar(
+        title: const BrandLogo(height: 34),
+        actions: [AppAppearanceToggle(onChanged: _selectQuickAppearance)],
+      ),
       body: Column(
         children: [
           if (notice != null && notice.isShown)

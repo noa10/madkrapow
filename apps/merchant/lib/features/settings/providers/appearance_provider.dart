@@ -14,20 +14,50 @@ final merchantAppearanceProvider =
     );
 
 class MerchantAppearanceNotifier extends Notifier<AppThemePreference> {
+  Future<void> _pendingWrite = Future<void>.value();
+  late AppThemePreference _lastSaved;
+  int _selectionRevision = 0;
+
   @override
   AppThemePreference build() {
     final saved = ref
         .watch(appearancePreferencesProvider)
         .get(AppThemePreference.storageKey);
-    return AppThemePreference.fromStorage(saved is String ? saved : null);
+    _lastSaved = AppThemePreference.fromStorage(saved is String ? saved : null);
+    ref.onDispose(() {
+      _selectionRevision++;
+    });
+    return _lastSaved;
   }
 
-  Future<void> select(AppThemePreference preference) async {
-    if (state == preference) return;
-    final saved = await ref
-        .read(appearancePreferencesProvider)
-        .setString(AppThemePreference.storageKey, preference.name);
-    if (!saved) throw StateError('Could not save the appearance setting.');
+  /// Update the screen immediately but serialize persistence. A slow earlier
+  /// tap must not overwrite a later choice on restart.
+  Future<void> select(AppThemePreference preference) {
+    if (state == preference) return Future<void>.value();
+    final preferences = ref.read(appearancePreferencesProvider);
+    final revision = ++_selectionRevision;
     state = preference;
+
+    final write = _pendingWrite.then((_) async {
+      try {
+        final saved = await preferences.setString(
+          AppThemePreference.storageKey,
+          preference.name,
+        );
+        if (!saved) throw StateError('Could not save the appearance setting.');
+        _lastSaved = preference;
+      } catch (_) {
+        // A newer selection still has its own write queued. Roll back only if
+        // the failed write is the latest choice.
+        if (revision != _selectionRevision) return;
+        state = _lastSaved;
+        rethrow;
+      }
+    });
+    _pendingWrite = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return write;
   }
 }

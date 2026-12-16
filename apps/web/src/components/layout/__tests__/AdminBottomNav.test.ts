@@ -47,8 +47,11 @@ describe("AdminBottomNav mobile destinations", () => {
     expect(bar).not.toContain('data-active="true"')
     expect(sheet).toContain("<dialog")
     expect(sheet).not.toMatch(/<dialog\b[^>]*\sopen\b/)
-    expect(labels(sheet).filter((label) => !["More", "Close"].includes(label))).toEqual([
-      "Appearance", "Light", "Dark", "System",
+    expect(sheet).toContain('aria-label="Switch to Dark"')
+    expect(sheet).toContain("Personal Settings")
+    expect(sheet).not.toContain("<select")
+    const renderedLabels = labels(sheet)
+    expect(renderedLabels.slice(renderedLabels.indexOf("Overview"))).toEqual([
       "Overview", "Dashboard", "Analytics", "Reports",
       "Management", "Menu", "Employees", "Promotions",
       "Configuration", "Printing", "Settings",
@@ -69,7 +72,8 @@ describe("AdminBottomNav mobile destinations", () => {
     expect(labels(bar)).toEqual(["Kitchen", "More"])
     expect(sheet).toContain("Overview")
     expect(sheet).toContain("Dashboard")
-    expect(sheet).toContain("Appearance")
+    expect(sheet).toContain("Personal Settings")
+    expect(sheet).toContain('aria-label="Switch to Dark"')
     expect(sheet).not.toMatch(/Management|Configuration|Analytics|Reports/)
     expect(sheet.match(/href="[^"]+"/g)).toEqual(['href="/admin"'])
   })

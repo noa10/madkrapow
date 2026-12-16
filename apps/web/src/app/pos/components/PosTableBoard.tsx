@@ -60,14 +60,14 @@ function minutesSince(iso: string, now: number): number {
 function OrderItems({ items }: { items: PosOrderItem[] | null | undefined }) {
   if (!items || items.length === 0) {
     return (
-      <p className="mt-1.5 border-t border-white/10 pt-1.5 text-[10px] text-muted-foreground">
+      <p className="mt-1.5 border-t border-border dark:border-white/10 pt-1.5 text-[10px] text-muted-foreground">
         No item detail recorded.
       </p>
     )
   }
 
   return (
-    <ul className="mt-1.5 space-y-1.5 border-t border-white/10 pt-1.5">
+    <ul className="mt-1.5 space-y-1.5 border-t border-border dark:border-white/10 pt-1.5">
       {items.map((item) => (
         <li key={item.id} className="text-[11px] leading-4">
           <div className="flex items-start justify-between gap-2">
@@ -82,11 +82,11 @@ function OrderItems({ items }: { items: PosOrderItem[] | null | undefined }) {
           {(item.order_item_modifiers ?? []).map((modifier, index) => (
             <div
               key={`${item.id}-${index}`}
-              className="pl-4 text-[10px] leading-4 text-amber-200/90"
+              className="pl-4 text-[10px] leading-4 text-amber-900 dark:text-amber-200/90"
             >
               + {modifier.modifier_name}
               {modifier.modifier_price_delta_cents > 0 && (
-                <span className="ml-1 tabular-nums text-amber-300/70">
+                <span className="ml-1 tabular-nums text-amber-800 dark:text-amber-300/70">
                   (+{formatPrice(modifier.modifier_price_delta_cents)})
                 </span>
               )}
@@ -177,9 +177,9 @@ export function PosTableBoard({
       </div>
 
       {unpaidTakeaway.length > 0 && (
-        <section className="mb-3 rounded-xl border border-amber-500/50 bg-amber-500/5 p-3">
+        <section className="mb-3 rounded-xl border border-amber-900/20 dark:border-amber-500/50 bg-amber-50/60 dark:bg-amber-500/5 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <ShoppingBag className="h-4 w-4 text-amber-400" />
+            <ShoppingBag className="h-4 w-4 text-amber-800 dark:text-amber-400" />
             <span className="text-sm font-semibold text-foreground">
               Unpaid take-away
             </span>
@@ -194,7 +194,7 @@ export function PosTableBoard({
             {unpaidTakeaway.map((order) => (
               <li
                 key={order.id}
-                className="flex items-center gap-2 rounded-lg bg-white/5 px-2 py-1.5"
+                className="flex items-center gap-2 rounded-lg bg-muted/45 dark:bg-white/5 px-2 py-1.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -225,7 +225,7 @@ export function PosTableBoard({
                   disabled={busyId === order.id}
                   aria-label={`Void order ${order.display_code ?? ''}`}
                   title="Void this unpaid order"
-                  className="h-7 w-7 p-0 text-muted-foreground hover:text-red-400"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive dark:hover:text-red-400"
                 >
                   <Ban className="h-3.5 w-3.5" />
                 </Button>
@@ -236,7 +236,7 @@ export function PosTableBoard({
       )}
 
       {summaries.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-white/15 p-10 text-center">
+        <div className="rounded-xl border border-dashed border-border dark:border-white/15 p-10 text-center">
           <Armchair className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="mt-3 font-semibold text-foreground">No active tables</p>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -256,10 +256,10 @@ export function PosTableBoard({
                 className={cn(
                   'flex flex-col gap-2 rounded-xl border p-3',
                   summary.hasUnpaid
-                    ? 'border-amber-500/50 bg-amber-500/5'
+                    ? 'border-amber-900/20 dark:border-amber-500/50 bg-amber-50/60 dark:bg-amber-500/5'
                     : summary.isOccupied
                       ? 'border-primary/40 bg-primary/5'
-                      : 'border-white/10 bg-card'
+                      : 'border-border dark:border-white/10 bg-card'
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -278,7 +278,7 @@ export function PosTableBoard({
                         ? 'bg-amber-500 text-black'
                         : summary.isOccupied
                           ? 'bg-primary text-primary-foreground'
-                          : 'bg-white/10 text-muted-foreground'
+                          : 'bg-muted dark:bg-white/10 text-muted-foreground'
                     )}
                   >
                     {summary.hasUnpaid
@@ -329,7 +329,7 @@ export function PosTableBoard({
                         return (
                           <li
                             key={order.id}
-                            className="rounded-lg bg-white/5 px-2 py-1.5"
+                            className="rounded-lg bg-muted/45 dark:bg-white/5 px-2 py-1.5"
                           >
                             <div className="flex items-center gap-1.5">
                               <div className="min-w-0 flex-1">
@@ -341,8 +341,8 @@ export function PosTableBoard({
                                     className={cn(
                                       'rounded px-1 py-0.5 text-[10px] font-semibold',
                                       order.status === 'pending'
-                                        ? 'bg-amber-500/20 text-amber-400'
-                                        : 'bg-white/10 text-muted-foreground'
+                                        ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-400'
+                                        : 'bg-muted dark:bg-white/10 text-muted-foreground'
                                     )}
                                   >
                                     {order.status === 'pending'
@@ -363,7 +363,7 @@ export function PosTableBoard({
                                 aria-label={`${expanded ? 'Hide' : 'View'} items for ${
                                   order.display_code ?? 'order'
                                 }`}
-                                className="rounded p-1.5 text-muted-foreground transition hover:bg-white/10 hover:text-foreground"
+                                className="rounded p-1.5 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-foreground"
                               >
                                 <ChevronDown
                                   className={cn(
@@ -379,7 +379,7 @@ export function PosTableBoard({
                                   disabled={busy}
                                   aria-label={`Void order ${order.display_code ?? ''}`}
                                   title="Void this unpaid order"
-                                  className="rounded p-1.5 text-muted-foreground transition hover:bg-white/10 hover:text-red-400 disabled:opacity-40"
+                                  className="rounded p-1.5 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/10 hover:text-destructive dark:hover:text-red-400 disabled:opacity-40"
                                 >
                                   <Ban className="h-4 w-4" />
                                 </button>
@@ -390,7 +390,7 @@ export function PosTableBoard({
                                 <>
                                   <OrderItems items={order.items} />
                                   {order.source === 'counter' && order.notes && (
-                                    <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-amber-200">
+                                    <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-amber-900 dark:text-amber-200">
                                       <strong>Special instructions: </strong>{order.notes}
                                     </p>
                                   )}

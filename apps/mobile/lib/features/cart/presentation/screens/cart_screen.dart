@@ -16,6 +16,7 @@ class CartScreen extends ConsumerWidget {
     final cart = ref.watch(cartProvider);
     final cartNotifier = ref.read(cartProvider.notifier);
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
 
     if (cart.items.isEmpty) {
       return Scaffold(
@@ -29,14 +30,14 @@ class CartScreen extends ConsumerWidget {
                 Container(
                   width: 96,
                   height: 96,
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface2,
+                  decoration: BoxDecoration(
+                    color: colors.surface2,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.shopping_bag_outlined,
                     size: 48,
-                    color: AppColors.muted,
+                    color: colors.muted,
                   ),
                 ),
                 const SizedBox(height: 24),
@@ -54,7 +55,7 @@ class CartScreen extends ConsumerWidget {
                     "Looks like you haven't added any items yet.",
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.muted,
+                      color: colors.muted,
                     ),
                   ),
                 ),
@@ -153,18 +154,19 @@ class _ItemCountPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: const BoxDecoration(
-        color: AppColors.surface2,
+      decoration: BoxDecoration(
+        color: colors.surface2,
         borderRadius: AppRadii.pillRadius,
       ),
       child: Text(
         '$count ${count == 1 ? 'item' : 'items'}',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: AppColors.foreground,
+          color: colors.foreground,
         ),
       ),
     );
@@ -187,11 +189,12 @@ class _CartItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: AppRadii.lgRadius,
-        side: BorderSide(color: AppColors.border),
+        side: BorderSide(color: colors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -207,11 +210,12 @@ class _CartItemTile extends StatelessWidget {
                   width: 56,
                   height: 56,
                   fit: BoxFit.cover,
-                  errorWidget: (context, url, error) => _imagePlaceholder(),
+                  errorWidget: (context, url, error) =>
+                      _imagePlaceholder(context),
                 ),
               )
             else
-              _imagePlaceholder(),
+              _imagePlaceholder(context),
             const SizedBox(width: 12),
             // Info
             Expanded(
@@ -233,7 +237,7 @@ class _CartItemTile extends StatelessWidget {
                       Text(
                         formatPrice(item.lineTotalCents),
                         style: theme.textTheme.titleSmall?.copyWith(
-                          color: AppColors.emberText,
+                          color: colors.emberText,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -243,7 +247,7 @@ class _CartItemTile extends StatelessWidget {
                     Text(
                       item.selectedModifiers.map((m) => m.name).join(' · '),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted,
+                        color: colors.muted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -253,7 +257,7 @@ class _CartItemTile extends StatelessWidget {
                       '"${item.specialInstructions}"',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontStyle: FontStyle.italic,
-                        color: AppColors.muted,
+                        color: colors.muted,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -267,7 +271,7 @@ class _CartItemTile extends StatelessWidget {
                         icon: const Icon(Icons.delete_outline, size: 20),
                         onPressed: onRemove,
                         tooltip: 'Remove item',
-                        color: AppColors.muted,
+                        color: colors.muted,
                       ),
                     ],
                   ),
@@ -280,15 +284,16 @@ class _CartItemTile extends StatelessWidget {
     );
   }
 
-  Widget _imagePlaceholder() {
+  Widget _imagePlaceholder(BuildContext context) {
+    final colors = AppColors.of(context);
     return Container(
       width: 56,
       height: 56,
-      decoration: const BoxDecoration(
-        color: AppColors.surface2,
+      decoration: BoxDecoration(
+        color: colors.surface2,
         borderRadius: AppRadii.mdRadius,
       ),
-      child: const Icon(Icons.restaurant, size: 24, color: AppColors.muted),
+      child: Icon(Icons.restaurant, size: 24, color: colors.muted),
     );
   }
 
@@ -332,13 +337,14 @@ class _CartSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: colors.surface,
         borderRadius: AppRadii.xlRadius,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.border),
       ),
       child: SafeArea(
         top: false,
@@ -362,7 +368,7 @@ class _CartSummary extends StatelessWidget {
                 Text(
                   'Subtotal ($itemCount ${itemCount == 1 ? 'item' : 'items'})',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.muted,
+                    color: colors.muted,
                   ),
                 ),
                 Text(
@@ -380,19 +386,19 @@ class _CartSummary extends StatelessWidget {
                 Text(
                   'Delivery',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.muted,
+                    color: colors.muted,
                   ),
                 ),
                 Text(
                   'Calculated at checkout',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted,
+                    color: colors.muted,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: colors.border),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -406,7 +412,7 @@ class _CartSummary extends StatelessWidget {
                 Text(
                   formatPrice(subtotalCents),
                   style: theme.textTheme.titleLarge?.copyWith(
-                    color: AppColors.emberText,
+                    color: colors.emberText,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -423,7 +429,7 @@ class _CartSummary extends StatelessWidget {
               width: double.infinity,
               child: TextButton(
                 onPressed: onClear,
-                style: TextButton.styleFrom(foregroundColor: AppColors.muted),
+                style: TextButton.styleFrom(foregroundColor: colors.muted),
                 child: const Text('Clear Cart'),
               ),
             ),

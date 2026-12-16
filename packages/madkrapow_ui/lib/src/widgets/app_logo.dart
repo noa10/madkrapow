@@ -19,6 +19,7 @@ class AppLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
     return Image.asset(
       AppAssets.logo,
       height: height,
@@ -29,7 +30,7 @@ class AppLogo extends StatelessWidget {
         return Icon(
           Icons.local_fire_department,
           size: height,
-          color: AppColors.emberText,
+          color: palette.emberText,
         );
       },
     );

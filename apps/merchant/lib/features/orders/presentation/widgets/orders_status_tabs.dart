@@ -70,14 +70,18 @@ class _StatusTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final foreground = selected ? AppColors.onAccent : AppColors.muted;
+    final foreground = selected
+        ? AppColors.of(context).onAccent
+        : AppColors.of(context).muted;
     final stacked = MediaQuery.sizeOf(context).width < 600;
 
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.accent : AppColors.surface,
+        color: selected
+            ? AppColors.of(context).accent
+            : AppColors.of(context).surface,
         borderRadius: AppRadii.smRadius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -106,13 +110,18 @@ class _StatusTab extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(
-                            alpha: selected ? .2 : .1,
-                          ),
+                          color:
+                              theme.brightness == Brightness.light && !selected
+                              ? AppColors.of(context).surface2
+                              : Colors.white.withValues(
+                                  alpha: selected ? .2 : .1,
+                                ),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          count! > orderListLimit ? '$orderListLimit+' : '$count',
+                          count! > orderListLimit
+                              ? '$orderListLimit+'
+                              : '$count',
                           style: TextStyle(
                             color: foreground,
                             fontSize: 10,

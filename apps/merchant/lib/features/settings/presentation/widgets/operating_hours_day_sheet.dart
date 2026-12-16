@@ -21,7 +21,7 @@ Future<StoreDayHoursUpdate?> showOperatingHoursDaySheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
     ),
@@ -221,8 +221,8 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                 child: Container(
                   width: 44,
                   height: 4,
-                  decoration: const BoxDecoration(
-                    color: AppColors.borderStrong,
+                  decoration: BoxDecoration(
+                    color: AppColors.of(context).borderStrong,
                     borderRadius: AppRadii.pillRadius,
                   ),
                 ),
@@ -244,7 +244,7 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                           'Choose the days, then set the same service periods '
                           'for each one.',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                       ],
@@ -261,7 +261,7 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
               Text(
                 'Days',
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                   letterSpacing: 1.1,
                 ),
               ),
@@ -286,16 +286,16 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                     ? storeDayLabels[_selectedDays.first]!
                     : '${_selectedDays.length} days selected',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
               const SizedBox(height: 16),
               Material(
-                color: AppColors.surface2,
+                color: AppColors.of(context).surface2,
                 clipBehavior: Clip.antiAlias,
-                shape: const RoundedRectangleBorder(
+                shape: RoundedRectangleBorder(
                   borderRadius: AppRadii.lgRadius,
-                  side: BorderSide(color: AppColors.border),
+                  side: BorderSide(color: AppColors.of(context).border),
                 ),
                 child: SwitchListTile.adaptive(
                   key: const Key('operating-hours-closed'),
@@ -336,7 +336,7 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                     'The first period must close before 11:00 PM to add '
                     'another.',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                   ),
               ],
@@ -378,9 +378,9 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
     final period = _periods[index];
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.surface2,
+        color: AppColors.of(context).surface2,
         borderRadius: AppRadii.lgRadius,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.of(context).border),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 14),
@@ -393,7 +393,7 @@ class _OperatingHoursDaySheetState extends State<_OperatingHoursDaySheet> {
                   child: Text(
                     index == 0 ? 'Service period' : 'Second period',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                       letterSpacing: 0.4,
                     ),
                   ),
@@ -466,15 +466,21 @@ class _DayCircle extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: selected ? AppColors.accent : AppColors.surface2,
+            color: selected
+                ? AppColors.of(context).accent
+                : AppColors.of(context).surface2,
             border: Border.all(
-              color: selected ? AppColors.accent : AppColors.borderStrong,
+              color: selected
+                  ? AppColors.of(context).accent
+                  : AppColors.of(context).borderStrong,
             ),
           ),
           child: Text(
             letter,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? AppColors.onAccent : AppColors.muted,
+              color: selected
+                  ? AppColors.of(context).onAccent
+                  : AppColors.of(context).muted,
             ),
           ),
         ),
@@ -504,9 +510,9 @@ class _TimeButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: AppColors.of(context).surface,
           borderRadius: AppRadii.mdRadius,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AppColors.of(context).border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,14 +520,18 @@ class _TimeButton extends StatelessWidget {
             Text(
               label,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               ),
             ),
             const SizedBox(height: 2),
             Row(
               children: [
                 Expanded(child: Text(value, style: theme.textTheme.titleSmall)),
-                const Icon(Icons.schedule, size: 16, color: AppColors.muted),
+                Icon(
+                  Icons.schedule,
+                  size: 16,
+                  color: AppColors.of(context).muted,
+                ),
               ],
             ),
           ],
@@ -541,15 +551,17 @@ class _InlineError extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: AppColors.of(context).dangerSoft,
         borderRadius: AppRadii.mdRadius,
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).danger.withValues(alpha: 0.35),
+        ),
       ),
       child: Text(
         message,
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: AppColors.dangerText),
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: AppColors.of(context).dangerText,
+        ),
       ),
     );
   }

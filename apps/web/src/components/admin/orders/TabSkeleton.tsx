@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/Skeleton"
 function OrderRowSkeleton() {
   return (
     <div
-      className="grid items-stretch w-full animate-pulse rounded-xl border border-white/8 bg-card/60 backdrop-blur-sm min-h-[44px] grid-cols-[56px_2px_1fr_auto] md:grid-cols-[72px_2px_1fr_auto]"
+      className="grid items-stretch w-full animate-pulse rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 backdrop-blur-sm min-h-[44px] grid-cols-[56px_2px_1fr_auto] md:grid-cols-[72px_2px_1fr_auto]"
     >
       {/* Col 1: time placeholder */}
       <div className="flex items-center justify-end px-1 md:px-2 py-3">

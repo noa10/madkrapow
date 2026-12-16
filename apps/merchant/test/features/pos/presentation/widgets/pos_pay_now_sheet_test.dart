@@ -6,6 +6,8 @@ import 'package:madkrapow_merchant/features/pos/models/pos_models.dart';
 import 'package:madkrapow_merchant/features/pos/presentation/widgets/company_qr_panel.dart';
 import 'package:madkrapow_merchant/features/pos/presentation/widgets/pos_pay_now_sheet.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 const _amountCents = 1250;
 
 /// Opens the pay-now sheet and leaves it on screen.
@@ -25,6 +27,7 @@ Future<void> _pump(
 
   await tester.pumpWidget(
     MaterialApp(
+      theme: merchantFixtureTheme,
       home: Scaffold(
         body: Builder(
           builder: (context) => Center(
@@ -53,7 +56,7 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('cash sheet shows the amount and asks for the cash', (
+  testUITheme('cash sheet shows the amount and asks for the cash', (
     tester,
   ) async {
     await _pump(
@@ -67,7 +70,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Cash received'), findsOneWidget);
   });
 
-  testWidgets('QR sheet shows the QR panel and the amount', (tester) async {
+  testUITheme('QR sheet shows the QR panel and the amount', (tester) async {
     await _pump(
       tester,
       method: PosPaymentMethod.qrPay,
@@ -83,7 +86,7 @@ void main() {
     );
   });
 
-  testWidgets('confirms only once when the button is tapped twice', (
+  testUITheme('confirms only once when the button is tapped twice', (
     tester,
   ) async {
     var calls = 0;
@@ -111,7 +114,7 @@ void main() {
     expect(calls, 1);
   });
 
-  testWidgets('closes the sheet and reports success when the charge lands', (
+  testUITheme('closes the sheet and reports success when the charge lands', (
     tester,
   ) async {
     Future<bool>? sheet;
@@ -133,7 +136,7 @@ void main() {
     expect(await sheet, isTrue);
   });
 
-  testWidgets('requires an order check before retrying an uncertain payment', (
+  testUITheme('requires an order check before retrying an uncertain payment', (
     tester,
   ) async {
     var calls = 0;
@@ -173,7 +176,7 @@ void main() {
     expect(find.text('Collect cash'), findsNothing);
   });
 
-  testWidgets('reopening an uncertain sale still requires an order check', (
+  testUITheme('reopening an uncertain sale still requires an order check', (
     tester,
   ) async {
     var calls = 0;
@@ -194,7 +197,7 @@ void main() {
     expect(find.text('Check orders first'), findsOneWidget);
   });
 
-  testWidgets('cannot be dragged away while the create is in flight', (
+  testUITheme('cannot be dragged away while the create is in flight', (
     tester,
   ) async {
     final pending = Completer<String?>();
@@ -219,7 +222,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('keeps the sheet open and shows the error when confirm fails', (
+  testUITheme('keeps the sheet open and shows the error when confirm fails', (
     tester,
   ) async {
     await _pump(

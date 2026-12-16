@@ -111,7 +111,7 @@ class HomeHero extends ConsumerWidget {
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontSize: 14,
                             height: 1.7,
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                       ),
@@ -179,7 +179,7 @@ class _HeroImage extends StatelessWidget {
             fit: BoxFit.cover,
             alignment: const Alignment(0, -0.16),
             placeholder: (context, url) =>
-                const ColoredBox(color: AppColors.surface2),
+                ColoredBox(color: AppColors.of(context).surface2),
             errorWidget: (context, url, error) => fallback,
           )
         : fallback;
@@ -199,9 +199,9 @@ class _HeroImage extends StatelessWidget {
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  AppColors.background,
-                  AppColors.background.withValues(alpha: 0.40),
-                  AppColors.background.withValues(alpha: 0.05),
+                  AppColors.of(context).background,
+                  AppColors.of(context).background.withValues(alpha: 0.40),
+                  AppColors.of(context).background.withValues(alpha: 0.05),
                 ],
                 stops: const [0.01, 0.52, 1],
               ),
@@ -226,13 +226,17 @@ class _LocationChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: AppColors.surfaceSunk.withValues(alpha: 0.80),
+          color: AppColors.of(context).surfaceSunk.withValues(alpha: 0.80),
           borderRadius: AppRadii.pillRadius,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.location_on, size: 14, color: AppColors.sesame),
+            Icon(
+              Icons.location_on,
+              size: 14,
+              color: AppColors.of(context).sesame,
+            ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
@@ -244,7 +248,7 @@ class _LocationChip extends StatelessWidget {
                   height: 1.1,
                   letterSpacing: 0,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.sesame,
+                  color: AppColors.of(context).sesame,
                 ),
               ),
             ),
@@ -264,17 +268,19 @@ class _NoPorkChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.herbSoft,
+        color: AppColors.of(context).herbSoft,
         borderRadius: AppRadii.pillRadius,
-        border: Border.all(color: AppColors.herb.withValues(alpha: 0.30)),
+        border: Border.all(
+          color: AppColors.of(context).herb.withValues(alpha: 0.30),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.shield_outlined,
             size: 14,
-            color: AppColors.herbText,
+            color: AppColors.of(context).herbText,
           ),
           const SizedBox(width: 6),
           Text(
@@ -284,7 +290,7 @@ class _NoPorkChip extends StatelessWidget {
               height: 1.1,
               letterSpacing: 0,
               fontWeight: FontWeight.w600,
-              color: AppColors.herbText,
+              color: AppColors.of(context).herbText,
             ),
           ),
         ],
@@ -305,7 +311,7 @@ class _MetaRow extends StatelessWidget {
       fontSize: 13,
       height: 1.4,
       fontWeight: FontWeight.w600,
-      color: AppColors.foreground,
+      color: AppColors.of(context).foreground,
     );
 
     return Wrap(
@@ -314,7 +320,7 @@ class _MetaRow extends StatelessWidget {
       children: [
         _MetaItem(
           icon: Icons.schedule,
-          iconColor: AppColors.emberText,
+          iconColor: AppColors.of(context).emberText,
           maxWidth: maxWidth,
           child: Text(
             'Open daily 11:00–15:00 then 17:00 to 22:00 · Fri 11:00 to 12:30 '
@@ -324,7 +330,7 @@ class _MetaRow extends StatelessWidget {
         ),
         _MetaItem(
           icon: Icons.location_on,
-          iconColor: AppColors.emberText,
+          iconColor: AppColors.of(context).emberText,
           maxWidth: maxWidth,
           child: Text('Kampung Baru Subang, Shah Alam', style: metaStyle),
         ),
@@ -365,56 +371,52 @@ class _MetaItem extends StatelessWidget {
 class _TrustChips extends StatelessWidget {
   const _TrustChips();
 
-  static const _chips = [
-    (
-      label: 'Freshly cooked to order',
-      icon: Icons.check_circle_outline,
-      color: AppColors.sesame,
-    ),
-    (
-      label: 'Bold Thai street-food flavour',
-      icon: Icons.local_fire_department,
-      color: AppColors.ember,
-    ),
-    (
-      label: 'Locally sourced ingredients',
-      icon: Icons.eco_outlined,
-      color: AppColors.herbText,
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final chips = [
+      (
+        label: 'Freshly cooked to order',
+        icon: Icons.check_circle_outline,
+        color: colors.sesame,
+      ),
+      (
+        label: 'Bold Thai street-food flavour',
+        icon: Icons.local_fire_department,
+        color: colors.ember,
+      ),
+      (
+        label: 'Locally sourced ingredients',
+        icon: Icons.eco_outlined,
+        color: colors.herbText,
+      ),
+    ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          for (var index = 0; index < _chips.length; index++) ...[
+          for (var index = 0; index < chips.length; index++) ...[
             if (index > 0) const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: colors.surface,
                 borderRadius: AppRadii.pillRadius,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: colors.border),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    _chips[index].icon,
-                    size: 16,
-                    color: _chips[index].color,
-                  ),
+                  Icon(chips[index].icon, size: 16, color: chips[index].color),
                   const SizedBox(width: 6),
                   Text(
-                    _chips[index].label,
+                    chips[index].label,
                     style: theme.textTheme.labelMedium?.copyWith(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0,
-                      color: AppColors.muted,
+                      color: colors.muted,
                     ),
                   ),
                 ],

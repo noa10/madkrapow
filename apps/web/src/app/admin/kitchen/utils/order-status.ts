@@ -21,15 +21,15 @@ export { isKitchenActive } from '@/lib/orders/kitchen'
 
 export const STATUS_CONFIG: Record<string, StatusConfig> = {
   pending: {
-    color: 'bg-amber-500/20 text-amber-500 border border-amber-500/50',
+    color: 'bg-amber-100 text-amber-950 dark:border dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-500',
     label: 'Pending',
   },
-  paid: { color: 'bg-sky-500 text-white', label: 'Paid' },
-  accepted: { color: 'bg-violet-500 text-white', label: 'Accepted' },
-  preparing: { color: 'bg-orange-500 text-white', label: 'Preparing' },
-  ready: { color: 'bg-emerald-500 text-white', label: 'Ready' },
-  delivering: { color: 'bg-indigo-500 text-white', label: 'Delivering' },
-  completed: { color: 'bg-teal-500 text-white', label: 'Completed' },
+  paid: { color: 'bg-sky-100 text-sky-950 dark:bg-sky-500 dark:text-white', label: 'Paid' },
+  accepted: { color: 'bg-violet-100 text-violet-950 dark:bg-violet-500 dark:text-white', label: 'Accepted' },
+  preparing: { color: 'bg-orange-100 text-orange-950 dark:bg-orange-500 dark:text-white', label: 'Preparing' },
+  ready: { color: 'bg-emerald-100 text-emerald-950 dark:bg-emerald-500 dark:text-white', label: 'Ready' },
+  delivering: { color: 'bg-indigo-100 text-indigo-950 dark:bg-indigo-500 dark:text-white', label: 'Delivering' },
+  completed: { color: 'bg-teal-100 text-teal-950 dark:bg-teal-500 dark:text-white', label: 'Completed' },
   cancelled: {
     color: 'bg-destructive text-destructive-foreground',
     label: 'Cancelled',

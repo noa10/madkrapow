@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madkrapow_orders/order_status.dart';
-import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../providers/admin_order_providers.dart';
 import '../../providers/kitchen_providers.dart';
 import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../../../core/constants/roles.dart';
 import '../../../../core/utils/order_fields.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 /// Cancel order button placed at the bottom of the order detail screen.
 /// Only visible to cashier/admin/manager for orders in cancellable statuses,
@@ -110,10 +110,7 @@ class CancelOrderButton extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            backgroundColor: AppColors.danger,
-          ),
+          merchantErrorSnackBar(context, content: Text(e.toString())),
         );
       }
     }

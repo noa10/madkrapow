@@ -18,7 +18,7 @@ const DropdownMenuContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "z-50 min-w-[10rem] overflow-hidden rounded-xl border border-white/10 bg-card p-1 text-sm text-foreground shadow-2xl shadow-black/40",
+        "z-50 min-w-[10rem] overflow-hidden rounded-xl border border-border bg-card p-1 text-sm text-foreground shadow-2xl shadow-foreground/15 dark:border-white/10 dark:shadow-black/40",
         "data-[state=open]:animate-fade-in-up",
         className
       )}
@@ -36,7 +36,7 @@ const DropdownMenuItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground outline-none transition-colors",
-      "focus:bg-gold/10 focus:text-gold data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "focus:bg-primary/10 focus:text-primary dark:focus:bg-gold/10 dark:focus:text-gold data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
@@ -51,8 +51,8 @@ const DropdownMenuItemDestructive = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm text-red-400 outline-none transition-colors",
-      "focus:bg-red-500/15 focus:text-red-300 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm text-feedback-danger outline-none dark:text-red-400 transition-colors",
+      "focus:bg-feedback-danger-soft focus:text-feedback-danger dark:focus:bg-red-500/15 dark:focus:text-red-300 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className
     )}
     {...props}
@@ -66,7 +66,7 @@ const DropdownMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-white/10", className)}
+    className={cn("-mx-1 my-1 h-px bg-border dark:bg-white/10", className)}
     {...props}
   />
 ));

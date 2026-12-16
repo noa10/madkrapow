@@ -50,8 +50,8 @@ class GrabOrderPill extends StatelessWidget {
         label: 'Order on GrabFood',
         excludeSemantics: true,
         child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.grabGreen,
+          decoration: BoxDecoration(
+            color: AppColors.of(context).grabGreen,
             borderRadius: AppRadii.pillRadius,
           ),
           child: content,
@@ -65,7 +65,7 @@ class GrabOrderPill extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
-        color: AppColors.grabGreen,
+        color: AppColors.of(context).grabGreen,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -9,6 +9,7 @@ import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../../../core/constants/roles.dart';
 import '../../../../core/utils/auth_exceptions.dart';
 import '../../../../core/utils/order_fields.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 /// Button to advance an order to its next valid status. Forward transitions
 /// and role gating come from the shared `madkrapow_orders` package; the API
@@ -76,8 +77,9 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
   @override
   Widget build(BuildContext context) {
     final staffRole = ref.watch(staffRoleProvider);
-    final isUpdating =
-        ref.watch(orderStatusUpdatesProvider).contains(widget.orderId);
+    final isUpdating = ref
+        .watch(orderStatusUpdatesProvider)
+        .contains(widget.orderId);
     if (isUpdating) {
       return SizedBox(
         width: double.infinity,
@@ -92,7 +94,8 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
     final isTerminal = nextStatus == null;
     // The shared status map has no ready → delivered step; staff close a ready
     // self-pickup explicitly because no provider will do it.
-    final canCompletePickup = _effectiveStatus == 'ready' &&
+    final canCompletePickup =
+        _effectiveStatus == 'ready' &&
         isStaffPickupOrder(
           source: widget.source,
           deliveryType: widget.deliveryType,
@@ -113,15 +116,15 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
 
     if (isTerminal) {
       if (_effectiveStatus == 'picked_up' || _effectiveStatus == 'delivered') {
-        return const Center(
+        return Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.task_alt, color: AppColors.herbText),
-              SizedBox(width: 8),
+              Icon(Icons.task_alt, color: AppColors.of(context).herbText),
+              const SizedBox(width: 8),
               Text(
                 'Order Complete',
-                style: TextStyle(color: AppColors.herbText),
+                style: TextStyle(color: AppColors.of(context).herbText),
               ),
             ],
           ),
@@ -189,9 +192,9 @@ class _AdvanceStatusButtonState extends ConsumerState<AdvanceStatusButton> {
       if (mounted) {
         setState(() => _optimisticStatus = previousStatus);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text(_errorMessage(e)),
-            backgroundColor: AppColors.danger,
             action: SnackBarAction(
               label: 'Retry',
               textColor: Colors.white,

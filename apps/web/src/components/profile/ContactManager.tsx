@@ -170,7 +170,7 @@ export function ContactManager({ customerId: _customerId, contacts, onChange }: 
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
-          <Contact className="h-4 w-4 text-emerald-400" />
+          <Contact className="h-4 w-4 text-feedback-success dark:text-emerald-400" />
           Saved Contacts
         </CardTitle>
         {!showForm && (
@@ -182,7 +182,7 @@ export function ContactManager({ customerId: _customerId, contacts, onChange }: 
       </CardHeader>
       <CardContent className="space-y-4">
         {showForm && (
-          <div className="rounded-lg border border-white/10 bg-white/[0.02] p-4 space-y-3">
+          <div className="rounded-lg border border-border dark:border-white/10 bg-surface-2 dark:bg-white/[0.02] p-4 space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Full Name *</label>
@@ -227,7 +227,7 @@ export function ContactManager({ customerId: _customerId, contacts, onChange }: 
             {contacts.map((contact) => (
               <div
                 key={contact.id}
-                className="rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]"
+                className="rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02] p-3 transition-colors hover:bg-surface-3 dark:hover:bg-white/[0.04]"
               >
                 {confirmDeleteId === contact.id ? (
                   <div className="flex items-center justify-between">

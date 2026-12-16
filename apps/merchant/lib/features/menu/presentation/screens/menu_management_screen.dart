@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../config/routes.dart';
 import '../../../../core/widgets/async_value_widget.dart';
@@ -19,7 +18,7 @@ class MenuManagementScreen extends ConsumerStatefulWidget {
 }
 
 class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
-  RealtimeChannel? _realtimeChannel;
+  VoidCallback? _unsubscribeMenu;
   bool _isReordering = false;
 
   @override
@@ -27,23 +26,23 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     super.initState();
     // Subscribe to realtime menu change notifications
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final repo = ref.read(menuRepositoryProvider);
-      _realtimeChannel = repo.subscribeToMenuChanges(
+      final channel = repo.subscribeToMenuChanges(
         onChange: () {
           if (!mounted) return;
           ref.invalidate(categoriesWithItemsProvider);
         },
       );
+      _unsubscribeMenu = () => repo.unsubscribeFromChannel(channel);
     });
   }
 
   @override
   void dispose() {
-    if (_realtimeChannel != null) {
-      final repo = ref.read(menuRepositoryProvider);
-      repo.unsubscribeFromChannel(_realtimeChannel!);
-      _realtimeChannel = null;
-    }
+    // Use the repository that created the channel, not a WidgetRef after
+    // unmount. This also keeps theme rebuilds from replacing subscriptions.
+    _unsubscribeMenu?.call();
     super.dispose();
   }
 

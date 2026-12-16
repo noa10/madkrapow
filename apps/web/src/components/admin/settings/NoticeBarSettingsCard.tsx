@@ -148,7 +148,7 @@ export function NoticeBarSettingsCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-red-500">{error ?? "Failed to load notice settings"}</p>
+          <p className="text-sm text-feedback-danger dark:text-red-500">{error ?? "Failed to load notice settings"}</p>
         </CardContent>
       </Card>
     );
@@ -277,8 +277,8 @@ export function NoticeBarSettingsCard() {
           </div>
         </div>
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
-        {success && <p className="text-sm text-emerald-500">Notice bar saved</p>}
+        {error && <p className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
+        {success && <p className="text-sm text-feedback-success dark:text-emerald-500">Notice bar saved</p>}
 
         <Button onClick={handleSave} disabled={!canSave}>
           {saving ? "Saving..." : "Save notice bar"}

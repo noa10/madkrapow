@@ -9,6 +9,7 @@ import '../../../../features/menu/data/menu_repository.dart';
 import '../../../../generated/database.dart';
 import '../../data/promo_repository.dart';
 import '../../providers/promo_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class PromoFormScreen extends ConsumerStatefulWidget {
   const PromoFormScreen({super.key, this.promo});
@@ -172,9 +173,9 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
       final state = ref.read(updatePromoProvider);
       if (state.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to update: ${state.error}'),
-            backgroundColor: AppColors.danger,
           ),
         );
       } else {
@@ -204,9 +205,9 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
       final state = ref.read(createPromoProvider);
       if (state.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to create: ${state.error}'),
-            backgroundColor: AppColors.danger,
           ),
         );
       } else {
@@ -274,9 +275,9 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
             ),
           ],
         ),
-        const Text(
+        Text(
           'Select items this promo applies to',
-          style: TextStyle(fontSize: 12, color: AppColors.muted),
+          style: TextStyle(fontSize: 12, color: AppColors.of(context).muted),
         ),
         const SizedBox(height: 8),
         for (final category in categories) ...[
@@ -284,10 +285,10 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(
               category.category.name,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
-                color: AppColors.herbText,
+                color: AppColors.of(context).herbText,
               ),
             ),
           ),
@@ -316,7 +317,7 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
         const SizedBox(height: 8),
         Text(
           '${_targetMenuItemIds.length} item(s) selected',
-          style: const TextStyle(fontSize: 12, color: AppColors.muted),
+          style: TextStyle(fontSize: 12, color: AppColors.of(context).muted),
         ),
       ],
     );
@@ -572,7 +573,9 @@ class _PromoFormScreenState extends ConsumerState<PromoFormScreen> {
                 ),
                 secondary: Icon(
                   _isActive ? Icons.toggle_on : Icons.toggle_off,
-                  color: _isActive ? AppColors.herbText : AppColors.muted,
+                  color: _isActive
+                      ? AppColors.of(context).herbText
+                      : AppColors.of(context).muted,
                 ),
                 value: _isActive,
                 onChanged: (value) {

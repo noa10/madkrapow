@@ -53,14 +53,14 @@ class _EmptyOrders extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(content.icon, size: 44, color: AppColors.muted),
+              Icon(content.icon, size: 44, color: AppColors.of(context).muted),
               const SizedBox(height: 16),
               Text(
                 content.title,
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: AppColors.foreground,
+                  color: AppColors.of(context).foreground,
                 ),
               ),
               const SizedBox(height: 8),
@@ -69,7 +69,7 @@ class _EmptyOrders extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   height: 1.5,
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
             ],

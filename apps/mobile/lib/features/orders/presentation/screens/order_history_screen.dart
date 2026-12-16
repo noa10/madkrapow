@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../core/utils/order_code.dart';
 import '../../../../core/widgets/async_value_widget.dart';
 import '../../../cart/providers/cart_provider.dart';
@@ -184,7 +185,7 @@ class _OrderCard extends ConsumerWidget {
                         ? Icons.delivery_dining
                         : Icons.store,
                     size: 14,
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: theme.supportingText(darkAlpha: 0.5),
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -192,14 +193,14 @@ class _OrderCard extends ConsumerWidget {
                         ? 'Delivery'
                         : 'Self Pickup',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      color: theme.supportingText(darkAlpha: 0.5),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Text(
                     '${orderWithCount.itemCount} ${orderWithCount.itemCount == 1 ? 'item' : 'items'}',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+                      color: theme.supportingText(darkAlpha: 0.5),
                     ),
                   ),
                 ],
@@ -226,14 +227,14 @@ class _OrderCard extends ConsumerWidget {
                   Text(
                     _formatDate(order.createdAt),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                      color: theme.supportingText(darkAlpha: 0.6),
                     ),
                   ),
                   Text(
                     formatPrice(order.totalCents),
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.emberText,
+                      color: AppColors.of(context).emberText,
                     ),
                   ),
                 ],

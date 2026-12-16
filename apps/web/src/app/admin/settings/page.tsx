@@ -6,6 +6,8 @@ import { FulfilmentSettingsCard } from "@/components/admin/settings/FulfilmentSe
 import { OperatingHoursSettingsCard } from "@/components/admin/settings/OperatingHoursSettingsCard";
 import { NoticeBarSettingsCard } from "@/components/admin/settings/NoticeBarSettingsCard";
 import { HubboPosHealthCard } from "@/components/admin/settings/HubboPosHealthCard";
+import { AppearanceControl } from "@/components/appearance/AppearanceControl";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default async function AdminSettingsPage() {
   const supabase = await getServerClient();
@@ -21,6 +23,16 @@ export default async function AdminSettingsPage() {
         <h1 className="text-2xl font-bold font-display">Settings</h1>
         <p className="text-muted-foreground">Manage your store settings</p>
       </div>
+
+      <Card className="rounded-xl border-border bg-card">
+        <CardHeader>
+          <CardTitle className="font-display">Appearance</CardTitle>
+          <CardDescription>Choose how Mad Krapow looks on this browser. This does not change store settings.</CardDescription>
+        </CardHeader>
+        <CardContent className="max-w-sm">
+          <AppearanceControl label="Color theme" />
+        </CardContent>
+      </Card>
 
       <BotSettingsSection />
 

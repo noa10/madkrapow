@@ -176,7 +176,7 @@ export default function AdminTablesPage() {
           </Card>
 
           {error && (
-            <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+            <p className="rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 px-4 py-3 text-sm text-feedback-danger dark:text-red-400">
               Failed to load tables: {error}
             </p>
           )}

@@ -64,7 +64,7 @@ export function CartSummary({ minOrderAmount: minOrderAmountProp, subtotal: prop
       </div>
 
       <Button
-        className="min-h-[54px] w-full rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110 active:translate-y-px"
+        className="min-h-[54px] w-full rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110 active:translate-y-px"
         size="lg"
         onClick={handleCheckout}
         disabled={!canCheckout}

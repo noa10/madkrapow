@@ -93,8 +93,8 @@ export function ClientSidebar({
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200",
                   active
-                    ? "bg-white/10 text-gold font-medium"
-                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                    ? "bg-surface-3 dark:bg-white/10 text-gold font-medium"
+                    : "text-muted-foreground hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -110,7 +110,7 @@ export function ClientSidebar({
         <div className="flex-1" />
 
         {/* Bottom section */}
-        <div className="space-y-3 p-4 border-t border-white/8">
+        <div className="space-y-3 p-4 border-t border-border dark:border-white/8">
           <button
             onClick={openDrawer}
             className={cn(
@@ -138,7 +138,7 @@ export function ClientSidebar({
                 <Link
                   href="/admin"
                   onClick={onMobileClose}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
                 >
                   <Store className="h-3.5 w-3.5 shrink-0" />
                   <span className={cn(collapsed && "lg:hidden")}>Admin Panel</span>
@@ -147,7 +147,7 @@ export function ClientSidebar({
               <Link
                 href="/profile"
                 onClick={onMobileClose}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
               >
                 {user?.user_metadata?.avatar_url ? (
                   <Image
@@ -170,7 +170,7 @@ export function ClientSidebar({
                   onMobileClose()
                   window.location.href = "/"
                 }}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-red-400 w-full text-left"
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-feedback-danger dark:hover:text-red-400 w-full text-left"
               >
                 <LogOut className="h-3.5 w-3.5 shrink-0" />
                 <span className={cn(collapsed && "lg:hidden")}>Sign Out</span>
@@ -181,7 +181,7 @@ export function ClientSidebar({
               href="/auth"
               onClick={onMobileClose}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground",
+                "flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground",
                 collapsed && "justify-center"
               )}
             >

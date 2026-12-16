@@ -510,11 +510,11 @@ class _ReportContent extends ConsumerWidget {
                               ],
                             )
                           else
-                            const Text(
+                            Text(
                               'No data available',
                               style: TextStyle(
                                 fontStyle: FontStyle.italic,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                             ),
                         ],
@@ -636,7 +636,7 @@ class _ReportContent extends ConsumerWidget {
                                 ),
                                 _TableCellRight(
                                   '-RM ${formatRm(order.discountCents)}',
-                                  color: AppColors.dangerText,
+                                  color: AppColors.of(context).dangerText,
                                 ),
                                 _TableCellRight(
                                   'RM ${formatRm(order.reportAmountCents)}',
@@ -658,9 +658,9 @@ class _ReportContent extends ConsumerWidget {
                     child: Text(
                       'Showing first 100 of ${filtered.orders.length} orders. '
                       'Export to CSV for complete data.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontStyle: FontStyle.italic,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                         fontSize: 12,
                       ),
                     ),

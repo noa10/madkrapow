@@ -27,22 +27,22 @@ export function HistoryTabSummary({ orders }: HistoryTabSummaryProps) {
       label: "Orders",
       value: String(orderCount),
       icon: ClipboardList,
-      color: "text-sky-400",
-      bg: "bg-sky-500/10",
+      color: "text-sky-800 dark:text-sky-400",
+      bg: "bg-sky-50 dark:bg-sky-500/10",
     },
     {
       label: "Completed",
       value: String(completedCount),
       icon: CheckCircle2,
-      color: "text-emerald-400",
-      bg: "bg-emerald-500/10",
+      color: "text-feedback-success dark:text-emerald-400",
+      bg: "bg-feedback-success-soft dark:bg-emerald-500/10",
     },
     {
       label: "Cancelled",
       value: String(cancelledCount),
       icon: XCircle,
-      color: "text-red-400",
-      bg: "bg-red-500/10",
+      color: "text-feedback-danger dark:text-red-400",
+      bg: "bg-feedback-danger-soft dark:bg-red-500/10",
     },
   ]
 
@@ -53,7 +53,7 @@ export function HistoryTabSummary({ orders }: HistoryTabSummaryProps) {
         return (
           <div
             key={item.label}
-            className="rounded-xl border border-white/8 bg-card/60 p-3 backdrop-blur-sm"
+            className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-3 backdrop-blur-sm"
           >
             <div className="flex items-center gap-2 mb-2">
               <div className={`flex h-7 w-7 items-center justify-center rounded-lg ${item.bg}`}>

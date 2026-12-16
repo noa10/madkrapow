@@ -151,13 +151,13 @@ export function BulkOrderReview({
   }
 
   const statusBadge = approvalStatus === 'pending_review'
-    ? { color: 'bg-amber-500/20 text-amber-500', label: 'Pending Review' }
+    ? { color: 'bg-feedback-warning-soft dark:bg-amber-500/20 text-feedback-warning dark:text-amber-500', label: 'Pending Review' }
     : approvalStatus === 'approved'
-    ? { color: 'bg-green-500/20 text-green-500', label: 'Approved' }
-    : { color: 'bg-red-500/20 text-red-500', label: 'Rejected' }
+    ? { color: 'bg-feedback-success-soft dark:bg-green-500/20 text-feedback-success dark:text-green-500', label: 'Approved' }
+    : { color: 'bg-feedback-danger-soft dark:bg-red-500/20 text-feedback-danger dark:text-red-500', label: 'Rejected' }
 
   return (
-    <Card className="rounded-xl border border-white/8 bg-card/60 backdrop-blur-sm transition-all duration-300 hover:border-amber-500/20">
+    <Card className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 backdrop-blur-sm transition-all duration-300 hover:border-feedback-warning-border dark:hover:border-amber-500/20">
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle className="text-lg">Bulk Order Review</CardTitle>
@@ -213,7 +213,7 @@ export function BulkOrderReview({
           )}
         </div>
 
-        {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+        {error && <p role="alert" className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
 
         {approvalStatus === 'approved' && orderStatus === 'pending' && (
           <div className="space-y-2">

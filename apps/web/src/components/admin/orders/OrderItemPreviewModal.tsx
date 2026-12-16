@@ -88,9 +88,9 @@ export function OrderItemPreviewModal({ open, order, onClose }: OrderItemPreview
         "open:animate-fade-in-up"
       )}
     >
-      <div className="flex max-h-[85vh] flex-col overflow-hidden rounded-xl border border-white/10 bg-card shadow-2xl shadow-black/40">
+      <div className="flex max-h-[85vh] flex-col overflow-hidden rounded-xl border border-border dark:border-white/10 bg-card shadow-2xl shadow-black/40">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/10 p-4">
+        <div className="flex items-start justify-between gap-3 border-b border-border dark:border-white/10 p-4">
           <div className="min-w-0">
             <h2
               id="order-item-preview-title"
@@ -106,7 +106,7 @@ export function OrderItemPreviewModal({ open, order, onClose }: OrderItemPreview
             type="button"
             onClick={onClose}
             aria-label="Close item preview"
-            className="-m-1 shrink-0 rounded-lg p-2 text-muted-foreground transition-all hover:bg-white/5 hover:text-foreground focus:outline-none focus:ring-1 focus:ring-gold/40"
+            className="-m-1 shrink-0 rounded-lg p-2 text-muted-foreground transition-all hover:bg-muted/60 dark:hover:bg-white/5 hover:text-foreground focus:outline-none focus:ring-1 focus:ring-ring dark:focus:ring-gold/40"
           >
             <X className="h-5 w-5" />
           </button>
@@ -117,7 +117,7 @@ export function OrderItemPreviewModal({ open, order, onClose }: OrderItemPreview
           {isLoading ? (
             <ItemSkeletonRows />
           ) : error ? (
-            <p className="py-6 text-center text-sm text-red-400">
+            <p className="py-6 text-center text-sm text-feedback-danger dark:text-red-400">
               Could not load items. {error}
             </p>
           ) : items.length === 0 ? (
@@ -138,7 +138,7 @@ export function OrderItemPreviewModal({ open, order, onClose }: OrderItemPreview
                       className="h-9 w-9 flex-shrink-0 rounded-md object-cover"
                     />
                   ) : (
-                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md bg-white/5 text-xs font-medium text-muted-foreground">
+                    <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-md bg-muted/60 dark:bg-white/5 text-xs font-medium text-muted-foreground">
                       {item.quantity}×
                     </div>
                   )}
@@ -161,7 +161,7 @@ export function OrderItemPreviewModal({ open, order, onClose }: OrderItemPreview
         </div>
 
         {/* Footer — order total */}
-        <div className="flex items-center justify-between border-t border-white/10 p-4">
+        <div className="flex items-center justify-between border-t border-border dark:border-white/10 p-4">
           <span className="text-sm text-muted-foreground">Total</span>
           <span className="text-base font-semibold tabular-nums text-foreground">
             {formatMoney(totalCents)}

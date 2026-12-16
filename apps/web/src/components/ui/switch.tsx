@@ -24,12 +24,13 @@ const Switch = React.forwardRef<HTMLInputElement, SwitchProps>(
           {...props}
         />
         <span
+          aria-hidden
           className={cn(
             "pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform z-10",
             "translate-x-0 peer-checked:translate-x-4"
           )}
         />
-        <span className="absolute inset-0 rounded-full bg-input peer-checked:bg-primary transition-colors" />
+        <span aria-hidden className="absolute inset-0 rounded-full bg-input transition-colors peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background" />
       </label>
     );
   }

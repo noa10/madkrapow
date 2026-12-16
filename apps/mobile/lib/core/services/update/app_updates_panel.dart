@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../config/theme.dart';
 import 'github_updater.dart';
 import 'update_controller.dart';
 import 'update_dialog.dart';
@@ -41,19 +42,16 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
         children: [
           Text(
             'App Updates',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(
             'Download new versions directly from GitHub — no Play Store required.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
-                      .withValues(alpha: 0.6),
-                ),
+              color: Theme.of(context).supportingText(darkAlpha: 0.6),
+            ),
           ),
           const SizedBox(height: 16),
           _versionRow(context, pkg, settings.lastCheck),
@@ -84,12 +82,12 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
             child: FilledButton.icon(
               onPressed: _manualChecking ? null : _checkNow,
               icon: _manualChecking
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onPrimary,
                       ),
                     )
                   : const Icon(Icons.refresh),
@@ -103,11 +101,8 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
             Text(
               _manualStatus!,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.7),
-                  ),
+                color: Theme.of(context).supportingText(darkAlpha: 0.7),
+              ),
             ),
           ],
           if (state.lastCheckError != null) ...[
@@ -158,8 +153,10 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Downloading v${state.info?.version ?? ''} — '
-                      '${state.downloadProgress}%'),
+                  child: Text(
+                    'Downloading v${state.info?.version ?? ''} — '
+                    '${state.downloadProgress}%',
+                  ),
                 ),
                 const SizedBox(width: 8),
                 TextButton(
@@ -189,14 +186,16 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
           children: [
             const Icon(Icons.info_outline, size: 18),
             const SizedBox(width: 8),
-            Text('Current version',
-                style: Theme.of(context).textTheme.bodyMedium),
+            Text(
+              'Current version',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
             const Spacer(),
             Text(
               'v${pkg.version}',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -205,8 +204,7 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
           children: [
             const Icon(Icons.schedule, size: 18),
             const SizedBox(width: 8),
-            Text('Last checked',
-                style: Theme.of(context).textTheme.bodyMedium),
+            Text('Last checked', style: Theme.of(context).textTheme.bodyMedium),
             const Spacer(),
             Text(
               lastCheck == null ? 'Never' : _relativeTime(lastCheck),
@@ -235,12 +233,16 @@ class _AppUpdatesPanelState extends ConsumerState<AppUpdatesPanel> {
           setState(() => _manualStatus = 'You\'re on the latest version.');
           break;
         case UpdateCheckStatus.skipped:
-          setState(() => _manualStatus =
-              'v${result.info?.version} is available but you chose to skip it.');
+          setState(
+            () => _manualStatus =
+                'v${result.info?.version} is available but you chose to skip it.',
+          );
           break;
         case UpdateCheckStatus.error:
-          setState(() => _manualStatus =
-              result.error ?? 'Could not reach GitHub. Try again later.');
+          setState(
+            () => _manualStatus =
+                result.error ?? 'Could not reach GitHub. Try again later.',
+          );
           break;
         case UpdateCheckStatus.updateAvailable:
           setState(() => _manualStatus = 'v${result.info!.version} available.');

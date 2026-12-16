@@ -155,7 +155,7 @@ function ReleaseNowButton({
         )}
         Release Now
       </Button>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-feedback-danger dark:text-red-600">{error}</p>}
     </div>
   )
 }
@@ -379,7 +379,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
     return (
       <Card className="border-red-200 bg-red-50">
         <CardContent className="pt-6">
-          <p className="text-red-600 text-center">{error || "Order not found"}</p>
+          <p className="text-feedback-danger dark:text-red-600 text-center">{error || "Order not found"}</p>
           <Button asChild className="mt-4">
             <Link href="/admin/orders">
               <ArrowLeft className="mr-2 h-4 w-4" />
@@ -396,9 +396,9 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
 
   return (
     <div className="min-w-0 space-y-6 [overflow-wrap:anywhere]">
-      {error && <p role="alert" className="text-red-600">Could not refresh order: {error}</p>}
+      {error && <p role="alert" className="text-feedback-danger dark:text-red-600">Could not refresh order: {error}</p>}
       {paymentClaimedByDiner === null && (
-        <div role="alert" className="text-red-600">
+        <div role="alert" className="text-feedback-danger dark:text-red-600">
           <span>{claimError || 'Checking payment status. Actions are unavailable until verification completes.'}</span>
           {claimError && <Button type="button" variant="outline" onClick={() => retryPaymentClaim.current?.()}>Retry payment check</Button>}
         </div>
@@ -636,7 +636,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
       {paymentClaimedByDiner && (
         <Card className="border-orange-200 bg-orange-50">
           <CardContent className="pt-4 flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-orange-600 mt-0.5 shrink-0" />
+            <AlertTriangle className="h-5 w-5 text-orange-800 dark:text-orange-600 mt-0.5 shrink-0" />
             <div>
               <p className="font-medium text-orange-800">
                 Payment claimed by the diner — verify the transfer
@@ -655,7 +655,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         (order.delivery_type === 'dine_in' || order.source === 'counter') && (
         <Card className="border-yellow-200 bg-yellow-50">
           <CardContent className="pt-4 flex items-start gap-3">
-            <Clock className="h-5 w-5 text-yellow-600 mt-0.5 shrink-0" />
+            <Clock className="h-5 w-5 text-feedback-warning dark:text-yellow-600 mt-0.5 shrink-0" />
             <div>
               <p className="font-medium text-yellow-800">Awaiting payment at the counter</p>
               <p className="text-sm text-yellow-700">
@@ -673,7 +673,7 @@ function AdminOrderDetail({ orderId }: { orderId: string }) {
         order.source !== 'counter' && (
         <Card className="border-yellow-200 bg-yellow-50">
           <CardContent className="pt-4 flex items-start gap-3">
-            <Clock className="h-5 w-5 text-yellow-600 mt-0.5 shrink-0" />
+            <Clock className="h-5 w-5 text-feedback-warning dark:text-yellow-600 mt-0.5 shrink-0" />
             <div>
               <p className="font-medium text-yellow-800">Awaiting payment confirmation</p>
               <p className="text-sm text-yellow-700">

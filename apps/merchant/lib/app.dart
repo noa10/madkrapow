@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:madkrapow_ui/madkrapow_ui.dart' show AppColors;
 
 import 'config/routes.dart';
 import 'config/theme.dart';
@@ -34,7 +35,9 @@ import 'features/promos/presentation/screens/placeholder_more_screen.dart';
 import 'features/promos/presentation/screens/promo_list_screen.dart';
 import 'features/promos/presentation/screens/promo_form_screen.dart';
 import 'features/promos/providers/promo_providers.dart';
+import 'features/settings/presentation/screens/appearance_screen.dart';
 import 'features/settings/presentation/screens/settings_screen.dart';
+import 'features/settings/providers/appearance_provider.dart';
 import 'main.dart' show firebaseInitialized, localOrderNotifications;
 
 // Navigator keys for each branch of the shell
@@ -111,6 +114,11 @@ GoRouter _createRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.kitchen,
         builder: (context, state) => const KitchenDisplayScreen(),
+      ),
+      // Appearance is local to this app, and available to every staff role.
+      GoRoute(
+        path: AppRoutes.appearance,
+        builder: (context, state) => const AppearanceScreen(),
       ),
       // Settings (outside shell, pushed from More tab)
       GoRoute(
@@ -405,27 +413,32 @@ class MerchantApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'MadKrapow Merchant',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.darkTheme,
+      theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.dark,
+      themeMode: ref.watch(merchantAppearanceProvider).themeMode,
+      themeAnimationDuration: Duration.zero,
       routerConfig: router,
       builder: (context, child) {
+        final palette = AppColors.of(context);
+        final dark = palette.brightness == Brightness.dark;
         return Column(
           children: [
             if (!firebaseInitialized || localOrderNotifications == null)
-              const SafeArea(
+              SafeArea(
                 bottom: false,
                 child: Material(
-                  color: Color(0xFF8A4300),
+                  color: dark ? const Color(0xFF8A4300) : palette.warningSoft,
                   child: Padding(
-                    padding: EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(10),
                     child: SizedBox(
                       width: double.infinity,
                       child: Text(
                         'Order notifications are unavailable in this build. '
                         'Check the Firebase configuration.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white),
+                        style: TextStyle(
+                          color: dark ? Colors.white : palette.warning,
+                        ),
                       ),
                     ),
                   ),

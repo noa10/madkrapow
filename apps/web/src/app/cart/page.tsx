@@ -75,7 +75,7 @@ export default function CartPage() {
             <Link href="/">
               <Button
                 size="lg"
-                className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110"
+                className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110"
               >
                 Browse Menu
               </Button>

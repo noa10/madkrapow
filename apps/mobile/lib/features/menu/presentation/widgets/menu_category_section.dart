@@ -58,7 +58,7 @@ class MenuCategorySection extends StatelessWidget {
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontSize: 13,
                             height: 1.54,
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                       ],
@@ -74,7 +74,7 @@ class MenuCategorySection extends StatelessWidget {
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.8,
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                   ),
                 ),

@@ -40,7 +40,8 @@ class HowToOrderSection extends StatelessWidget {
         'for Lalamove delivery.';
   }
 
-  String get _directHeading => deliveryEnabled ? 'Order direct' : 'Order for pickup';
+  String get _directHeading =>
+      deliveryEnabled ? 'Order direct' : 'Order for pickup';
 
   String get _directDescription {
     if (!deliveryEnabled && !pickupEnabled) {
@@ -58,8 +59,9 @@ class HowToOrderSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final directIcon =
-        deliveryEnabled ? Icons.delivery_dining : Icons.store_outlined;
+    final directIcon = deliveryEnabled
+        ? Icons.delivery_dining
+        : Icons.store_outlined;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 40, 16, 40),
@@ -79,8 +81,8 @@ class HowToOrderSection extends StatelessWidget {
                 builder: (context, constraints) {
                   final grabFoodCard = _OrderChannelCard(
                     icon: Icons.bolt,
-                    iconColor: AppColors.emberText,
-                    iconBackground: AppColors.emberSoft,
+                    iconColor: AppColors.of(context).emberText,
+                    iconBackground: AppColors.of(context).emberSoft,
                     title: 'Order on GrabFood',
                     description:
                         'Prefer the Grab app? Find Mad Krapow on GrabFood for '
@@ -89,8 +91,8 @@ class HowToOrderSection extends StatelessWidget {
                   );
                   final directCard = _OrderChannelCard(
                     icon: directIcon,
-                    iconColor: AppColors.herbText,
-                    iconBackground: AppColors.herbSoft,
+                    iconColor: AppColors.of(context).herbText,
+                    iconBackground: AppColors.of(context).herbSoft,
                     title: _directHeading,
                     description: _directDescription,
                     action: OutlinedButton.icon(
@@ -186,7 +188,7 @@ class _OrderChannelCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(
               fontSize: 13,
               height: 1.55,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
           ),
           const SizedBox(height: 12),

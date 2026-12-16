@@ -7,6 +7,17 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
+  /// Resolve a color against the active Flutter theme without changing the
+  /// historical dark constants used by theme-independent code.
+  static AppPalette of(BuildContext context) =>
+      forBrightness(Theme.of(context).brightness);
+
+  static AppPalette forBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? _dark : _light;
+
+  static const _dark = AppPalette._(Brightness.dark);
+  static const _light = AppPalette._(Brightness.light);
+
   // Surfaces
   static const background = Color(0xFF0D0D0F);
   static const surface = Color(0xFF18181B);
@@ -56,6 +67,67 @@ class AppColors {
   // GrabFood brand — mirrors the web storefront's Grab pill and review stars.
   static const grabGreen = Color(0xFF00B14F);
   static const grabStar = Color(0xFFFFB800);
+}
+
+/// Brightness-specific colors, with the same roles as the legacy dark tokens.
+@immutable
+class AppPalette {
+  const AppPalette._(this.brightness);
+
+  final Brightness brightness;
+
+  bool get _isDark => brightness == Brightness.dark;
+
+  Color get background =>
+      _isDark ? AppColors.background : const Color(0xFFFAF7F2);
+  Color get surface => _isDark ? AppColors.surface : const Color(0xFFFFFFFF);
+  Color get surface2 => _isDark ? AppColors.surface2 : const Color(0xFFF3ECE5);
+  Color get surface3 => _isDark ? AppColors.surface3 : const Color(0xFFE8DCD3);
+  Color get surfaceSunk =>
+      _isDark ? AppColors.surfaceSunk : const Color(0xFFF5EFE8);
+  Color get foreground =>
+      _isDark ? AppColors.foreground : const Color(0xFF251B18);
+  Color get muted => _isDark ? AppColors.muted : const Color(0xFF665650);
+  Color get border => _isDark ? AppColors.border : const Color(0x26251B18);
+  Color get borderStrong =>
+      _isDark ? AppColors.borderStrong : const Color(0xFF967F74);
+  Color get accent => _isDark ? AppColors.accent : const Color(0xFFC51F42);
+  Color get accentHover =>
+      _isDark ? AppColors.accentHover : const Color(0xFFA31636);
+  Color get accentSoft =>
+      _isDark ? AppColors.accentSoft : const Color(0x19C51F42);
+  Color get onAccent => _isDark ? AppColors.onAccent : const Color(0xFFFFFFFF);
+  Color get ember => _isDark ? AppColors.ember : const Color(0xFFA6410D);
+  Color get emberText =>
+      _isDark ? AppColors.emberText : const Color(0xFFA6410D);
+  Color get emberSoft =>
+      _isDark ? AppColors.emberSoft : const Color(0x19A6410D);
+  Color get sesame => _isDark ? AppColors.sesame : const Color(0xFF765100);
+  Color get sesameSoft =>
+      _isDark ? AppColors.sesameSoft : const Color(0x26E9A628);
+  Color get herb => _isDark ? AppColors.herb : const Color(0xFF096749);
+  Color get herbText => _isDark ? AppColors.herbText : const Color(0xFF096749);
+  Color get herbSoft => _isDark ? AppColors.herbSoft : const Color(0x1F096749);
+  Color get danger => _isDark ? AppColors.danger : const Color(0xFFB42318);
+  Color get dangerText =>
+      _isDark ? AppColors.dangerText : const Color(0xFFB42318);
+  Color get dangerSoft =>
+      _isDark ? AppColors.dangerSoft : const Color(0x19B42318);
+  Color get info => _isDark ? AppColors.info : const Color(0xFF0D6085);
+  Color get infoSoft => _isDark ? AppColors.infoSoft : const Color(0x190D6085);
+  Color get warning => _isDark ? AppColors.warning : const Color(0xFF765100);
+  Color get warningSoft =>
+      _isDark ? AppColors.warningSoft : const Color(0x26E9A628);
+  Color get success => _isDark ? AppColors.success : const Color(0xFF096749);
+  Color get successSoft =>
+      _isDark ? AppColors.successSoft : const Color(0x1F096749);
+  Color get ctaGradientStart =>
+      _isDark ? AppColors.ctaGradientStart : const Color(0xFFC51F42);
+  Color get ctaGradientEnd =>
+      _isDark ? AppColors.ctaGradientEnd : const Color(0xFFA6410D);
+  Color get grabGreen =>
+      _isDark ? AppColors.grabGreen : const Color(0xFF00773D);
+  Color get grabStar => _isDark ? AppColors.grabStar : const Color(0xFF805600);
 }
 
 /// A semantic status colour set for order/status chips.
@@ -165,6 +237,91 @@ class AppStatusColors {
     ),
   };
 
+  static const _lightNeutral = AppStatusTone(
+    foreground: Color(0xFF665650),
+    background: Color(0xFFF3ECE5),
+    border: Color(0xFF967F74),
+  );
+
+  static const Map<String, AppStatusTone> _lightTones = {
+    'inactive': _lightNeutral,
+    'pending': AppStatusTone(
+      foreground: Color(0xFF765100),
+      background: Color(0xFFFFF2D7),
+      border: Color(0xFFA88137),
+    ),
+    'paid': AppStatusTone(
+      foreground: Color(0xFF0D6085),
+      background: Color(0xFFE8F3F8),
+      border: Color(0xFF6193A9),
+    ),
+    'accepted': AppStatusTone(
+      foreground: Color(0xFF6741A4),
+      background: Color(0xFFF0E9FA),
+      border: Color(0xFF9B84BB),
+    ),
+    'preparing': AppStatusTone(
+      foreground: Color(0xFFA6410D),
+      background: Color(0xFFFDEEE1),
+      border: Color(0xFFBD8A63),
+    ),
+    'ready': AppStatusTone(
+      foreground: Color(0xFF096749),
+      background: Color(0xFFE7F3EB),
+      border: Color(0xFF679D87),
+    ),
+    'picked_up': AppStatusTone(
+      foreground: Color(0xFF45489B),
+      background: Color(0xFFEEEEFA),
+      border: Color(0xFF8789B5),
+    ),
+    'delivering': AppStatusTone(
+      foreground: Color(0xFF45489B),
+      background: Color(0xFFEEEEFA),
+      border: Color(0xFF8789B5),
+    ),
+    'delivered': AppStatusTone(
+      foreground: Color(0xFF09675D),
+      background: Color(0xFFE3F2EE),
+      border: Color(0xFF65998D),
+    ),
+    'completed': AppStatusTone(
+      foreground: Color(0xFF09675D),
+      background: Color(0xFFE3F2EE),
+      border: Color(0xFF65998D),
+    ),
+    'cancelled': AppStatusTone(
+      foreground: Color(0xFFB42318),
+      background: Color(0xFFFAEAE7),
+      border: Color(0xFFBF796D),
+    ),
+    'canceled': AppStatusTone(
+      foreground: Color(0xFFB42318),
+      background: Color(0xFFFAEAE7),
+      border: Color(0xFFBF796D),
+    ),
+    'active': AppStatusTone(
+      foreground: Color(0xFF096749),
+      background: Color(0xFFE7F3EB),
+      border: Color(0xFF679D87),
+    ),
+    'scheduled': AppStatusTone(
+      foreground: Color(0xFF0D6085),
+      background: Color(0xFFE8F3F8),
+      border: Color(0xFF6193A9),
+    ),
+    'depleted': AppStatusTone(
+      foreground: Color(0xFF765100),
+      background: Color(0xFFFFF2D7),
+      border: Color(0xFFA88137),
+    ),
+    'expired': AppStatusTone(
+      foreground: Color(0xFFB42318),
+      background: Color(0xFFFAEAE7),
+      border: Color(0xFFBF796D),
+    ),
+  };
+
   static const Map<String, String> _labels = {
     'pending': 'Pending',
     'paid': 'Paid',
@@ -184,8 +341,14 @@ class AppStatusColors {
     'expired': 'Expired',
   };
 
-  static AppStatusTone of(String status) {
-    return _tones[status.trim().toLowerCase()] ?? _neutral;
+  static AppStatusTone of(
+    String status, {
+    Brightness brightness = Brightness.dark,
+  }) {
+    final key = status.trim().toLowerCase();
+    return brightness == Brightness.light
+        ? _lightTones[key] ?? _lightNeutral
+        : _tones[key] ?? _neutral;
   }
 
   static String labelOf(String status, {String? fallback}) {

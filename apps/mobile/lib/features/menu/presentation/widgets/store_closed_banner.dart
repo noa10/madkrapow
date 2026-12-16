@@ -15,9 +15,7 @@ class StoreClosedBanner extends ConsumerWidget {
     final hours = settingsAsync.value == null
         ? null
         : parseOperatingHours(
-            Map<String, dynamic>.from(
-              settingsAsync.value!.operatingHours,
-            ),
+            Map<String, dynamic>.from(settingsAsync.value!.operatingHours),
           );
     final nextOpen = hours == null ? null : formatNextOpenTime(hours);
 
@@ -25,13 +23,15 @@ class StoreClosedBanner extends ConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.sesameSoft,
+        color: AppColors.of(context).sesameSoft,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.sesame.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: AppColors.of(context).sesame.withValues(alpha: 0.4),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(Icons.schedule, color: AppColors.sesame),
+          Icon(Icons.schedule, color: AppColors.of(context).sesame),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -40,7 +40,7 @@ class StoreClosedBanner extends ConsumerWidget {
                 Text(
                   'Currently Closed',
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: AppColors.sesame,
+                    color: AppColors.of(context).sesame,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -50,7 +50,7 @@ class StoreClosedBanner extends ConsumerWidget {
                       ? '$nextOpen. You can still browse the menu.'
                       : 'You can still browse the menu. Checkout will be available when we open.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.sesame.withValues(alpha: 0.8),
+                    color: AppColors.of(context).sesame.withValues(alpha: 0.8),
                   ),
                 ),
               ],

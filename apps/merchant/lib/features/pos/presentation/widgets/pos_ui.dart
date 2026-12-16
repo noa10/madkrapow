@@ -22,9 +22,11 @@ void showPosSnackBar(
       // body text. The dark background colour reads ~5:1 on the same red.
       content: Text(
         message,
-        style: error ? const TextStyle(color: AppColors.background) : null,
+        style: error
+            ? TextStyle(color: AppColors.of(context).background)
+            : null,
       ),
-      backgroundColor: error ? AppColors.danger : null,
+      backgroundColor: error ? AppColors.of(context).danger : null,
       duration: Duration(seconds: error ? 5 : 4),
     ),
   );
@@ -43,10 +45,10 @@ Future<bool> showPosConfirmDialog(
     context: context,
     builder: (context) {
       final confirmColor = destructive
-          ? AppColors.danger
+          ? AppColors.of(context).danger
           : warning
-          ? AppColors.warning
-          : AppColors.accent;
+          ? AppColors.of(context).warning
+          : AppColors.of(context).accent;
       return AlertDialog(
         title: Text(title),
         content: Text(message),
@@ -60,8 +62,8 @@ Future<bool> showPosConfirmDialog(
             style: FilledButton.styleFrom(
               backgroundColor: confirmColor,
               foregroundColor: destructive || warning
-                  ? AppColors.background
-                  : AppColors.onAccent,
+                  ? AppColors.of(context).background
+                  : AppColors.of(context).onAccent,
             ),
             child: Text(confirmLabel),
           ),
@@ -84,7 +86,7 @@ class PosLabel extends StatelessWidget {
     return Text(
       text.toUpperCase(),
       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-        color: color ?? AppColors.muted,
+        color: color ?? AppColors.of(context).muted,
         fontWeight: FontWeight.w700,
         letterSpacing: 1.1,
       ),
@@ -105,16 +107,18 @@ class PosErrorBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: AppColors.of(context).dangerSoft,
         borderRadius: AppRadii.smRadius,
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).danger.withValues(alpha: 0.35),
+        ),
       ),
       child: Text(
         message,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           height: 1.4,
-          color: AppColors.dangerText,
+          color: AppColors.of(context).dangerText,
         ),
       ),
     );
@@ -134,16 +138,18 @@ class PosWarningBanner extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppColors.warningSoft,
+        color: AppColors.of(context).warningSoft,
         borderRadius: AppRadii.smRadius,
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).warning.withValues(alpha: 0.35),
+        ),
       ),
       child: Text(
         message,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           height: 1.4,
-          color: AppColors.sesame,
+          color: AppColors.of(context).sesame,
         ),
       ),
     );

@@ -235,7 +235,7 @@ export function AuthForm() {
 
         <Button
           type="submit"
-          className="h-12 w-full rounded-full bg-[image:var(--grad-cta)] text-sm font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110"
+          className="h-12 w-full rounded-full bg-[image:var(--grad-cta)] text-sm font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110"
           disabled={isLoading}
         >
           {isLoading ? "Signing in..." : "Sign In"}

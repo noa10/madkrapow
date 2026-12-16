@@ -309,7 +309,7 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm">
+        <div className="p-3 bg-red-50 border border-red-200 text-feedback-danger dark:text-red-600 rounded-lg text-sm">
           {error}
         </div>
       )}
@@ -389,7 +389,7 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
           onChange={(e) => setGrabPickupPrice(e.target.value)} placeholder="Use GrabFood price" disabled={!priceLoaded} />
         <p className="text-sm text-muted-foreground">Leave blank to use the GrabFood price. A price of 0 is allowed.</p>
         {!priceLoaded && !isNew && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-amber-400">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-feedback-warning dark:text-amber-400">
             <span>GrabFood price could not be loaded. Other fields can still be saved.</span>
             <Button type="button" variant="outline" size="sm" className="h-10" onClick={() => setPriceLoadAttempt((attempt) => attempt + 1)}>
               Retry
@@ -415,7 +415,7 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
               <button
                 type="button"
                 onClick={handleRemoveImage}
-                className="absolute top-2 right-2 bg-red-500 text-white rounded-full p-1 hover:bg-red-600"
+                className="absolute top-2 right-2 bg-destructive text-destructive-foreground rounded-full p-1 hover:bg-destructive/90 dark:bg-red-500 dark:text-white dark:hover:bg-red-600"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -455,7 +455,7 @@ export function MenuItemForm({ menuItem, isNew = false }: MenuItemFormProps) {
           id="isAvailable"
           checked={isAvailable}
           onChange={(e) => setIsAvailable(e.target.checked)}
-          className="h-4 w-4 rounded border-gray-300"
+          className="h-4 w-4 rounded border-input dark:border-gray-300"
         />
         <label htmlFor="isAvailable" className="text-sm font-medium">
           Available for ordering

@@ -36,8 +36,7 @@ class _MenuItemTileState extends State<MenuItemTile> {
 
   void _onAvailabilityChanged(bool value) {
     setState(() {
-      _reportedAvailability =
-          value == widget.item.isAvailable ? null : value;
+      _reportedAvailability = value == widget.item.isAvailable ? null : value;
     });
   }
 
@@ -92,21 +91,21 @@ class _MenuItemTileState extends State<MenuItemTile> {
               const TextSpan(text: ' · '),
               TextSpan(
                 text: 'Grab ${formatPrice(grabPrice)}',
-                style: const TextStyle(color: AppColors.sesame),
+                style: TextStyle(color: AppColors.of(context).sesame),
               ),
             ],
             if (grabPickupPrice != null) ...[
               const TextSpan(text: ' · '),
               TextSpan(
                 text: 'Pickup ${formatPrice(grabPickupPrice)}',
-                style: const TextStyle(color: AppColors.sesame),
+                style: TextStyle(color: AppColors.of(context).sesame),
               ),
             ],
           ],
         ),
-        style: const TextStyle(
+        style: TextStyle(
           fontWeight: FontWeight.w500,
-          color: AppColors.emberText,
+          color: AppColors.of(context).emberText,
         ),
       ),
       trailing: Row(
@@ -122,20 +121,23 @@ class _MenuItemTileState extends State<MenuItemTile> {
     );
   }
 
-  int? _grabPriceCents(MenuItemsRow item) =>
-      grabItemPriceCents(item.toJson());
+  int? _grabPriceCents(MenuItemsRow item) => grabItemPriceCents(item.toJson());
 
   Widget _fallbackTile(bool isAvailable) {
     return Container(
       width: _imageSize,
       height: _imageSize,
       decoration: BoxDecoration(
-        color: isAvailable ? AppColors.herb : AppColors.surface3,
+        color: isAvailable
+            ? AppColors.of(context).herb
+            : AppColors.of(context).surface3,
         borderRadius: _imageRadius,
       ),
       child: Icon(
         isAvailable ? Icons.restaurant : Icons.block,
-        color: isAvailable ? AppColors.onAccent : AppColors.muted,
+        color: isAvailable
+            ? AppColors.of(context).onAccent
+            : AppColors.of(context).muted,
         size: 20,
       ),
     );

@@ -8,6 +8,8 @@ import 'package:madkrapow_merchant/features/analytics/data/analytics_repository.
 import 'package:madkrapow_merchant/features/analytics/presentation/screens/analytics_screen.dart';
 import 'package:madkrapow_merchant/features/analytics/providers/analytics_providers.dart';
 
+import '../../support/appearance_matrix.dart';
+
 class _Repository implements AnalyticsRepository {
   final requests = <String, Completer<AnalyticsData>>{};
 
@@ -200,7 +202,7 @@ void main() {
     expect(data.toDate, '2026-11-07');
   });
 
-  testWidgets(
+  testUITheme(
     'failed automatic refresh keeps selected day until retry succeeds',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1400);
@@ -232,7 +234,10 @@ void main() {
           overrides: [
             analyticsRepositoryProvider.overrideWithValue(repository),
           ],
-          child: const MaterialApp(home: AnalyticsScreen()),
+          child: MaterialApp(
+            theme: merchantFixtureTheme,
+            home: const AnalyticsScreen(),
+          ),
         ),
       );
       repository.requests['7d']!.complete(daily(2000));
@@ -273,7 +278,7 @@ void main() {
     },
   );
 
-  testWidgets('stale notice stays visible while scrolling and is announced', (
+  testUITheme('stale notice stays visible while scrolling and is announced', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -285,7 +290,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [analyticsRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(home: AnalyticsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const AnalyticsScreen(),
+        ),
       ),
     );
     repository.requests['7d']!.complete(_data(700));
@@ -325,14 +333,17 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('failed loads show a useful retry without exposing raw errors', (
+  testUITheme('failed loads show a useful retry without exposing raw errors', (
     tester,
   ) async {
     final repository = _Repository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [analyticsRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(home: AnalyticsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const AnalyticsScreen(),
+        ),
       ),
     );
     expect(find.text('Loading analytics...'), findsOneWidget);
@@ -349,14 +360,17 @@ void main() {
     expect(find.text('RM 7.00'), findsWidgets);
   });
 
-  testWidgets('foreground refresh failure shows the full error view', (
+  testUITheme('foreground refresh failure shows the full error view', (
     tester,
   ) async {
     final repository = _Repository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [analyticsRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(home: AnalyticsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const AnalyticsScreen(),
+        ),
       ),
     );
     repository.requests['7d']!.complete(_data(700));
@@ -380,14 +394,17 @@ void main() {
     expect(find.text('RM 7.00'), findsNothing);
   });
 
-  testWidgets('selecting a reporting period requests and displays its totals', (
+  testUITheme('selecting a reporting period requests and displays its totals', (
     tester,
   ) async {
     final repository = _Repository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [analyticsRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(home: AnalyticsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const AnalyticsScreen(),
+        ),
       ),
     );
     repository.requests['7d']!.complete(_data(700));
@@ -406,14 +423,17 @@ void main() {
     expect(segments.selected, {'30d'});
   });
 
-  testWidgets('pull to refresh remains pending until the request completes', (
+  testUITheme('pull to refresh remains pending until the request completes', (
     tester,
   ) async {
     final repository = _Repository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [analyticsRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(home: AnalyticsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const AnalyticsScreen(),
+        ),
       ),
     );
     repository.requests['7d']!.complete(_data(700));

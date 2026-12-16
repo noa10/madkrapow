@@ -24,6 +24,7 @@ export function GrabOrderLink({ url, className }: GrabOrderLinkProps) {
       data-testid="grab-order-link"
       className={cn(
         'inline-flex min-h-10 items-center gap-2 rounded-full bg-[#00B14F] px-4 text-white shadow-[0_10px_24px_-12px_rgba(0,177,79,0.9)] transition hover:brightness-105 active:translate-y-px',
+        '[[data-theme=light]_&]:bg-[#06753E] [[data-theme=light]_&]:hover:bg-[#055D33] [[data-theme=light]_&]:hover:brightness-100',
         className,
       )}
     >

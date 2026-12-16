@@ -41,6 +41,9 @@ class AppRoutes {
   // Notification settings (available to every staff role)
   static const notificationSettings = '/more/notifications';
 
-  // Settings
+  // Appearance is available to every authenticated staff role.
+  static const appearance = '/appearance';
+
+  // Store settings (admin only).
   static const settings = '/settings';
 }

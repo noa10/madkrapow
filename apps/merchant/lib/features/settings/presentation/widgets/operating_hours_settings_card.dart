@@ -117,14 +117,14 @@ class _OperatingHoursSettingsCardState
                   width: 38,
                   height: 38,
                   alignment: Alignment.center,
-                  decoration: const BoxDecoration(
-                    color: AppColors.accentSoft,
+                  decoration: BoxDecoration(
+                    color: AppColors.of(context).accentSoft,
                     borderRadius: AppRadii.mdRadius,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.schedule,
                     size: 20,
-                    color: AppColors.accent,
+                    color: AppColors.of(context).accent,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -140,7 +140,7 @@ class _OperatingHoursSettingsCardState
                       Text(
                         'When customers can place orders',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ],
@@ -155,9 +155,9 @@ class _OperatingHoursSettingsCardState
             const SizedBox(height: 16),
             DecoratedBox(
               decoration: BoxDecoration(
-                color: AppColors.surface2,
+                color: AppColors.of(context).surface2,
                 borderRadius: AppRadii.lgRadius,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.of(context).border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,7 +174,7 @@ class _OperatingHoursSettingsCardState
                             Text(
                               'This week',
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                                 letterSpacing: 0.8,
                               ),
                             ),
@@ -184,7 +184,7 @@ class _OperatingHoursSettingsCardState
                         Text(
                           _statusDetail(status),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                             height: 1.45,
                           ),
                         ),
@@ -205,16 +205,20 @@ class _OperatingHoursSettingsCardState
                 Text(
                   '$openDays of 7 days open',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
                 const Spacer(),
-                const Icon(Icons.public, size: 14, color: AppColors.muted),
+                Icon(
+                  Icons.public,
+                  size: 14,
+                  color: AppColors.of(context).muted,
+                ),
                 const SizedBox(width: 4),
                 Text(
                   'Kuala Lumpur time',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -256,8 +260,12 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isOpen ? AppColors.herbText : AppColors.dangerText;
-    final background = isOpen ? AppColors.herbSoft : AppColors.dangerSoft;
+    final color = isOpen
+        ? AppColors.of(context).herbText
+        : AppColors.of(context).dangerText;
+    final background = isOpen
+        ? AppColors.of(context).herbSoft
+        : AppColors.of(context).dangerSoft;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -310,7 +318,9 @@ class _GroupRow extends StatelessWidget {
               formatStoreDayHours(group.hours),
               textAlign: TextAlign.right,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: closed ? AppColors.dangerText : AppColors.muted,
+                color: closed
+                    ? AppColors.of(context).dangerText
+                    : AppColors.of(context).muted,
                 height: 1.45,
               ),
             ),
@@ -331,14 +341,16 @@ class _GrabHoursNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.warningSoft,
+        color: AppColors.of(context).warningSoft,
         borderRadius: AppRadii.mdRadius,
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).warning.withValues(alpha: 0.35),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.sync, size: 18, color: AppColors.warning),
+          Icon(Icons.sync, size: 18, color: AppColors.of(context).warning),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -348,7 +360,7 @@ class _GrabHoursNotice extends StatelessWidget {
                   : 'GrabFood controls these hours. Edits are sent to Grab and '
                         'applied after it accepts them.',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.warning,
+                color: AppColors.of(context).warning,
                 height: 1.45,
               ),
             ),
@@ -396,10 +408,10 @@ class _LoadError extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
               size: 20,
-              color: AppColors.dangerText,
+              color: AppColors.of(context).dangerText,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -413,9 +425,9 @@ class _LoadError extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     'Check your connection, then try again.',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.of(context).muted,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   TextButton(onPressed: onRetry, child: const Text('Retry')),

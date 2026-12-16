@@ -14,50 +14,54 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'menu_test_data.dart';
 
 void main() {
-  testWidgets('quick view opens over the root navigator and closes', (
-    tester,
-  ) async {
-    final item = FullMenuItem(
-      item: testMenuItem(
-        id: 'signature-krapow',
-        categoryId: 'category-mains',
-        name: 'Phad Kra Phao',
-        description: 'Wok-fired holy basil with jasmine rice.',
-        priceCents: 1450,
-      ),
-      category: (id: 'category-mains', name: 'Mains'),
-      modifierGroups: const [],
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'quick view opens over the root and closes in ${brightness.name}',
+      (tester) async {
+        final item = FullMenuItem(
+          item: testMenuItem(
+            id: 'signature-krapow',
+            categoryId: 'category-mains',
+            name: 'Phad Kra Phao',
+            description: 'Wok-fired holy basil with jasmine rice.',
+            priceCents: 1450,
+          ),
+          category: (id: 'category-mains', name: 'Mains'),
+          modifierGroups: const [],
+        );
+
+        await _pumpHost(
+          tester,
+          brightness: brightness,
+          openLabel: 'Open item',
+          onOpen: (context) => showItemQuickView(context, 'signature-krapow'),
+          overrides: [
+            menuItemDetailProvider(
+              'signature-krapow',
+            ).overrideWith((ref) async => item),
+            promoPreviewProvider(
+              'signature-krapow',
+            ).overrideWith((ref) async => null),
+          ],
+        );
+
+        await tester.tap(find.text('Open item'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Phad Kra Phao'), findsOneWidget);
+        expect(find.text('Add item'), findsOneWidget);
+        expect(find.byTooltip('Close item view'), findsOneWidget);
+        expect(find.byType(ModalBarrier), findsWidgets);
+
+        await tester.tap(find.byTooltip('Close item view'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Phad Kra Phao'), findsNothing);
+        expect(find.text('Open item'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
     );
-
-    await _pumpHost(
-      tester,
-      openLabel: 'Open item',
-      onOpen: (context) => showItemQuickView(context, 'signature-krapow'),
-      overrides: [
-        menuItemDetailProvider(
-          'signature-krapow',
-        ).overrideWith((ref) async => item),
-        promoPreviewProvider(
-          'signature-krapow',
-        ).overrideWith((ref) async => null),
-      ],
-    );
-
-    await tester.tap(find.text('Open item'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Phad Kra Phao'), findsOneWidget);
-    expect(find.text('Add item'), findsOneWidget);
-    expect(find.byTooltip('Close item view'), findsOneWidget);
-    expect(find.byType(ModalBarrier), findsWidgets);
-
-    await tester.tap(find.byTooltip('Close item view'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Phad Kra Phao'), findsNothing);
-    expect(find.text('Open item'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  }
 
   testWidgets('quick view renders the home catalog snapshot immediately', (
     tester,
@@ -627,6 +631,7 @@ void main() {
 
 Future<ProviderContainer> _pumpHost(
   WidgetTester tester, {
+  Brightness brightness = Brightness.dark,
   required String openLabel,
   required void Function(BuildContext context) onOpen,
   required List<Override> overrides,
@@ -640,7 +645,9 @@ Future<ProviderContainer> _pumpHost(
     ProviderScope(
       overrides: overrides,
       child: MaterialApp(
-        theme: AppTheme.darkTheme,
+        theme: brightness == Brightness.light
+            ? AppTheme.lightTheme
+            : AppTheme.darkTheme,
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(

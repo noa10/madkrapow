@@ -162,8 +162,8 @@ export default function AdminOrdersPage() {
   // already have instead of losing metrics, tabs and rows to an error box.
   if (error && !hasLoaded) {
     return (
-      <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-8 text-center">
-        <p className="text-red-400 text-sm">{error.message}</p>
+      <div className="rounded-xl border border-feedback-danger-border dark:border-red-500/20 bg-feedback-danger-soft dark:bg-red-500/5 p-8 text-center">
+        <p className="text-feedback-danger dark:text-red-400 text-sm">{error.message}</p>
       </div>
     )
   }
@@ -174,8 +174,8 @@ export default function AdminOrdersPage() {
         <h1 className="text-xl font-bold font-heading text-foreground">Orders</h1>
 
         {error && hasLoaded && (
-          <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-2">
-            <p className="text-xs text-red-400">
+          <div className="rounded-lg border border-feedback-danger-border dark:border-red-500/20 bg-feedback-danger-soft dark:bg-red-500/5 px-4 py-2">
+            <p className="text-xs text-feedback-danger dark:text-red-400">
               Couldn&apos;t refresh orders: {error.message}. Showing the last loaded list.
             </p>
           </div>
@@ -220,7 +220,7 @@ export default function AdminOrdersPage() {
             {activeTab === "history" && <HistoryTabSummary orders={visibleOrders} />}
 
             {hasSearch && (
-              <p className="text-xs text-muted-foreground/60">
+              <p className="text-xs text-muted-foreground dark:text-muted-foreground/60">
                 {visibleOrders.length} of {activeCache.orders.length}{" "}
                 {activeCache.orders.length === 1 ? "order" : "orders"} match
               </p>

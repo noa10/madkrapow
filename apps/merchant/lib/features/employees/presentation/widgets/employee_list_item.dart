@@ -62,11 +62,11 @@ class EmployeeListItem extends StatelessWidget {
 
   Color _roleColor(BuildContext context, StaffRole? role) {
     return switch (role) {
-      StaffRole.admin => AppColors.accent,
-      StaffRole.manager => AppColors.info,
-      StaffRole.cashier => AppColors.herbText,
-      StaffRole.kitchen => AppColors.emberText,
-      null => AppColors.muted,
+      StaffRole.admin => AppColors.of(context).accent,
+      StaffRole.manager => AppColors.of(context).info,
+      StaffRole.cashier => AppColors.of(context).herbText,
+      StaffRole.kitchen => AppColors.of(context).emberText,
+      null => AppColors.of(context).muted,
     };
   }
 }

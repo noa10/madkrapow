@@ -1239,9 +1239,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
             if (_lastOrderCode != null)
               Text(
                 'Last: $_lastOrderCode',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.of(context).muted,
+                ),
               ),
           ],
         ),
@@ -1353,7 +1353,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
           return Row(
             children: [
               Expanded(child: _buildMenuPane(menuAsync)),
-              const VerticalDivider(width: 1, color: AppColors.border),
+              VerticalDivider(width: 1, color: AppColors.of(context).border),
               SizedBox(width: 380, child: salePanel),
             ],
           );
@@ -1425,17 +1425,17 @@ class _ViewHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.of(context).border)),
       ),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
-              color: AppColors.surface2,
+              color: AppColors.of(context).surface2,
               borderRadius: AppRadii.mdRadius,
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AppColors.of(context).border),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1455,13 +1455,16 @@ class _ViewHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          const Expanded(
+          Expanded(
             child: Text(
               'Cash · Company QR',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
-              style: TextStyle(fontSize: 11, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppColors.of(context).muted,
+              ),
             ),
           ),
         ],
@@ -1489,7 +1492,7 @@ class _HeaderTab extends StatelessWidget {
       button: true,
       selected: active,
       child: Material(
-        color: active ? AppColors.accent : Colors.transparent,
+        color: active ? AppColors.of(context).accent : Colors.transparent,
         borderRadius: AppRadii.smRadius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1507,7 +1510,9 @@ class _HeaderTab extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: active ? AppColors.onAccent : AppColors.muted,
+                      color: active
+                          ? AppColors.of(context).onAccent
+                          : AppColors.of(context).muted,
                     ),
                   ),
                   if (badge != null) ...[
@@ -1517,16 +1522,16 @@ class _HeaderTab extends StatelessWidget {
                         horizontal: 5,
                         vertical: 1,
                       ),
-                      decoration: const BoxDecoration(
-                        color: AppColors.warning,
+                      decoration: BoxDecoration(
+                        color: AppColors.of(context).warning,
                         borderRadius: AppRadii.pillRadius,
                       ),
                       child: Text(
                         '$badge',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.background,
+                          color: AppColors.of(context).background,
                         ),
                       ),
                     ),
@@ -1553,16 +1558,16 @@ class _ReviewBar extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: AppColors.of(context).surface,
+        border: Border(top: BorderSide(color: AppColors.of(context).border)),
       ),
       child: FilledButton(
         onPressed: onTap,
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(48),
-          backgroundColor: AppColors.accent,
-          foregroundColor: AppColors.onAccent,
+          backgroundColor: AppColors.of(context).accent,
+          foregroundColor: AppColors.of(context).onAccent,
         ),
         child: Row(
           children: [
@@ -1587,7 +1592,7 @@ class _ReviewBar extends StatelessWidget {
               formatPrice(sale.totalCents),
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w800,
-                color: AppColors.onAccent,
+                color: AppColors.of(context).onAccent,
               ),
             ),
           ],
@@ -1611,18 +1616,18 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.cloud_off_outlined,
               size: 34,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
             const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.of(context).muted,
+              ),
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(

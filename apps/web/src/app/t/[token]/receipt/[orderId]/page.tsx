@@ -120,7 +120,7 @@ export default async function TableReceiptPage({ params }: ReceiptPageProps) {
 
   const badge =
     status === 'paid'
-      ? { label: 'PAID', className: 'bg-emerald-600 text-white' }
+      ? { label: 'PAID', className: 'bg-emerald-700 text-white dark:bg-emerald-600' }
       : status === 'cancelled'
         ? { label: 'CANCELLED', className: 'bg-red-700 text-white' }
         : { label: 'PAY AT COUNTER', className: 'bg-amber-500 text-black' }

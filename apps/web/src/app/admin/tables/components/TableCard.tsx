@@ -61,8 +61,8 @@ export function TableCard({
         <Badge
           className={
             table.is_active
-              ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
-              : 'border-white/15 bg-white/5 text-muted-foreground'
+              ? 'border-feedback-success-border dark:border-emerald-500/30 bg-feedback-success-soft dark:bg-emerald-500/15 text-feedback-success dark:text-emerald-400'
+              : 'border-border dark:border-white/15 bg-muted/60 dark:bg-white/5 text-muted-foreground'
           }
         >
           {table.is_active ? 'Active' : 'Inactive'}

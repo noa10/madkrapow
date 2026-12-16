@@ -19,11 +19,11 @@ interface PromoFilterSheetProps {
 }
 
 const STATUS_OPTIONS: { value: StatusFilter; label: string; color: string }[] = [
-  { value: "active", label: "Active", color: "bg-green-500/15 text-green-400 border-green-500/30" },
-  { value: "scheduled", label: "Scheduled", color: "bg-blue-500/15 text-blue-400 border-blue-500/30" },
-  { value: "expired", label: "Expired", color: "bg-red-500/15 text-red-400 border-red-500/30" },
-  { value: "depleted", label: "Depleted", color: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
-  { value: "inactive", label: "Inactive", color: "bg-gray-500/15 text-gray-400 border-gray-500/30" },
+  { value: "active", label: "Active", color: "bg-feedback-success-soft dark:bg-green-500/15 text-feedback-success dark:text-green-400 border-feedback-success-border dark:border-green-500/30" },
+  { value: "scheduled", label: "Scheduled", color: "bg-blue-50 dark:bg-blue-500/15 text-blue-800 dark:text-blue-400 border-blue-900/20 dark:border-blue-500/30" },
+  { value: "expired", label: "Expired", color: "bg-feedback-danger-soft dark:bg-red-500/15 text-feedback-danger dark:text-red-400 border-feedback-danger-border dark:border-red-500/30" },
+  { value: "depleted", label: "Depleted", color: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-400 border-orange-900/20 dark:border-orange-500/30" },
+  { value: "inactive", label: "Inactive", color: "bg-muted dark:bg-gray-500/15 text-muted-foreground dark:text-gray-400 border-border dark:border-gray-500/30" },
 ];
 
 const SCOPE_OPTIONS: { value: ScopeFilter; label: string }[] = [

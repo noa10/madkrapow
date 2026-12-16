@@ -5,19 +5,19 @@ import { useToastStore, type ToastType } from '@/stores/toast'
 import { cn } from '@/lib/utils'
 
 const toastStyles: Record<ToastType, string> = {
-  success: 'border-green-500/30 bg-green-500/10 text-green-400',
-  error: 'border-red-500/30 bg-red-500/10 text-red-400',
-  warning: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
-  info: 'border-primary/30 bg-primary/10 text-primary',
-  promo: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
+  success: 'border-feedback-success-border bg-feedback-success-soft text-feedback-success dark:border-green-500/30 dark:bg-green-500/10 dark:text-green-400',
+  error: 'border-feedback-danger-border bg-feedback-danger-soft text-feedback-danger dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400',
+  warning: 'border-feedback-warning-border bg-feedback-warning-soft text-feedback-warning dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400',
+  info: 'border-feedback-info-border bg-feedback-info-soft text-feedback-info dark:border-primary/30 dark:bg-primary/10 dark:text-primary',
+  promo: 'border-feedback-warning-border bg-feedback-warning-soft text-feedback-warning dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400',
 }
 
 const toastIcons: Record<ToastType, React.ReactNode> = {
-  success: <CheckCircle className="h-4 w-4 text-green-400" />,
-  error: <AlertCircle className="h-4 w-4 text-red-400" />,
-  warning: <AlertTriangle className="h-4 w-4 text-amber-400" />,
-  info: <Info className="h-4 w-4 text-primary" />,
-  promo: <Tag className="h-4 w-4 text-amber-400" />,
+  success: <CheckCircle aria-hidden className="h-4 w-4" />,
+  error: <AlertCircle aria-hidden className="h-4 w-4" />,
+  warning: <AlertTriangle aria-hidden className="h-4 w-4" />,
+  info: <Info aria-hidden className="h-4 w-4" />,
+  promo: <Tag aria-hidden className="h-4 w-4" />,
 }
 
 interface ToastItemProps {
@@ -38,7 +38,7 @@ export function ToastItem({ id, type, title, description, action }: ToastItemPro
   return (
     <div
       className={cn(
-        'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border p-4 shadow-lg shadow-black/20 backdrop-blur-sm animate-fade-in-up',
+        'pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border p-4 shadow-lg shadow-foreground/10 backdrop-blur-sm dark:shadow-black/20 animate-fade-in-up',
         toastStyles[type]
       )}
       role="alert"
@@ -51,19 +51,21 @@ export function ToastItem({ id, type, title, description, action }: ToastItemPro
         )}
         {action && (
           <button
+            type="button"
             onClick={() => {
               action.onClick()
               removeToast(id)
             }}
-            className="mt-2 text-xs font-medium underline underline-offset-2 hover:opacity-80"
+            className="mt-2 rounded-sm text-xs font-medium underline underline-offset-2 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {action.label}
           </button>
         )}
       </div>
       <button
+        type="button"
         onClick={() => removeToast(id)}
-        className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground transition-colors"
+        className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-label="Dismiss notification"
       >
         <X className="h-4 w-4" />

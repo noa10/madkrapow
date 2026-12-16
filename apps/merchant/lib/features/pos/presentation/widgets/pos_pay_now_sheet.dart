@@ -29,7 +29,7 @@ Future<bool> showPosPayNowSheet(
     // directly. This sheet guards a money request, so it only closes through
     // its explicit buttons.
     enableDrag: false,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
     ),
@@ -155,8 +155,8 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                               _isCash ? Icons.payments_outlined : Icons.qr_code,
                               size: 18,
                               color: _isCash
-                                  ? AppColors.herbText
-                                  : AppColors.accent,
+                                  ? AppColors.of(context).herbText
+                                  : AppColors.of(context).accent,
                             ),
                             const SizedBox(width: 8),
                             Text(
@@ -171,7 +171,7 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                         Text(
                           widget.label,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                       ],
@@ -208,9 +208,9 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.surface2,
+                        color: AppColors.of(context).surface2,
                         borderRadius: AppRadii.mdRadius,
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: AppColors.of(context).border),
                       ),
                       child: Text(
                         widget.localCash
@@ -220,7 +220,7 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                                   'order is sent to the kitchen and recorded as paid.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                           height: 1.5,
                         ),
                       ),
@@ -253,8 +253,8 @@ class _PosPayNowSheetState extends State<_PosPayNowSheet> {
                       onPressed: _busy ? null : _confirm,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: AppColors.onAccent,
+                        backgroundColor: AppColors.of(context).accent,
+                        foregroundColor: AppColors.of(context).onAccent,
                       ),
                       child: _busy
                           ? const PosBusy(size: 18)

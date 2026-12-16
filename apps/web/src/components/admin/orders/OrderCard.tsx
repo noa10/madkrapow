@@ -23,26 +23,26 @@ import {
 import type { Order } from "@/types/orders"
 
 /**
- * Dark-theme text-pill classes per status. `lib/orders/status.ts` only ships
- * light-mode role classes (`bg-orange-100 …`), so the dark palette lives here.
+ * Text pills keep their business labels and the established dark tones. Each
+ * light treatment pairs legible text with a tinted surface instead.
  */
 const STATUS_PILL_CLASSES: Record<string, string> = {
-  pending: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  paid: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  accepted: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-  preparing: "bg-orange-500/15 text-orange-400 border-orange-500/30",
-  ready: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  picked_up: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
-  delivered: "bg-teal-500/15 text-teal-400 border-teal-500/30",
-  cancelled: "bg-red-500/15 text-red-400 border-red-500/30",
+  pending: "bg-feedback-warning-soft dark:bg-amber-500/15 text-feedback-warning dark:text-amber-400 border-feedback-warning-border dark:border-amber-500/30",
+  paid: "bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-400 border-sky-900/20 dark:border-sky-500/30",
+  accepted: "bg-violet-50 dark:bg-violet-500/15 text-violet-800 dark:text-violet-400 border-violet-900/20 dark:border-violet-500/30",
+  preparing: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-400 border-orange-900/20 dark:border-orange-500/30",
+  ready: "bg-feedback-success-soft dark:bg-emerald-500/15 text-feedback-success dark:text-emerald-400 border-feedback-success-border dark:border-emerald-500/30",
+  picked_up: "bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-400 border-indigo-900/20 dark:border-indigo-500/30",
+  delivered: "bg-teal-50 dark:bg-teal-500/15 text-teal-800 dark:text-teal-400 border-teal-900/20 dark:border-teal-500/30",
+  cancelled: "bg-feedback-danger-soft dark:bg-red-500/15 text-feedback-danger dark:text-red-400 border-feedback-danger-border dark:border-red-500/30",
 }
 
-const STATUS_PILL_FALLBACK = "bg-zinc-500/15 text-zinc-400 border-zinc-500/30"
+const STATUS_PILL_FALLBACK = "bg-muted dark:bg-zinc-500/15 text-muted-foreground dark:text-zinc-400 border-border dark:border-zinc-500/30"
 
 const TIER_TEXT: Record<UrgencyTier, string> = {
-  fresh: "text-emerald-400",
-  warning: "text-amber-400",
-  late: "text-red-400",
+  fresh: "text-feedback-success dark:text-emerald-400",
+  warning: "text-feedback-warning dark:text-amber-400",
+  late: "text-feedback-danger dark:text-red-400",
 }
 
 function TextPill({
@@ -80,8 +80,8 @@ function PaymentPillView({ pill }: { pill: ReturnType<typeof getPaymentPill> }) 
     <TextPill
       className={
         pill.state === "unpaid"
-          ? "border-amber-500/40 bg-amber-500/5 text-amber-400"
-          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+          ? "border-feedback-warning-border dark:border-amber-500/40 bg-feedback-warning-soft dark:bg-amber-500/5 text-feedback-warning dark:text-amber-400"
+          : "border-feedback-success-border dark:border-emerald-500/30 bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400"
       }
     >
       {label}
@@ -101,15 +101,15 @@ function MetaBadges({ order }: { order: Order }) {
   return (
     <>
       {order.fulfillment_type === "scheduled" && (
-        <TextPill className="border-white/15 text-muted-foreground">Scheduled</TextPill>
+        <TextPill className="border-border dark:border-white/15 text-muted-foreground">Scheduled</TextPill>
       )}
       {order.order_kind === "bulk" && (
-        <TextPill className="border-purple-500/30 bg-purple-500/10 text-purple-400">
+        <TextPill className="border-purple-900/20 dark:border-purple-500/30 bg-purple-50 dark:bg-purple-500/10 text-purple-800 dark:text-purple-400">
           Bulk
         </TextPill>
       )}
       {order.dispatch_status === "failed" && (
-        <TextPill className="border-red-500/30 bg-red-500/10 text-red-400">
+        <TextPill className="border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 text-feedback-danger dark:text-red-400">
           Dispatch Failed
         </TextPill>
       )}
@@ -160,12 +160,12 @@ function CustomerLine({
                 e.stopPropagation()
                 onOpenItems(order)
               }}
-              className="shrink-0 rounded text-xs text-muted-foreground/70 underline-offset-2 transition-colors hover:text-gold hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold/40"
+              className="shrink-0 rounded text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-gold hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring dark:text-muted-foreground/70 dark:focus-visible:ring-gold/40"
             >
               {label}
             </button>
           ) : (
-            <span className="shrink-0 text-xs text-muted-foreground/60">{label}</span>
+            <span className="shrink-0 text-xs text-muted-foreground dark:text-muted-foreground/60">{label}</span>
           )}
         </>
       )}
@@ -260,7 +260,7 @@ function OrderCardComponent({ order, onStatusChange, onOpenItems }: OrderCardPro
       <div
         onClick={handleCardClick}
         className={cn(
-          "group w-full cursor-pointer rounded-xl border border-white/8 bg-card/60 backdrop-blur-sm",
+          "group w-full cursor-pointer rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 backdrop-blur-sm",
           "transition-all duration-200 hover:border-gold/20 hover:bg-card",
           "active:bg-card/80 active:scale-[0.995]",
           "animate-fade-in-up"
@@ -276,14 +276,14 @@ function OrderCardComponent({ order, onStatusChange, onOpenItems }: OrderCardPro
                 prefetch={false}
                 onClick={(e) => e.stopPropagation()}
                 aria-label={`View order ${displayCode}`}
-                className="rounded text-lg font-bold tracking-wide text-gold tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/40"
+                className="rounded text-lg font-bold tracking-wide text-gold tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-gold/40"
               >
                 {displayCode}
               </Link>
               <StatusPill status={effectiveStatus} />
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <TextPill className="border-white/15 text-muted-foreground">
+              <TextPill className="border-border dark:border-white/15 text-muted-foreground">
                 {getFulfillmentLabel(order)}
                 {fulfillmentDetail ? ` · ${fulfillmentDetail}` : ''}
               </TextPill>
@@ -318,7 +318,7 @@ function OrderCardComponent({ order, onStatusChange, onOpenItems }: OrderCardPro
                 prefetch={false}
                 onClick={(e) => e.stopPropagation()}
                 aria-label={`View order ${displayCode}`}
-                className="rounded text-lg font-bold tracking-wide text-gold tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/40"
+                className="rounded text-lg font-bold tracking-wide text-gold tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-gold/40"
               >
                 {displayCode}
               </Link>
@@ -334,7 +334,7 @@ function OrderCardComponent({ order, onStatusChange, onOpenItems }: OrderCardPro
           <div className="flex flex-wrap items-center gap-1.5">
             <PaymentPillView pill={paymentPill} />
             <SourcePill order={order} />
-            <TextPill className="border-white/15 text-muted-foreground">
+            <TextPill className="border-border dark:border-white/15 text-muted-foreground">
               {getFulfillmentLabel(order)}
               {fulfillmentDetail ? ` · ${fulfillmentDetail}` : ''}
             </TextPill>

@@ -93,19 +93,19 @@ export async function loadHubboPosHealth(): Promise<HubboPosHealth> {
   };
 }
 
-const NEUTRAL_BADGE = "bg-gray-500/20 text-gray-500 border-gray-500/50";
+const NEUTRAL_BADGE = "bg-muted dark:bg-gray-500/20 text-muted-foreground dark:text-gray-500 border-border dark:border-gray-500/50";
 
 const HEALTH_BADGE: Record<string, string> = {
-  [HEALTH_STATUSES.HEALTHY]: "bg-emerald-500/20 text-emerald-500 border-emerald-500/50",
-  [HEALTH_STATUSES.DEGRADED]: "bg-amber-500/20 text-amber-500 border-amber-500/50",
-  [HEALTH_STATUSES.UNHEALTHY]: "bg-red-500/20 text-red-500 border-red-500/50",
+  [HEALTH_STATUSES.HEALTHY]: "bg-feedback-success-soft dark:bg-emerald-500/20 text-feedback-success dark:text-emerald-500 border-feedback-success-border dark:border-emerald-500/50",
+  [HEALTH_STATUSES.DEGRADED]: "bg-feedback-warning-soft dark:bg-amber-500/20 text-feedback-warning dark:text-amber-500 border-feedback-warning-border dark:border-amber-500/50",
+  [HEALTH_STATUSES.UNHEALTHY]: "bg-feedback-danger-soft dark:bg-red-500/20 text-feedback-danger dark:text-red-500 border-feedback-danger-border dark:border-red-500/50",
   [HEALTH_STATUSES.UNKNOWN]: NEUTRAL_BADGE,
 };
 
 const CIRCUIT_TEXT: Record<string, string> = {
-  [CIRCUIT_STATES.CLOSED]: "text-emerald-500",
-  [CIRCUIT_STATES.HALF_OPEN]: "text-amber-500",
-  [CIRCUIT_STATES.OPEN]: "text-red-500",
+  [CIRCUIT_STATES.CLOSED]: "text-feedback-success dark:text-emerald-500",
+  [CIRCUIT_STATES.HALF_OPEN]: "text-feedback-warning dark:text-amber-500",
+  [CIRCUIT_STATES.OPEN]: "text-feedback-danger dark:text-red-500",
 };
 
 /** MYT (UTC+8) — the restaurant's clock, regardless of server TZ. */
@@ -120,7 +120,7 @@ export function HubboPosHealthSummary({ health }: { health: HubboPosHealth }) {
       <Card className="bg-card border-border shadow-sm rounded-xl">
         <CardHeader>
           <CardTitle className="font-display flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-amber-500" />
+            <AlertTriangle className="h-5 w-5 text-feedback-warning dark:text-amber-500" />
             HubboPOS sync
           </CardTitle>
           <CardDescription>Health unavailable</CardDescription>
@@ -128,7 +128,7 @@ export function HubboPosHealthSummary({ health }: { health: HubboPosHealth }) {
         <CardContent>
           <p className="text-sm text-muted-foreground">
             Could not read HubboPOS sync health from store settings:{" "}
-            <span className="text-amber-500">{health.unavailableReason}</span>
+            <span className="text-feedback-warning dark:text-amber-500">{health.unavailableReason}</span>
           </p>
         </CardContent>
       </Card>
@@ -150,7 +150,7 @@ export function HubboPosHealthSummary({ health }: { health: HubboPosHealth }) {
       </CardHeader>
       <CardContent className="space-y-4">
         {health.envEnabled && !health.settingsEnabled && (
-          <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-sm text-amber-500">
+          <div className="rounded-xl border border-feedback-warning-border dark:border-amber-500/20 bg-feedback-warning-soft dark:bg-amber-500/10 p-3 text-sm text-feedback-warning dark:text-amber-500">
             <span className="font-medium">
               HUBBOPOS_ENABLED is on, but hubbo_pos_enabled is off in store settings.
             </span>{" "}
@@ -168,7 +168,7 @@ export function HubboPosHealthSummary({ health }: { health: HubboPosHealth }) {
           <span className="flex items-center gap-2">
             <span className="text-muted-foreground">Circuit</span>
             <span
-              className={`font-medium ${CIRCUIT_TEXT[health.circuitState] ?? "text-gray-500"}`}
+              className={`font-medium ${CIRCUIT_TEXT[health.circuitState] ?? "text-muted-foreground dark:text-gray-500"}`}
             >
               {health.circuitState}
             </span>
@@ -197,12 +197,12 @@ export function HubboPosHealthSummary({ health }: { health: HubboPosHealth }) {
         </div>
 
         {health.lastError && (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 p-3">
+          <div className="rounded-xl border border-feedback-danger-border dark:border-red-500/20 bg-feedback-danger-soft dark:bg-red-500/10 p-3">
             <div className="flex items-center gap-2">
-              <XCircle className="h-4 w-4 text-red-500" />
-              <p className="text-sm font-medium text-red-500">Last sync error</p>
+              <XCircle className="h-4 w-4 text-feedback-danger dark:text-red-500" />
+              <p className="text-sm font-medium text-feedback-danger dark:text-red-500">Last sync error</p>
             </div>
-            <p className="mt-1 text-sm text-red-400">{health.lastError}</p>
+            <p className="mt-1 text-sm text-feedback-danger dark:text-red-400">{health.lastError}</p>
             {health.lastErrorAt && (
               <p className="mt-1 text-xs text-muted-foreground">
                 {formatTimestamp(health.lastErrorAt)}

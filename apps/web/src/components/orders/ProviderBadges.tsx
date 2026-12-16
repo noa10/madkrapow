@@ -10,62 +10,62 @@ import {
 
 const PAYMENT_STYLE: Record<PaymentProvider, { className: string; Icon: typeof CreditCard }> = {
   stripe: {
-    className: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+    className: "bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30",
     Icon: CreditCard,
   },
   billplz: {
-    className: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+    className: "bg-feedback-info-soft text-feedback-info border-feedback-info-border dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30",
     Icon: Landmark,
   },
   cash: {
-    className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    className: "bg-feedback-success-soft text-feedback-success border-feedback-success-border dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30",
     Icon: Banknote,
   },
   qr_pay: {
-    className: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    className: "bg-feedback-success-soft text-feedback-success border-feedback-success-border dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30",
     Icon: Banknote,
   },
   grabfood: {
-    className: "bg-green-500/15 text-green-400 border-green-500/30",
+    className: "bg-green-50 text-green-800 border-green-200 dark:bg-green-500/15 dark:text-green-400 dark:border-green-500/30",
     Icon: Wallet,
   },
   foodpanda: {
-    className: "bg-pink-500/15 text-pink-400 border-pink-500/30",
+    className: "bg-pink-50 text-pink-800 border-pink-200 dark:bg-pink-500/15 dark:text-pink-400 dark:border-pink-500/30",
     Icon: Wallet,
   },
   shopeefood: {
-    className: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    className: "bg-orange-50 text-orange-900 border-orange-200 dark:bg-orange-500/15 dark:text-orange-400 dark:border-orange-500/30",
     Icon: Wallet,
   },
   pending: {
-    className: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    className: "bg-feedback-warning-soft text-feedback-warning border-feedback-warning-border dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30",
     Icon: Hourglass,
   },
 }
 
 const DELIVERY_STYLE: Record<DeliveryProvider, { className: string; Icon: typeof Truck }> = {
   lalamove: {
-    className: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    className: "bg-orange-50 text-orange-900 border-orange-200 dark:bg-orange-500/15 dark:text-orange-400 dark:border-orange-500/30",
     Icon: Truck,
   },
   self_pickup: {
-    className: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+    className: "bg-feedback-info-soft text-feedback-info border-feedback-info-border dark:bg-sky-500/15 dark:text-sky-400 dark:border-sky-500/30",
     Icon: Store,
   },
   dine_in: {
-    className: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    className: "bg-feedback-warning-soft text-feedback-warning border-feedback-warning-border dark:bg-amber-500/15 dark:text-amber-400 dark:border-amber-500/30",
     Icon: UtensilsCrossed,
   },
   in_house: {
-    className: "bg-teal-500/15 text-teal-400 border-teal-500/30",
+    className: "bg-teal-50 text-teal-900 border-teal-200 dark:bg-teal-500/15 dark:text-teal-400 dark:border-teal-500/30",
     Icon: Bike,
   },
   platform: {
-    className: "bg-violet-500/15 text-violet-400 border-violet-500/30",
+    className: "bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-500/15 dark:text-violet-400 dark:border-violet-500/30",
     Icon: Bike,
   },
   pending: {
-    className: "bg-slate-500/15 text-slate-400 border-slate-500/30",
+    className: "bg-muted text-muted-foreground border-border dark:bg-slate-500/15 dark:text-slate-400 dark:border-slate-500/30",
     Icon: Hourglass,
   },
 }

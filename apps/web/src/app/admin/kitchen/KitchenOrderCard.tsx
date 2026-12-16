@@ -62,7 +62,7 @@ const SOURCE_LABELS: Record<string, string> = {
 /** Tint for the elapsed label, so a ticket going stale is visible at a glance. */
 const AGE_CLASS: Record<TicketAge, string> = {
   fresh: 'text-muted-foreground',
-  aging: 'text-amber-500',
+  aging: 'text-amber-800 dark:text-amber-500',
   overdue: 'text-destructive',
 };
 
@@ -120,7 +120,7 @@ export function KitchenOrderCard({
   const isUnpaid = order.status === 'pending';
 
   return (
-    <Card className="overflow-hidden hover:shadow-xl transition-all cursor-default border-2 border-border bg-card shadow-sm rounded-xl">
+    <Card className="overflow-hidden hover:shadow-xl transition-all cursor-default border border-border bg-card shadow-sm rounded-xl dark:border-2">
       <CardHeader className="pb-4 border-b border-border bg-secondary/30">
         <div className="flex items-center justify-between">
           <CardTitle className="text-xl md:text-2xl font-bold font-display text-foreground">
@@ -267,8 +267,8 @@ export function KitchenOrderCard({
           </div>
 
           {note && (
-            <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-3">
-              <div className="text-xs font-bold tracking-wide text-amber-500">
+            <div className="rounded-lg border border-amber-900/20 bg-amber-50 p-3 dark:border-amber-500/50 dark:bg-amber-500/10">
+              <div className="text-xs font-bold tracking-wide text-amber-900 dark:text-amber-500">
                 ORDER NOTE
               </div>
               <div className="mt-0.5 text-base font-semibold text-foreground">

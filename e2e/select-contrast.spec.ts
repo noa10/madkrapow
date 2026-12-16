@@ -1,9 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`native select options remain readable with ${colorScheme} system appearance`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+for (const theme of ['light', 'dark'] as const) {
+  test(`native select options remain readable in the ${theme} app theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
     await page.goto('/');
+    if (theme === 'dark') await page.getByRole('button', { name: 'Switch to Dark', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.evaluate(() => {
       const select = document.createElement('select');
       select.setAttribute('aria-label', 'Select menu item');
@@ -13,7 +15,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
 
     const select = page.getByLabel('Select menu item');
-    await expect(select).toHaveCSS('color-scheme', 'dark');
+    await expect(select).toHaveCSS('color-scheme', theme);
     const colors = await select.locator('option').nth(1).evaluate((option) => {
       const style = getComputedStyle(option);
       const canvas = document.createElement('canvas');

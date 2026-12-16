@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../printing/providers/printer_providers.dart';
@@ -12,6 +11,7 @@ import '../../../../generated/tables/orders.dart';
 import '../../../../core/utils/order_fields.dart';
 import '../../../../core/widgets/realtime_status_pill.dart';
 import '../widgets/kitchen_order_card.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 /// The statuses the kitchen itself drives: start cooking a paid ticket, then
 /// mark it ready to leave the pass. Matches the web kitchen's two actions.
@@ -118,10 +118,7 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
       // resync either way, or the stale card lingers until the 30s timer.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            backgroundColor: AppColors.danger,
-          ),
+          merchantErrorSnackBar(context, content: Text(e.toString())),
         );
       }
     } finally {

@@ -230,7 +230,7 @@ function SortableMenuItemRow({
           {grabPrice !== null && (
             <>
               <span aria-hidden="true"> · </span>
-              <span className="text-amber-500" aria-label={`GrabFood price RM ${(grabPrice / 100).toFixed(2)}`}>
+              <span className="text-feedback-warning dark:text-amber-500" aria-label={`GrabFood price RM ${(grabPrice / 100).toFixed(2)}`}>
                 Grab RM {(grabPrice / 100).toFixed(2)}
               </span>
             </>
@@ -238,7 +238,7 @@ function SortableMenuItemRow({
           {grabPickup !== null && (
             <>
               <span aria-hidden="true"> · </span>
-              <span className="text-amber-500" aria-label={`GrabFood self pick-up price RM ${(grabPickup / 100).toFixed(2)}`}>
+              <span className="text-feedback-warning dark:text-amber-500" aria-label={`GrabFood self pick-up price RM ${(grabPickup / 100).toFixed(2)}`}>
                 Pickup RM {(grabPickup / 100).toFixed(2)}
               </span>
             </>
@@ -253,8 +253,8 @@ function SortableMenuItemRow({
           className={cn(
             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors min-h-[40px]",
             item.is_available
-              ? "bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15"
-              : "bg-slate-500/10 text-slate-400 hover:bg-slate-500/15",
+              ? "bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400 hover:bg-feedback-success-soft dark:hover:bg-emerald-500/15"
+              : "bg-muted dark:bg-slate-500/10 text-muted-foreground dark:text-slate-400 hover:bg-muted dark:hover:bg-slate-500/15",
             (isSnoozing || isSaving) && "opacity-60 cursor-not-allowed"
           )}
           aria-label={`${item.name}, ${item.is_available ? "available; make unavailable" : "unavailable; make available"}`}
@@ -433,7 +433,7 @@ function SortableModifierRow({
             autoFocus={autoFocusDelete}
             aria-label={`Delete ${modifier.name}`}
           >
-            <Trash2 className="h-4 w-4 text-red-500" />
+            <Trash2 className="h-4 w-4 text-feedback-danger dark:text-red-500" />
           </Button>
         )}
       </div>
@@ -1971,7 +1971,7 @@ export default function AdminMenuPage() {
                           autoFocus={restoreFocusId === `category-${category.id}`}
                           aria-label={`Delete ${category.name}`}
                         >
-                          <Trash2 className="h-4 w-4 text-red-500" />
+                          <Trash2 className="h-4 w-4 text-feedback-danger dark:text-red-500" />
                         </Button>
                       )}
                     </div>
@@ -2227,7 +2227,7 @@ export default function AdminMenuPage() {
                           autoFocus={restoreFocusId === `group-${group.id}`}
                           aria-label={`Delete ${group.name}`}
                         >
-                          <Trash2 className="h-4 w-4 text-red-500" />
+                          <Trash2 className="h-4 w-4 text-feedback-danger dark:text-red-500" />
                         </Button>
                       )}
                     </div>
@@ -2512,7 +2512,7 @@ export default function AdminMenuPage() {
                             checked={binding.bound}
                             aria-label={`Assign ${group.name}`}
                             onChange={() => handleBindingToggle(group.id)}
-                            className="h-4 w-4 rounded border-gray-300"
+                            className="h-4 w-4 rounded border-input dark:border-gray-300"
                           />
                           <div>
                             <span className="font-medium text-sm">{group.name}</span>
@@ -2565,7 +2565,7 @@ export default function AdminMenuPage() {
                   )}
                 </Button>
                 {bindingsSaved && (
-                  <span className="text-sm text-green-600 font-medium">
+                  <span className="text-sm text-feedback-success dark:text-green-600 font-medium">
                     Bindings saved!
                   </span>
                 )}

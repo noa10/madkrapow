@@ -21,14 +21,14 @@ interface Order {
 }
 
 const STATUS_CONFIG: Record<string, { color: string; label: string; icon: typeof Clock }> = {
-  pending: { color: "text-amber-400", label: "Pending", icon: Clock },
-  paid: { color: "text-sky-400", label: "Paid", icon: Package },
-  accepted: { color: "text-purple-400", label: "Accepted", icon: Package },
-  preparing: { color: "text-blue-400", label: "Preparing", icon: Clock },
-  ready: { color: "text-emerald-400", label: "Ready", icon: CheckCircle },
-  picked_up: { color: "text-orange-400", label: "On the Way", icon: Truck },
-  delivered: { color: "text-emerald-400", label: "Delivered", icon: CheckCircle },
-  cancelled: { color: "text-red-400", label: "Cancelled", icon: Package },
+  pending: { color: "text-feedback-warning dark:text-amber-400", label: "Pending", icon: Clock },
+  paid: { color: "text-feedback-info dark:text-sky-400", label: "Paid", icon: Package },
+  accepted: { color: "text-feedback-info dark:text-purple-400", label: "Accepted", icon: Package },
+  preparing: { color: "text-feedback-info dark:text-blue-400", label: "Preparing", icon: Clock },
+  ready: { color: "text-feedback-success dark:text-emerald-400", label: "Ready", icon: CheckCircle },
+  picked_up: { color: "text-feedback-warning dark:text-orange-400", label: "On the Way", icon: Truck },
+  delivered: { color: "text-feedback-success dark:text-emerald-400", label: "Delivered", icon: CheckCircle },
+  cancelled: { color: "text-feedback-danger dark:text-red-400", label: "Cancelled", icon: Package },
 }
 
 function formatPrice(amount: number) {
@@ -84,7 +84,7 @@ export function OrdersListView({ orders }: OrdersListViewProps) {
   if (orders.length === 0) return null
 
   return (
-    <div className="divide-y divide-white/5 rounded-xl border border-white/8 overflow-hidden bg-card/60 backdrop-blur-sm">
+    <div className="divide-y divide-border dark:divide-white/5 rounded-xl border border-border dark:border-white/8 overflow-hidden bg-card dark:bg-card/60 backdrop-blur-sm">
       {orders.map((order, i) => {
         const statusConfig = STATUS_CONFIG[order.status] || STATUS_CONFIG.pending
         const StatusIcon = statusConfig.icon
@@ -94,7 +94,7 @@ export function OrdersListView({ orders }: OrdersListViewProps) {
           <div
             key={order.id}
             className={cn(
-              "flex items-center justify-between gap-4 p-3 sm:p-4 transition-colors hover:bg-white/[0.03]",
+              "flex items-center justify-between gap-4 p-3 sm:p-4 transition-colors hover:bg-surface-2 dark:hover:bg-white/[0.03]",
               `card-stagger-${Math.min(i + 1, 6)}`,
               "animate-fade-in-up"
             )}
@@ -115,7 +115,7 @@ export function OrdersListView({ orders }: OrdersListViewProps) {
                 {order.item_count} {order.item_count === 1 ? "item" : "items"}
               </span>
               {order.delivery_type === "self_pickup" && (
-                <span className="rounded bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-sky-400 hidden sm:inline">
+                <span className="rounded bg-feedback-info-soft dark:bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-feedback-info dark:text-sky-400 hidden sm:inline">
                   Pickup
                 </span>
               )}

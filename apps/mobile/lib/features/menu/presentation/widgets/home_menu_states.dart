@@ -19,7 +19,9 @@ class MenuLoadingState extends StatelessWidget {
           const SizedBox(height: 14),
           Text(
             'Loading the menu…',
-            style: theme.textTheme.bodyMedium?.copyWith(color: AppColors.muted),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: AppColors.of(context).muted,
+            ),
           ),
         ],
       ),
@@ -50,13 +52,13 @@ class MenuErrorState extends StatelessWidget {
                   height: 48,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppColors.surface2,
+                    color: AppColors.of(context).surface2,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.cloud_off_outlined,
                     size: 24,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -70,7 +72,7 @@ class MenuErrorState extends StatelessWidget {
                 Text(
                   'Check your connection and try again.',
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
                 const SizedBox(height: 16),

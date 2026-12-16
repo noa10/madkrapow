@@ -47,7 +47,10 @@ class AdminStatusStepper extends StatelessWidget {
     final currentIndex = parsed == null
         ? 0
         : steps.indexOf(parsed).clamp(0, steps.length - 1);
-    final currentColor = AppStatusColors.of(currentStatus).foreground;
+    final currentColor = AppStatusColors.of(
+      currentStatus,
+      brightness: Theme.of(context).brightness,
+    ).foreground;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -61,8 +64,8 @@ class AdminStatusStepper extends StatelessWidget {
           final color = isCurrent
               ? currentColor
               : isCompleted
-              ? AppColors.herbText
-              : AppColors.muted;
+              ? AppColors.of(context).herbText
+              : AppColors.of(context).muted;
 
           return Expanded(
             child: Column(
@@ -75,8 +78,8 @@ class AdminStatusStepper extends StatelessWidget {
                         child: Container(
                           height: 2,
                           color: i <= currentIndex
-                              ? AppColors.herbText
-                              : AppColors.borderStrong,
+                              ? AppColors.of(context).herbText
+                              : AppColors.of(context).borderStrong,
                         ),
                       ),
                     CircleAvatar(
@@ -93,8 +96,8 @@ class AdminStatusStepper extends StatelessWidget {
                         child: Container(
                           height: 2,
                           color: i < currentIndex
-                              ? AppColors.herbText
-                              : AppColors.borderStrong,
+                              ? AppColors.of(context).herbText
+                              : AppColors.of(context).borderStrong,
                         ),
                       ),
                   ],

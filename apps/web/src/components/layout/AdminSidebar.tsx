@@ -9,6 +9,8 @@ import { findActiveNavItem } from "@/lib/admin/nav-active"
 import { ResponsiveSidebar } from "@/components/layout/ResponsiveSidebar"
 import { SidebarHeader } from "@/components/layout/SidebarHeader"
 import { Tooltip } from "@/components/ui/Tooltip"
+import { AppearanceToggle } from "@/components/appearance/AppearanceToggle"
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog"
 
 interface NavItem {
   key: string
@@ -33,7 +35,13 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
   const activeItem = findActiveNavItem(pathname, navItems)
 
   return (
-    <ResponsiveSidebar mobileOpen={mobileOpen} onMobileClose={onMobileClose} desktopWidth={desktopWidth}>
+    <ResponsiveSidebar
+      mobileOpen={mobileOpen}
+      onMobileClose={onMobileClose}
+      desktopWidth={desktopWidth}
+      desktopClassName="border-border bg-card/95 dark:border-white/8 dark:bg-black/60"
+      mobileClassName="border-border bg-card dark:border-white/8 dark:bg-surface-elevated"
+    >
       <div className="flex h-full flex-col">
         <div className="shrink-0">
           <SidebarHeader
@@ -49,7 +57,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
           {groupNavItems(navItems).map((group, index) => (
             <div key={group.key} role="group" aria-label={group.label} className="space-y-1">
               {index > 0 && collapsed && (
-                <div className="hidden lg:block border-t border-white/8 pt-2" />
+                <div className="hidden lg:block border-t border-border pt-2 dark:border-white/8" />
               )}
               <p
                 className={cn(
@@ -72,8 +80,8 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
                         ? "flex justify-center p-3 rounded-lg transition-all duration-200"
                         : "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all duration-200",
                       isActive
-                        ? "bg-gold/15 text-gold font-medium"
-                        : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                        ? "bg-primary/10 font-semibold text-primary dark:bg-gold/15 dark:font-medium dark:text-gold"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground dark:hover:bg-white/5"
                     )}
                   >
                     <item.icon className="h-5 w-5 shrink-0" />
@@ -95,14 +103,18 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
         </nav>
 
         {/* Bottom section — pinned; the nav above it scrolls instead */}
-        <div className="shrink-0 border-t border-white/8 p-4">
+        <div className={cn("flex shrink-0 flex-col gap-1 border-t border-border p-4 dark:border-white/8", collapsed && "lg:px-2.5")}>
+          <div className={cn("flex items-center gap-2", collapsed && "lg:flex-col")}>
+            <AppearanceToggle />
+            <AppearanceSettingsDialog compact={collapsed} />
+          </div>
           {collapsed ? (
             <Tooltip content="Back to Store">
               <Link
                 href="/"
                 onClick={() => onMobileClose()}
                 aria-label="Back to Store"
-                className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:hover:bg-white/5"
               >
                 <Store className="h-5 w-5 shrink-0" />
               </Link>
@@ -111,7 +123,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose, navItems, collapsed = 
             <Link
               href="/"
               onClick={() => onMobileClose()}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+              className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:hover:bg-white/5"
             >
               <Store className="h-3.5 w-3.5 shrink-0" />
               <span>Back to Store</span>

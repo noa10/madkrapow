@@ -20,7 +20,10 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = AppStatusColors.of(status);
+    final tone = AppStatusColors.of(
+      status,
+      brightness: Theme.of(context).brightness,
+    );
     final theme = Theme.of(context);
     final textStyle =
         (dense ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)

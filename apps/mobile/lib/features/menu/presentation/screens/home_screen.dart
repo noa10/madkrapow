@@ -4,6 +4,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../config/env.dart';
+import '../../../../core/providers/appearance_provider.dart';
 import '../../../../core/utils/grab_food_url.dart';
 import '../../../profile/data/store_settings_repository.dart';
 import '../../data/grab_reviews_repository.dart';
@@ -357,6 +358,19 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     return slivers;
   }
 
+  Future<void> _selectQuickAppearance(AppThemePreference preference) async {
+    final saved = await ref
+        .read(appearanceProvider.notifier)
+        .select(preference);
+    if (saved || !mounted || ref.read(appearanceProvider) != preference) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Appearance changed, but could not be saved.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesWithItemsProvider);
@@ -383,7 +397,10 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const BrandLogo(height: 34)),
+      appBar: AppBar(
+        title: const BrandLogo(height: 34),
+        actions: [AppAppearanceToggle(onChanged: _selectQuickAppearance)],
+      ),
       body: Column(
         children: [
           if (notice != null && notice.isShown)
@@ -391,7 +408,8 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
               text: notice.text,
               speedSeconds: notice.speedSeconds,
               backgroundColor:
-                  noticeColorFromHex(notice.bgColor) ?? AppColors.grabGreen,
+                  noticeColorFromHex(notice.bgColor) ??
+                  AppColors.of(context).grabGreen,
               textColor: noticeColorFromHex(notice.textColor) ?? Colors.white,
             ),
           Expanded(
@@ -416,21 +434,21 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
                 if (storeOpen == false)
                   const SliverToBoxAdapter(child: StoreClosedBanner()),
                 if (menuUpdated)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: _UpdateIndicator(
                       icon: Icons.update,
                       label: 'Menu updated',
-                      foreground: AppColors.herbText,
-                      background: AppColors.herbSoft,
+                      foreground: AppColors.of(context).herbText,
+                      background: AppColors.of(context).herbSoft,
                     ),
                   ),
                 if (promoUpdated)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: _UpdateIndicator(
                       icon: Icons.local_offer,
                       label: 'Promos updated',
-                      foreground: AppColors.emberText,
-                      background: AppColors.emberSoft,
+                      foreground: AppColors.of(context).emberText,
+                      background: AppColors.of(context).emberSoft,
                     ),
                   ),
                 if (viewData != null)

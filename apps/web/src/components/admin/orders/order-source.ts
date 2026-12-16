@@ -23,14 +23,14 @@ export const SOURCE_LABELS: Record<OrderSource, string> = {
 
 /** Dark-theme text-pill classes for every known order source. */
 export const SOURCE_PILL_CLASSES: Record<OrderSource, string> = {
-  web: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  telegram: "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  whatsapp: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  mobile: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-  counter: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  grabfood: "bg-green-500/15 text-green-400 border-green-500/30",
-  foodpanda: "bg-pink-500/15 text-pink-400 border-pink-500/30",
-  shopeefood: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+  web: "bg-sky-50 dark:bg-sky-500/15 text-sky-800 dark:text-sky-400 border-sky-900/20 dark:border-sky-500/30",
+  telegram: "bg-blue-50 dark:bg-blue-500/15 text-blue-800 dark:text-blue-400 border-blue-900/20 dark:border-blue-500/30",
+  whatsapp: "bg-feedback-success-soft dark:bg-emerald-500/15 text-feedback-success dark:text-emerald-400 border-feedback-success-border dark:border-emerald-500/30",
+  mobile: "bg-violet-50 dark:bg-violet-500/15 text-violet-800 dark:text-violet-400 border-violet-900/20 dark:border-violet-500/30",
+  counter: "bg-feedback-warning-soft dark:bg-amber-500/15 text-feedback-warning dark:text-amber-400 border-feedback-warning-border dark:border-amber-500/30",
+  grabfood: "bg-feedback-success-soft dark:bg-green-500/15 text-feedback-success dark:text-green-400 border-feedback-success-border dark:border-green-500/30",
+  foodpanda: "bg-pink-50 dark:bg-pink-500/15 text-pink-800 dark:text-pink-400 border-pink-900/20 dark:border-pink-500/30",
+  shopeefood: "bg-orange-50 dark:bg-orange-500/15 text-orange-800 dark:text-orange-400 border-orange-900/20 dark:border-orange-500/30",
 }
 
 /** Label for a source, falling back to the raw wire string when unknown. */

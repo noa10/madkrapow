@@ -26,7 +26,7 @@ class InfoSectionHeader extends StatelessWidget {
           style: theme.textTheme.labelSmall?.copyWith(
             fontSize: 11,
             letterSpacing: 1.2,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
         ),
         const SizedBox(height: 4),
@@ -45,7 +45,7 @@ class InfoSectionHeader extends StatelessWidget {
           style: theme.textTheme.bodyMedium?.copyWith(
             fontSize: 13,
             height: 1.55,
-            color: AppColors.muted,
+            color: AppColors.of(context).muted,
           ),
         ),
       ],

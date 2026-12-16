@@ -71,7 +71,7 @@ export function GrabReviewsSection({ summary, grabUrl }: GrabReviewsSectionProps
             target="_blank"
             rel="noopener noreferrer"
             data-testid="grab-review-cta"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#00B14F] px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-14px_#00B14F] transition hover:bg-[#009944]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#00B14F] px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_24px_-14px_#00B14F] transition hover:bg-[#009944] [[data-theme=light]_&]:bg-[#06753E] [[data-theme=light]_&]:hover:bg-[#055D33]"
           >
             <Star className="h-[16px] w-[16px] fill-white" aria-hidden />
             Leave a review on GrabFood
@@ -94,7 +94,7 @@ export function GrabReviewsSection({ summary, grabUrl }: GrabReviewsSectionProps
                   “{review.description}”
                 </p>
                 <div className="mt-auto flex items-center gap-2.5 pt-1">
-                  <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#00B14F]/15 text-[12px] font-bold text-[#00B14F]">
+                  <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-[#00B14F]/15 text-[12px] font-bold text-[#00B14F] [[data-theme=light]_&]:text-[#06753E]">
                     {initial || 'G'}
                   </span>
                   <div className="min-w-0">

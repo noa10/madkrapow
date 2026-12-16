@@ -101,7 +101,7 @@ export function SaleSheet({ dialogRef, total, children }: SaleSheetProps) {
 
   return (
     <>
-      <div className="shrink-0 border-t border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <div className="shrink-0 border-t border-border dark:border-white/10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
         <Button aria-haspopup="dialog" className="min-h-11 w-full justify-between" onClick={() => setOpen(true)}>
           Review sale <span>{total}</span>
         </Button>
@@ -110,10 +110,10 @@ export function SaleSheet({ dialogRef, total, children }: SaleSheetProps) {
         <dialog
           ref={dialogRef}
           aria-label="Review sale"
-          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-2xl bg-background p-0 text-foreground backdrop:bg-black/60 open:flex open:flex-col"
+          className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-2xl bg-card p-0 text-foreground dark:bg-background backdrop:bg-black/60 open:flex open:flex-col"
           onClose={() => setOpen(false)}
         >
-          <header className="relative flex shrink-0 items-center justify-between border-b border-white/10 px-3 pt-3">
+          <header className="relative flex shrink-0 items-center justify-between border-b border-border dark:border-white/10 px-3 pt-3">
             <span aria-hidden className="absolute left-1/2 top-2 h-1.5 w-12 -translate-x-1/2 rounded-full bg-muted-foreground" />
             <h2 className="font-bold">Review sale</h2>
             <button type="button" aria-label="Close sale review" className="grid size-11 place-items-center" onClick={() => dialogRef.current?.close()}>
@@ -125,7 +125,7 @@ export function SaleSheet({ dialogRef, total, children }: SaleSheetProps) {
           </div>
         </dialog>
       ) : (
-        <aside className="hidden w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-white/10 p-3 lg:flex">
+        <aside className="hidden w-96 shrink-0 flex-col gap-3 overflow-y-auto border-l border-border dark:border-white/10 bg-card p-3 lg:flex dark:bg-transparent">
           {children}
         </aside>
       )}

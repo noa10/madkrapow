@@ -3,7 +3,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import 'info_section_header.dart';
 
-const _stepIconColor = Color(0xFFFFB3B6);
+const _darkStepIconColor = Color(0xFFFFB3B6);
 
 const _steps = <_Step>[
   _Step(
@@ -109,15 +109,22 @@ class _StepCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final icon = Container(
       width: 38,
       height: 38,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.accentSoft,
+        color: colors.accentSoft,
         borderRadius: BorderRadius.circular(11),
       ),
-      child: Icon(step.icon, size: 18, color: _stepIconColor),
+      child: Icon(
+        step.icon,
+        size: 18,
+        color: colors.brightness == Brightness.dark
+            ? _darkStepIconColor
+            : colors.accent,
+      ),
     );
 
     final content = _StepContent(step: step);
@@ -159,7 +166,7 @@ class _StepContent extends StatelessWidget {
             fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.0,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
         ),
         const SizedBox(height: 4),
@@ -176,7 +183,7 @@ class _StepContent extends StatelessWidget {
           style: theme.textTheme.bodyMedium?.copyWith(
             fontSize: 13,
             height: 1.55,
-            color: AppColors.muted,
+            color: AppColors.of(context).muted,
           ),
         ),
       ],

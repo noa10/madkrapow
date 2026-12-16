@@ -91,7 +91,7 @@ export default function NewEmployeePage() {
         </CardHeader>
         <CardContent>
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm">
+            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-feedback-danger dark:text-red-600 text-sm">
               {error}
             </div>
           )}

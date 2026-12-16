@@ -102,7 +102,7 @@ export default function AdminLayout({
   return (
     <div className="min-h-screen bg-background">
       {/* Mobile header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/8 bg-black/60 backdrop-blur-xl px-4 py-3 lg:contents">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-card/95 backdrop-blur-xl dark:border-white/8 dark:bg-black/60 px-4 py-3 lg:contents">
         <div className="flex min-w-0 items-center gap-3 lg:hidden">
           <Button
             variant="ghost"

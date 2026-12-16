@@ -184,7 +184,7 @@ export function PromoFormModal({
                                     return { ...prev, targetMenuItemIds: next };
                                   });
                                 }}
-                                className="h-3.5 w-3.5 rounded border-gray-300"
+                                className="h-3.5 w-3.5 rounded border-input dark:border-gray-300"
                               />
                               <span className="flex-1">{item.name}</span>
                               <span className="text-xs text-muted-foreground">
@@ -298,7 +298,7 @@ export function PromoFormModal({
                 id="is_active"
                 checked={formData.is_active}
                 onChange={(e) => setFormData((prev) => ({ ...prev, is_active: e.target.checked }))}
-                className="h-4 w-4 rounded border-gray-300"
+                className="h-4 w-4 rounded border-input dark:border-gray-300"
               />
               <label htmlFor="is_active" className="text-sm font-medium">
                 Active

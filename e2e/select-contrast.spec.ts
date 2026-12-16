@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { APPEARANCE_STORAGE_KEY } from '../apps/web/src/lib/appearance/theme';
 
-for (const colorScheme of ['light', 'dark'] as const) {
-  test(`native select options remain readable with ${colorScheme} system appearance`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+for (const theme of ['light', 'dark'] as const) {
+  test(`native select options remain readable in the ${theme} app theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light' });
+    if (theme === 'dark') {
+      await page.addInitScript((key) => localStorage.setItem(key, 'dark'), APPEARANCE_STORAGE_KEY);
+    }
     await page.goto('/');
     await page.evaluate(() => {
       const select = document.createElement('select');
@@ -13,7 +17,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
 
     const select = page.getByLabel('Select menu item');
-    await expect(select).toHaveCSS('color-scheme', 'dark');
+    await expect(select).toHaveCSS('color-scheme', theme);
     const colors = await select.locator('option').nth(1).evaluate((option) => {
       const style = getComputedStyle(option);
       const canvas = document.createElement('canvas');

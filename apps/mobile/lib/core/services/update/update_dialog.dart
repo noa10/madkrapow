@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../config/theme.dart';
 import 'update_info.dart';
 
 Future<String?> showUpdateDialog(
@@ -9,10 +10,7 @@ Future<String?> showUpdateDialog(
 }) {
   return showDialog<String>(
     context: context,
-    builder: (ctx) => UpdateDialog(
-      info: info,
-      currentVersion: currentVersion,
-    ),
+    builder: (ctx) => UpdateDialog(info: info, currentVersion: currentVersion),
   );
 }
 
@@ -43,14 +41,14 @@ class UpdateDialog extends StatelessWidget {
               Text(
                 'You\'re on v$currentVersion.',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: theme.supportingText(darkAlpha: 0.7),
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 'Download size: ${info.prettySize}',
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: theme.supportingText(darkAlpha: 0.7),
                 ),
               ),
               const SizedBox(height: 16),
@@ -65,7 +63,7 @@ class UpdateDialog extends StatelessWidget {
                 Text(
                   'No release notes provided.',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                    color: theme.supportingText(darkAlpha: 0.6),
                     fontStyle: FontStyle.italic,
                   ),
                 )

@@ -89,7 +89,7 @@ class _MenuCategoryRailState extends State<MenuCategoryRail> {
     final content = Container(
       height: MenuCategoryRail.height,
       decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.97),
+        color: AppColors.of(context).background.withValues(alpha: 0.97),
         border: Border(bottom: BorderSide(color: brand.border)),
       ),
       child: SingleChildScrollView(
@@ -154,7 +154,9 @@ class _CategoryChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? AppColors.accent : AppColors.surface2,
+        color: selected
+            ? AppColors.of(context).accent
+            : AppColors.of(context).surface2,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -172,7 +174,9 @@ class _CategoryChip extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0,
-                color: selected ? AppColors.onAccent : AppColors.muted,
+                color: selected
+                    ? AppColors.of(context).onAccent
+                    : AppColors.of(context).muted,
               ),
             ),
           ),

@@ -11,6 +11,7 @@ import { useClientUser } from "@/lib/auth/client-user"
 import { useCartStore } from "@/stores/cart"
 import { useIsClient } from "@/hooks/useIsClient"
 import { useRealtimeBranding } from "@/hooks/use-realtime-branding"
+import { AppearanceControl } from "@/components/appearance/AppearanceControl"
 import { NoticeBar } from "@/components/home/NoticeBar"
 import { NOTICE_BAR_HEIGHT_PX, type NoticeSettings } from "@/lib/storefront/notice"
 import { ClientFooter } from "./ClientFooter"
@@ -114,6 +115,10 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
           </Link>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <div className="hidden items-center gap-2 md:flex">
+              <span aria-hidden="true" className="text-xs font-semibold text-muted-foreground">Appearance</span>
+              <AppearanceControl variant="select" />
+            </div>
             {user ? (
               <Link
                 href="/profile"
@@ -221,7 +226,7 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-red-400"
+                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-feedback-danger dark:hover:text-red-400"
                   >
                     <LogOut className="h-4 w-4" />
                     Sign out
@@ -247,6 +252,10 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
                   </Link>
                 </>
               )}
+              <div className="mt-1 flex items-center justify-between gap-3 border-t border-border px-3 py-2.5">
+                <span aria-hidden="true" className="text-sm font-semibold text-muted-foreground">Appearance</span>
+                <AppearanceControl variant="select" className="w-32" />
+              </div>
             </nav>
           </div>
         )}

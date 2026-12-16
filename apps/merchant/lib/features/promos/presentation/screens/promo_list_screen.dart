@@ -9,6 +9,7 @@ import '../../../../core/widgets/async_value_widget.dart';
 import '../../../auth/providers/admin_auth_providers.dart';
 import '../../data/promo_repository.dart';
 import '../../providers/promo_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class PromoListScreen extends ConsumerStatefulWidget {
   const PromoListScreen({super.key});
@@ -157,7 +158,9 @@ class _PromoListScreenState extends ConsumerState<PromoListScreen> {
             ListTile(
               leading: Icon(
                 promo.isActive ? Icons.toggle_on : Icons.toggle_off,
-                color: promo.isActive ? AppColors.herbText : AppColors.muted,
+                color: promo.isActive
+                    ? AppColors.of(context).herbText
+                    : AppColors.of(context).muted,
               ),
               title: Text(promo.isActive ? 'Deactivate' : 'Activate'),
               onTap: () {
@@ -166,10 +169,13 @@ class _PromoListScreenState extends ConsumerState<PromoListScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete, color: AppColors.dangerText),
-              title: const Text(
+              leading: Icon(
+                Icons.delete,
+                color: AppColors.of(context).dangerText,
+              ),
+              title: Text(
                 'Delete',
-                style: TextStyle(color: AppColors.dangerText),
+                style: TextStyle(color: AppColors.of(context).dangerText),
               ),
               onTap: () {
                 Navigator.pop(context);
@@ -189,9 +195,9 @@ class _PromoListScreenState extends ConsumerState<PromoListScreen> {
     final state = ref.read(togglePromoProvider);
     if (state.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        merchantErrorSnackBar(
+          context,
           content: Text('Failed to toggle: ${state.error}'),
-          backgroundColor: AppColors.danger,
         ),
       );
     }
@@ -228,9 +234,9 @@ class _PromoListScreenState extends ConsumerState<PromoListScreen> {
     final state = ref.read(deletePromoProvider);
     if (state.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        merchantErrorSnackBar(
+          context,
           content: Text('Failed to delete: ${state.error}'),
-          backgroundColor: AppColors.danger,
         ),
       );
     } else {

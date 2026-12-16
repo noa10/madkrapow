@@ -154,11 +154,7 @@ class _TablesManagementScreenState
       );
     } catch (_) {
       if (mounted) {
-        showPosSnackBar(
-          context,
-          'Could not create the QR sheet',
-          error: true,
-        );
+        showPosSnackBar(context, 'Could not create the QR sheet', error: true);
       }
     }
   }
@@ -262,10 +258,10 @@ class _ExplainerCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.chair_outlined,
             size: 20,
-            color: AppColors.accent,
+            color: AppColors.of(context).accent,
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -276,7 +272,7 @@ class _ExplainerCard extends StatelessWidget {
                   'How table QR ordering works',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: AppColors.foreground,
+                    color: AppColors.of(context).foreground,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -289,7 +285,7 @@ class _ExplainerCard extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 11,
                     height: 1.5,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -312,25 +308,25 @@ class _EmptyTables extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.chair_outlined,
             size: 34,
-            color: AppColors.muted,
+            color: AppColors.of(context).muted,
           ),
           const SizedBox(height: 12),
           Text(
             'No tables yet',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
             'Add your first table to generate its QR code.',
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.muted,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.of(context).muted),
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
@@ -338,8 +334,8 @@ class _EmptyTables extends StatelessWidget {
             icon: const Icon(Icons.add, size: 16),
             label: const Text('Add table'),
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.accent,
-              foregroundColor: AppColors.onAccent,
+              backgroundColor: AppColors.of(context).accent,
+              foregroundColor: AppColors.of(context).onAccent,
             ),
           ),
         ],
@@ -362,17 +358,17 @@ class _TablesError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.cloud_off_outlined,
               size: 34,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
             const SizedBox(height: 12),
             Text(
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               ),
             ),
             const SizedBox(height: 16),

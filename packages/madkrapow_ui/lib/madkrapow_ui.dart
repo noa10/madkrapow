@@ -4,6 +4,7 @@
 /// hex values in [AppColors] aligned with those OKLCH tokens.
 library;
 
+export 'src/app_theme_preference.dart';
 export 'src/tokens/app_assets.dart';
 export 'src/tokens/app_colors.dart';
 export 'src/tokens/app_radii.dart';

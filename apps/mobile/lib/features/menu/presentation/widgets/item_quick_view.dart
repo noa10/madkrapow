@@ -66,11 +66,11 @@ class _QuickViewSheet extends StatelessWidget {
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: AppColors.of(context).surface,
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(AppRadii.xl),
             ),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AppColors.of(context).border),
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -112,17 +112,17 @@ class _QuickViewCloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface,
+      color: AppColors.of(context).surface,
       elevation: 2,
-      shadowColor: AppColors.surfaceSunk,
-      shape: const CircleBorder(
-        side: BorderSide(color: AppColors.borderStrong),
+      shadowColor: AppColors.of(context).surfaceSunk,
+      shape: CircleBorder(
+        side: BorderSide(color: AppColors.of(context).borderStrong),
       ),
       clipBehavior: Clip.antiAlias,
       child: IconButton(
         onPressed: onPressed,
         icon: const Icon(Icons.close, size: 20),
-        color: AppColors.foreground,
+        color: AppColors.of(context).foreground,
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints.tightFor(width: 40, height: 40),
         tooltip: 'Close item view',
@@ -152,14 +152,18 @@ class _QuickViewDragSurface extends StatelessWidget {
             decoration: BoxDecoration(
               // The grabber sits on top of the banner, so it needs a light
               // fill with a dark hairline to stay visible on any photo.
-              color: AppColors.foreground.withValues(alpha: 0.92),
+              color: AppColors.of(context).foreground.withValues(alpha: 0.92),
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: AppColors.surfaceSunk.withValues(alpha: 0.25),
+                color: AppColors.of(
+                  context,
+                ).surfaceSunk.withValues(alpha: 0.25),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.surfaceSunk.withValues(alpha: 0.35),
+                  color: AppColors.of(
+                    context,
+                  ).surfaceSunk.withValues(alpha: 0.35),
                   blurRadius: 6,
                   offset: const Offset(0, 1),
                 ),
@@ -275,7 +279,7 @@ class ItemQuickViewContent extends ConsumerWidget {
                               ?.copyWith(
                                 fontSize: 15,
                                 height: 1.5,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                         ),
                       ],
@@ -344,10 +348,13 @@ class _QuickViewImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = imageUrl;
     if (url == null || url.isEmpty) {
-      return const ColoredBox(
-        color: AppColors.surface2,
+      return ColoredBox(
+        color: AppColors.of(context).surface2,
         child: Center(
-          child: Text('No image', style: TextStyle(color: AppColors.muted)),
+          child: Text(
+            'No image',
+            style: TextStyle(color: AppColors.of(context).muted),
+          ),
         ),
       );
     }
@@ -356,11 +363,14 @@ class _QuickViewImage extends StatelessWidget {
       imageUrl: url,
       fit: BoxFit.cover,
       placeholder: (context, url) =>
-          const ColoredBox(color: AppColors.surface2),
-      errorWidget: (context, url, error) => const ColoredBox(
-        color: AppColors.surface2,
+          ColoredBox(color: AppColors.of(context).surface2),
+      errorWidget: (context, url, error) => ColoredBox(
+        color: AppColors.of(context).surface2,
         child: Center(
-          child: Text('No image', style: TextStyle(color: AppColors.muted)),
+          child: Text(
+            'No image',
+            style: TextStyle(color: AppColors.of(context).muted),
+          ),
         ),
       ),
     );
@@ -402,9 +412,9 @@ class _QuickViewBottomBar extends StatelessWidget {
               height: 48,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: AppColors.surface2,
+                color: AppColors.of(context).surface2,
                 borderRadius: AppRadii.mdRadius,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.of(context).border),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -424,8 +434,8 @@ class _QuickViewBottomBar extends StatelessWidget {
                       style: theme.textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: isUnavailable
-                            ? AppColors.muted
-                            : AppColors.foreground,
+                            ? AppColors.of(context).muted
+                            : AppColors.of(context).foreground,
                       ),
                     ),
                   ),
@@ -475,8 +485,8 @@ class _QuickQuantityButton extends StatelessWidget {
     return IconButton(
       onPressed: onPressed,
       icon: Icon(icon, size: 18),
-      color: AppColors.foreground,
-      disabledColor: AppColors.muted.withValues(alpha: 0.5),
+      color: AppColors.of(context).foreground,
+      disabledColor: AppColors.of(context).muted.withValues(alpha: 0.5),
       tooltip: semanticLabel,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 44, height: 48),

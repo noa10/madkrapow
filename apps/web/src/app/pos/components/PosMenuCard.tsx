@@ -30,7 +30,7 @@ export function PosMenuCard({ item, hasModifiers, onSelect }: PosMenuCardProps) 
           ? `Choose options for ${item.name}`
           : `Add ${item.name} to the sale`
       }
-      className="group relative isolate flex min-h-[112px] overflow-hidden rounded-xl border border-white/10 bg-card text-left transition hover:border-primary/50 hover:bg-white/5 active:translate-y-px"
+      className="group relative isolate flex min-h-[112px] overflow-hidden rounded-xl border border-border dark:border-white/10 bg-card text-left transition hover:border-primary/50 hover:bg-muted dark:hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-px"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
         <span className="line-clamp-2 text-sm font-bold leading-snug tracking-[-0.01em] text-foreground">

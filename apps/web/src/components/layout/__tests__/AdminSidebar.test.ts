@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
+import { AppearanceProvider } from "@/components/appearance/AppearanceProvider"
 import { LayoutDashboard, UtensilsCrossed, BadgePercent, BarChart3, FileBarChart2, Users, Settings } from "lucide-react"
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/admin/analytics/reports" }))
@@ -23,13 +24,15 @@ const navItems = [
 
 function render(collapsed = false): string {
   return renderToStaticMarkup(
-    React.createElement(AdminSidebar, {
-      mobileOpen: false,
-      onMobileClose: () => {},
-      navItems,
-      collapsed,
-      onToggleCollapsed: () => {},
-    }),
+    React.createElement(AppearanceProvider, null,
+      React.createElement(AdminSidebar, {
+        mobileOpen: false,
+        onMobileClose: () => {},
+        navItems,
+        collapsed,
+        onToggleCollapsed: () => {},
+      }),
+    ),
   )
 }
 
@@ -53,7 +56,8 @@ describe("AdminSidebar grouping", () => {
 
   it("marks only the longest matching href active", () => {
     const html = render()
-    expect(linkTag(html, "/admin/analytics/reports")).toContain("bg-gold/15")
+    expect(linkTag(html, "/admin/analytics/reports")).toContain("bg-primary/10")
+    expect(linkTag(html, "/admin/analytics/reports")).toContain("dark:bg-gold/15")
     expect(linkTag(html, "/admin/analytics")).not.toContain("bg-gold/15")
     expect(linkTag(html, "/admin/menu")).not.toContain("bg-gold/15")
   })
@@ -64,7 +68,7 @@ describe("AdminSidebar grouping", () => {
     expect(navTag).toContain("overflow-y-auto")
     expect(navTag).toContain("min-h-0")
     // The footer must not shrink away when the nav is long.
-    expect(html).toContain("shrink-0 border-t border-white/8 p-4")
+    expect(html).toContain("shrink-0 flex-col gap-1 border-t border-border p-4")
   })
 
   it("exposes each section as a labeled group for assistive tech", () => {
@@ -76,7 +80,7 @@ describe("AdminSidebar grouping", () => {
   })
 
   it("hides group labels on collapsed desktop but keeps them for the mobile drawer", () => {
-    expect(render(true)).toContain('class="hidden lg:block border-t border-white/8 pt-2"')
+    expect(render(true)).toContain('class="hidden lg:block border-t border-border pt-2 dark:border-white/8"')
     // Group-label paragraphs carry lg:hidden only when collapsed; on mobile
     // (<lg) that class is inert, so the drawer still shows the labels.
     const labelTag = (html: string): string => {

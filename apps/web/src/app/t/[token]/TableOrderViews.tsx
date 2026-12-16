@@ -152,11 +152,11 @@ export function ReviewView({
                     {item.modifiers.map((modifier) => (
                       <li
                         key={modifier.id}
-                        className="text-[11px] leading-4 text-amber-200"
+                        className="text-[11px] leading-4 text-feedback-warning dark:text-amber-200"
                       >
                         + {modifier.name}
                         {modifier.priceDeltaCents > 0 && (
-                          <span className="ml-1 tabular-nums text-amber-300/80">
+                          <span className="ml-1 tabular-nums text-feedback-warning dark:text-amber-300/80">
                             (+{formatPrice(modifier.priceDeltaCents)})
                           </span>
                         )}
@@ -197,7 +197,7 @@ export function ReviewView({
                   onClick={() => onRemoveItem(item)}
                   disabled={submitting}
                   aria-label={`Remove ${item.name}`}
-                  className="grid h-7 w-7 place-items-center rounded-full text-red-400 transition hover:bg-red-500/10 disabled:opacity-40"
+                  className="grid h-7 w-7 place-items-center rounded-full text-feedback-danger dark:text-red-400 transition hover:bg-feedback-danger-hover dark:hover:bg-red-500/10 disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -236,7 +236,7 @@ export function ReviewView({
             </div>
           </div>
           {pax === null && (
-            <p className="mt-2 text-xs text-amber-300">
+            <p className="mt-2 text-xs text-feedback-warning dark:text-amber-300">
               Select the number of diners to continue
             </p>
           )}
@@ -313,7 +313,7 @@ export function ReviewView({
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400"
+            className="rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 px-3 py-2 text-sm text-feedback-danger dark:text-red-400"
           >
             {error}
           </p>
@@ -432,7 +432,7 @@ export function PaymentView({
         )}
 
         {qrVisibility === 'checking' && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <div className="rounded-xl border border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/10 px-4 py-3 text-sm text-feedback-warning dark:text-amber-200">
             <p>Checking your order status…</p>
             <p className="mt-1 text-xs">
               The payment QR appears only once we confirm this order is still
@@ -443,7 +443,7 @@ export function PaymentView({
         )}
 
         {qrVisibility === 'blocked' && (
-          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          <p className="rounded-xl border border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/10 px-4 py-3 text-sm text-feedback-warning dark:text-amber-200">
             This order cannot be paid from this phone. Please ask a staff member
             to settle the bill.
           </p>
@@ -452,7 +452,7 @@ export function PaymentView({
         {error && (
           <p
             role="alert"
-            className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400"
+            className="rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 px-3 py-2 text-sm text-feedback-danger dark:text-red-400"
           >
             {error}
           </p>
@@ -564,7 +564,7 @@ export function TableOrderSuccessView({
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-6">
       <div className="w-full max-w-sm text-center">
-        <CheckCircle2 className="mx-auto h-16 w-16 text-emerald-400" />
+        <CheckCircle2 className="mx-auto h-16 w-16 text-feedback-success dark:text-emerald-400" />
         <h1 className="mt-4 font-display text-2xl font-extrabold text-foreground">
           {title}
         </h1>
@@ -576,7 +576,7 @@ export function TableOrderSuccessView({
         {notice && (
           <p
             role="status"
-            className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+            className="mt-4 rounded-xl border border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/10 px-4 py-3 text-sm text-feedback-warning dark:text-amber-200"
           >
             {notice}
           </p>

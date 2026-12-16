@@ -391,7 +391,8 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
               text: notice.text,
               speedSeconds: notice.speedSeconds,
               backgroundColor:
-                  noticeColorFromHex(notice.bgColor) ?? AppColors.grabGreen,
+                  noticeColorFromHex(notice.bgColor) ??
+                  AppColors.of(context).grabGreen,
               textColor: noticeColorFromHex(notice.textColor) ?? Colors.white,
             ),
           Expanded(
@@ -416,21 +417,21 @@ class _HomeScreenContentState extends ConsumerState<_HomeScreenContent> {
                 if (storeOpen == false)
                   const SliverToBoxAdapter(child: StoreClosedBanner()),
                 if (menuUpdated)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: _UpdateIndicator(
                       icon: Icons.update,
                       label: 'Menu updated',
-                      foreground: AppColors.herbText,
-                      background: AppColors.herbSoft,
+                      foreground: AppColors.of(context).herbText,
+                      background: AppColors.of(context).herbSoft,
                     ),
                   ),
                 if (promoUpdated)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: _UpdateIndicator(
                       icon: Icons.local_offer,
                       label: 'Promos updated',
-                      foreground: AppColors.emberText,
-                      background: AppColors.emberSoft,
+                      foreground: AppColors.of(context).emberText,
+                      background: AppColors.of(context).emberSoft,
                     ),
                   ),
                 if (viewData != null)

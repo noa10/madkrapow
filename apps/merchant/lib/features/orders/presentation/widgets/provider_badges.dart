@@ -130,33 +130,41 @@ IconData deliveryIcon(DeliveryProvider p) {
   }
 }
 
-Color paymentColor(PaymentProvider p) {
+Color paymentColor(
+  PaymentProvider p, {
+  Brightness brightness = Brightness.dark,
+}) {
+  final palette = AppColors.forBrightness(brightness);
   switch (p) {
     case PaymentProvider.stripe:
-      return const Color(0xFFA78BFA);
+      return AppStatusColors.of('accepted', brightness: brightness).foreground;
     case PaymentProvider.billplz:
-      return AppColors.info;
+      return palette.info;
     case PaymentProvider.cash:
-      return AppColors.herbText;
+      return palette.herbText;
     case PaymentProvider.qrPay:
-      return AppColors.info;
+      return palette.info;
     case PaymentProvider.pending:
-      return AppColors.sesame;
+      return palette.sesame;
   }
 }
 
-Color deliveryColor(DeliveryProvider p) {
+Color deliveryColor(
+  DeliveryProvider p, {
+  Brightness brightness = Brightness.dark,
+}) {
+  final palette = AppColors.forBrightness(brightness);
   switch (p) {
     case DeliveryProvider.lalamove:
-      return AppColors.emberText;
+      return palette.emberText;
     case DeliveryProvider.selfPickup:
-      return AppColors.info;
+      return palette.info;
     case DeliveryProvider.inHouse:
-      return AppColors.success;
+      return palette.success;
     case DeliveryProvider.dineIn:
-      return AppColors.sesame;
+      return palette.sesame;
     case DeliveryProvider.pending:
-      return AppColors.muted;
+      return palette.muted;
   }
 }
 
@@ -188,7 +196,10 @@ class ProviderBadges extends StatelessWidget {
         _Pill(
           icon: paymentIcon(payment),
           label: paymentLabel(payment),
-          color: paymentColor(payment),
+          color: paymentColor(
+            payment,
+            brightness: Theme.of(context).brightness,
+          ),
           dense: dense,
           showLabel: showLabels,
           semanticPrefix: 'Payment',
@@ -196,7 +207,10 @@ class ProviderBadges extends StatelessWidget {
         _Pill(
           icon: deliveryIcon(delivery),
           label: deliveryLabel(delivery),
-          color: deliveryColor(delivery),
+          color: deliveryColor(
+            delivery,
+            brightness: Theme.of(context).brightness,
+          ),
           dense: dense,
           showLabel: showLabels,
           semanticPrefix: 'Delivery',

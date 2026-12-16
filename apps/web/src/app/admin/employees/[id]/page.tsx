@@ -128,7 +128,7 @@ export default function EditEmployeePage() {
     return (
       <Card className="border-red-200 bg-red-50">
         <CardContent className="pt-6">
-          <p className="text-red-600 text-center">{error}</p>
+          <p className="text-feedback-danger dark:text-red-600 text-center">{error}</p>
           <div className="mt-4 text-center">
             <Button variant="outline" size="sm" asChild>
               <Link href="/admin/employees">
@@ -164,7 +164,7 @@ export default function EditEmployeePage() {
         </CardHeader>
         <CardContent>
           {error && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm">
+            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-feedback-danger dark:text-red-600 text-sm">
               {error}
             </div>
           )}
@@ -225,7 +225,7 @@ export default function EditEmployeePage() {
                   type="checkbox"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300"
+                  className="h-4 w-4 rounded border-input dark:border-gray-300"
                 />
                 Active
               </label>

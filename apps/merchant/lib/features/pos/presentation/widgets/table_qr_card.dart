@@ -51,11 +51,7 @@ class TableQrCard extends StatelessWidget {
       );
     } catch (_) {
       if (context.mounted) {
-        showPosSnackBar(
-          context,
-          'Could not create the QR image',
-          error: true,
-        );
+        showPosSnackBar(context, 'Could not create the QR image', error: true);
       }
     }
   }
@@ -88,7 +84,7 @@ class TableQrCard extends StatelessWidget {
                       table.detail,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -98,11 +94,11 @@ class TableQrCard extends StatelessWidget {
               PosStatePill(
                 label: table.isActive ? 'Active' : 'Inactive',
                 background: table.isActive
-                    ? AppColors.herbSoft
-                    : AppColors.surface3,
+                    ? AppColors.of(context).herbSoft
+                    : AppColors.of(context).surface3,
                 foreground: table.isActive
-                    ? AppColors.herbText
-                    : AppColors.muted,
+                    ? AppColors.of(context).herbText
+                    : AppColors.of(context).muted,
               ),
             ],
           ),
@@ -140,7 +136,7 @@ class TableQrCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 10,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
           ),
           const SizedBox(height: 12),
@@ -189,17 +185,15 @@ class TableQrCard extends StatelessWidget {
             onPressed: busy ? null : onToggleActive,
             style: TextButton.styleFrom(
               foregroundColor: table.isActive
-                  ? AppColors.muted
-                  : AppColors.accent,
+                  ? AppColors.of(context).muted
+                  : AppColors.of(context).accent,
               minimumSize: const Size.fromHeight(36),
               textStyle: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            child: Text(
-              table.isActive ? 'Deactivate table' : 'Activate table',
-            ),
+            child: Text(table.isActive ? 'Deactivate table' : 'Activate table'),
           ),
         ],
       ),

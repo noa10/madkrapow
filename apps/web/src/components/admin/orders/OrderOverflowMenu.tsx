@@ -78,9 +78,9 @@ export function OrderOverflowMenu({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
         className={cn(
-          "inline-flex shrink-0 items-center justify-center rounded-lg border border-white/10",
-          "text-muted-foreground transition-all hover:bg-white/5 hover:text-foreground",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/40",
+          "inline-flex shrink-0 items-center justify-center rounded-lg border border-border dark:border-white/10",
+          "text-muted-foreground transition-all hover:bg-muted/60 dark:hover:bg-white/5 hover:text-foreground",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-gold/40",
           "disabled:pointer-events-none disabled:opacity-50",
           "h-11 w-11 md:h-8 md:w-8"
         )}

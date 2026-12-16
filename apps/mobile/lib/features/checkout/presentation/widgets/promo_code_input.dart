@@ -136,10 +136,10 @@ class _PromoCodeInputState extends State<PromoCodeInput> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.check_circle,
                       size: 16,
-                      color: AppColors.herbText,
+                      color: AppColors.of(context).herbText,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -152,7 +152,7 @@ class _PromoCodeInputState extends State<PromoCodeInput> {
                     Text(
                       _formatDiscount(promo),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.herbText,
+                        color: AppColors.of(context).herbText,
                       ),
                     ),
                     const SizedBox(width: 8),

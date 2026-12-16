@@ -284,8 +284,8 @@ function SuccessContent() {
 
             {paymentStatus === 'confirmed' && (
               <>
-                <div className="h-20 w-20 rounded-full bg-green-500/10 flex items-center justify-center mb-6 animate-scale-in">
-                  <CheckCircle className="h-10 w-10 text-green-500" />
+                <div className="h-20 w-20 rounded-full bg-feedback-success-soft dark:bg-green-500/10 flex items-center justify-center mb-6 animate-scale-in">
+                  <CheckCircle className="h-10 w-10 text-feedback-success dark:text-green-500" />
                 </div>
                 <h1 className="text-3xl font-semibold font-display mb-2 animate-fade-in-up">
                   Payment Confirmed!
@@ -298,8 +298,8 @@ function SuccessContent() {
 
             {paymentStatus === 'cancelled' && (
               <>
-                <div className="h-20 w-20 rounded-full bg-amber-500/10 flex items-center justify-center mb-6">
-                  <CreditCard className="h-10 w-10 text-amber-500" />
+                <div className="h-20 w-20 rounded-full bg-feedback-warning-soft dark:bg-amber-500/10 flex items-center justify-center mb-6">
+                  <CreditCard className="h-10 w-10 text-feedback-warning dark:text-amber-500" />
                 </div>
                 <h1 className="text-3xl font-semibold font-display mb-2">Order Cancelled</h1>
                 <p className="text-muted-foreground text-center max-w-md">
@@ -310,8 +310,8 @@ function SuccessContent() {
 
             {paymentStatus === 'timed_out' && (
               <>
-                <div className="h-20 w-20 rounded-full bg-amber-500/10 flex items-center justify-center mb-6">
-                  <CreditCard className="h-10 w-10 text-amber-500" />
+                <div className="h-20 w-20 rounded-full bg-feedback-warning-soft dark:bg-amber-500/10 flex items-center justify-center mb-6">
+                  <CreditCard className="h-10 w-10 text-feedback-warning dark:text-amber-500" />
                 </div>
                 <h1 className="text-3xl font-semibold font-display mb-2">Payment Not Confirmed</h1>
                 <p className="text-muted-foreground text-center max-w-md">
@@ -459,7 +459,7 @@ function SuccessContent() {
             )}
 
             <div className="space-y-3 pt-2">
-              <Button asChild className="w-full min-h-[54px] rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110" size="lg">
+              <Button asChild className="w-full min-h-[54px] rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110" size="lg">
                 <Link href={orderId ? `/order/${orderId}` : '/'}>
                   Track Order
                   <ArrowRight className="h-4 w-4 ml-2" />

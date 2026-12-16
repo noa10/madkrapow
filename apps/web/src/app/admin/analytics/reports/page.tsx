@@ -375,8 +375,8 @@ export default function SalesReportsPage() {
             <Card className="bg-card border-border shadow-sm rounded-xl">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Total Orders</CardTitle>
-                <div className="rounded-lg p-1.5 bg-sky-400/10">
-                  <ShoppingCart className="h-4 w-4 text-sky-400" />
+                <div className="rounded-lg p-1.5 bg-sky-50 dark:bg-sky-400/10">
+                  <ShoppingCart className="h-4 w-4 text-sky-800 dark:text-sky-400" />
                 </div>
               </CardHeader>
               <CardContent>
@@ -386,8 +386,8 @@ export default function SalesReportsPage() {
             <Card className="bg-card border-border shadow-sm rounded-xl">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Avg Order Value</CardTitle>
-                <div className="rounded-lg p-1.5 bg-emerald-400/10">
-                  <TrendingUp className="h-4 w-4 text-emerald-400" />
+                <div className="rounded-lg p-1.5 bg-feedback-success-soft dark:bg-emerald-400/10">
+                  <TrendingUp className="h-4 w-4 text-feedback-success dark:text-emerald-400" />
                 </div>
               </CardHeader>
               <CardContent>
@@ -397,8 +397,8 @@ export default function SalesReportsPage() {
             <Card className="bg-card border-border shadow-sm rounded-xl">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Delivery Fees</CardTitle>
-                <div className="rounded-lg p-1.5 bg-violet-400/10">
-                  <Truck className="h-4 w-4 text-violet-400" />
+                <div className="rounded-lg p-1.5 bg-violet-50 dark:bg-violet-400/10">
+                  <Truck className="h-4 w-4 text-violet-800 dark:text-violet-400" />
                 </div>
               </CardHeader>
               <CardContent>
@@ -408,8 +408,8 @@ export default function SalesReportsPage() {
             <Card className="bg-card border-border shadow-sm rounded-xl">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">Discounts</CardTitle>
-                <div className="rounded-lg p-1.5 bg-rose-400/10">
-                  <Tag className="h-4 w-4 text-rose-400" />
+                <div className="rounded-lg p-1.5 bg-rose-50 dark:bg-rose-400/10">
+                  <Tag className="h-4 w-4 text-rose-800 dark:text-rose-400" />
                 </div>
               </CardHeader>
               <CardContent>
@@ -508,10 +508,10 @@ export default function SalesReportsPage() {
                         <TableCell className="text-muted-foreground whitespace-nowrap">{malaysiaReportDateTime(order.report_paid_at)}{order.report_date_estimated ? " (est.)" : ""}</TableCell>
                         <TableCell>
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
-                            order.status === "delivered" ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" :
-                            order.status === "picked_up" ? "bg-sky-500/10 text-sky-500 border-sky-500/20" :
-                            order.status === "paid" ? "bg-sky-500/10 text-sky-500 border-sky-500/20" :
-                            "bg-amber-500/10 text-amber-500 border-amber-500/20"
+                            order.status === "delivered" ? "bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-500 border-feedback-success-border dark:border-emerald-500/20" :
+                            order.status === "picked_up" ? "bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-500 border-sky-900/20 dark:border-sky-500/20" :
+                            order.status === "paid" ? "bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-500 border-sky-900/20 dark:border-sky-500/20" :
+                            "bg-feedback-warning-soft dark:bg-amber-500/10 text-feedback-warning dark:text-amber-500 border-feedback-warning-border dark:border-amber-500/20"
                           }`}>
                             {order.status}
                           </span>

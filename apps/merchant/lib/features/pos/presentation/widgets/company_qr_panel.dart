@@ -24,7 +24,7 @@ class CompanyQrPanel extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: AppRadii.lgRadius,
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AppColors.of(context).border),
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 260),
@@ -40,7 +40,7 @@ class CompanyQrPanel extends StatelessWidget {
           formatPrice(amountCents),
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
-            color: AppColors.foreground,
+            color: AppColors.of(context).foreground,
           ),
         ),
         const SizedBox(height: 6),
@@ -48,7 +48,9 @@ class CompanyQrPanel extends StatelessWidget {
           'Ask the customer to scan with any Malaysian banking app or '
           'e-wallet, then confirm once the payment is received.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall?.copyWith(color: AppColors.muted),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: AppColors.of(context).muted,
+          ),
         ),
         if (note != null) ...[
           const SizedBox(height: 6),
@@ -57,7 +59,7 @@ class CompanyQrPanel extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 11,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
           ),
         ],

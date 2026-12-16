@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../config/routes.dart';
 import '../../providers/auth_providers.dart';
 import '../widgets/auth_form.dart';
@@ -209,7 +210,7 @@ class _VersionFooter extends StatelessWidget {
         return Text(
           'v${snap.data!.version}',
           style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-            color: Theme.of(ctx).colorScheme.onSurface.withValues(alpha: 0.5),
+            color: Theme.of(ctx).supportingText(darkAlpha: 0.5),
           ),
         );
       },

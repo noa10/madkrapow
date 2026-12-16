@@ -60,11 +60,11 @@ export function DeliveryFeeDisplay({
 
         {/* Quote expiry warning */}
         {expired && onRefreshQuote && (
-          <div className="flex items-center justify-between p-2 bg-amber-500/10 rounded-lg text-sm">
-            <span className="text-amber-600">Quote expired</span>
+          <div className="flex items-center justify-between p-2 bg-feedback-warning-soft dark:bg-amber-500/10 rounded-lg text-sm">
+            <span className="text-feedback-warning dark:text-amber-600">Quote expired</span>
             <button
               onClick={onRefreshQuote}
-              className="flex items-center gap-1 text-amber-600 hover:text-amber-700 font-medium"
+              className="flex items-center gap-1 text-feedback-warning dark:text-amber-600 hover:text-feedback-warning dark:hover:text-amber-700 font-medium"
             >
               <RefreshCw className="h-3 w-3" />
               Refresh

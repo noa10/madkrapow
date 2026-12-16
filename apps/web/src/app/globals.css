@@ -1,14 +1,70 @@
 @import "tailwindcss";
 
-/* ---------------------------------------------------------------------------
-   Mad Krapow — brand token system (OpenDesign "Fiery Wok & Delivery" spec).
-   Volcanic near-black canvas · chili-crimson actions · ember price/heat ·
-   sesame focus · herb trust accents · pill-first geometry.
+/* App appearance is explicit; OS media belongs only to the System choice. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
-   To switch the brand accent (e.g. back to the legacy gold), edit ONLY the
-   --accent / --accent-hover / --accent-soft / --grad-cta block below.
---------------------------------------------------------------------------- */
 :root {
+  color-scheme: light;
+  background-color: var(--bg);
+
+  --bg: #FAF7F2;
+  --surface: #FFFFFF;
+  --surface-2: #F5EEE6;
+  --surface-3: #ECE1D7;
+  --surface-sunk: #F2EAE1;
+  --fg: #251B18;
+  --muted: #665650;
+  --border: #E2D6CD;
+  --border-2: #CCBAAE;
+  --input: #997C6D;
+
+  /* Bright food photography stays the focus; the chili stays recognizable. */
+  --accent: #C51F42;
+  --accent-hover: #A91835;
+  --accent-soft: #C51F421F;
+  --on-accent: #FFFFFF;
+  --grad-cta: linear-gradient(135deg, #C51F42, #A6401B);
+  --ember: #A6401B;
+  --ember-text: #913615;
+  --ember-soft: #B04A201F;
+  --sesame: #805700;
+  --sesame-soft: #9B6A001F;
+  --herb: #286849;
+  --herb-text: #245D44;
+  --herb-soft: #2868491C;
+  --destructive: #AA1932;
+  --on-destructive: #FFFFFF;
+  --legacy-text-gradient: linear-gradient(135deg, #251B18 0%, #665650 100%);
+
+  /* Feedback surface, foreground and stroke roles, independent of severity icons. */
+  --feedback-success: #245D44;
+  --feedback-success-soft: #EAF4ED;
+  --feedback-success-border: #86AB94;
+  --feedback-warning: #754706;
+  --feedback-warning-soft: #FFF1DA;
+  --feedback-warning-border: #C59C62;
+  --feedback-warning-hover: #FBE4BD;
+  --feedback-danger: #9F213B;
+  --feedback-danger-soft: #FCECF0;
+  --feedback-danger-border: #BE8491;
+  --feedback-danger-hover: #F8DCE4;
+  --feedback-info: #255C76;
+  --feedback-info-soft: #EAF3F7;
+  --feedback-info-border: #8CA9B8;
+
+  /* Header height, and the extra height the pinned notice bar adds above it.
+     Consumers offset from --topbar-h (the whole pinned stack), so a page that
+     renders the bar cannot end up with sticky navs tucked under it. */
+  --header-h: 56px;
+  --notice-h: 0px;
+  --topbar-h: calc(var(--header-h) + var(--notice-h));
+  --catbar-h: 56px;
+}
+
+/* Preserve the original Fiery Wok & Delivery colors in Dark. */
+html[data-theme="dark"] {
+  color-scheme: dark;
   --bg: oklch(16% 0.0042 285.92);
   --surface: oklch(21.03% 0.0059 285.89);
   --surface-2: oklch(25.82% 0.0093 285.73);
@@ -18,14 +74,6 @@
   --muted: oklch(71.18% 0.0129 286.07);
   --border: oklch(100% 0 0 / 0.09);
   --border-2: oklch(100% 0 0 / 0.16);
-  /* Header height, and the extra height the pinned notice bar adds above it.
-     Consumers offset from --topbar-h (the whole pinned stack), so a page that
-     renders the bar cannot end up with sticky navs tucked under it. */
-  --header-h: 56px;
-  --notice-h: 0px;
-  --topbar-h: calc(var(--header-h) + var(--notice-h));
-  --catbar-h: 56px;
-
   /* brand accent — chili crimson */
   --accent: oklch(58.58% 0.222 17.58);
   --accent-hover: oklch(53.72% 0.2025 17.38);
@@ -42,6 +90,26 @@
   --herb: oklch(69.59% 0.1491 162.48);
   --herb-text: oklch(77.29% 0.1535 163.22);
   --herb-soft: oklch(69.59% 0.1491 162.48 / 0.13);
+  --input: oklch(100% 0 0 / 0.14);
+  --destructive: hsl(0 62.8% 50.6%);
+  --on-destructive: hsl(0 0% 95%);
+  --legacy-text-gradient: linear-gradient(135deg, oklch(96.74% 0.0013 286.38) 0%, oklch(71.18% 0.0129 286.07) 100%);
+
+  /* Shared role defaults; retained Dark screen variants take precedence. */
+  --feedback-success: var(--herb-text);
+  --feedback-success-soft: var(--herb-soft);
+  --feedback-success-border: color-mix(in oklab, var(--herb) 32%, transparent);
+  --feedback-warning: var(--sesame);
+  --feedback-warning-soft: var(--sesame-soft);
+  --feedback-warning-border: color-mix(in oklab, var(--sesame) 32%, transparent);
+  --feedback-warning-hover: color-mix(in oklab, var(--sesame) 23%, transparent);
+  --feedback-danger: #FF8EA4;
+  --feedback-danger-soft: #D84B6A29;
+  --feedback-danger-border: #DD57786B;
+  --feedback-danger-hover: #D84B6A3D;
+  --feedback-info: #9CCFE4;
+  --feedback-info-soft: #518CA52B;
+  --feedback-info-border: #6EACC46B;
 }
 
 @media (min-width: 768px) {
@@ -62,7 +130,7 @@
   --color-foreground: var(--fg);
   --color-border: var(--border);
   --color-border-2: var(--border-2);
-  --color-input: oklch(100% 0 0 / 0.14);
+  --color-input: var(--input);
   --color-ring: var(--sesame);
   --color-card: var(--surface);
   --color-card-foreground: var(--fg);
@@ -80,11 +148,28 @@
 
   /* brand accent roles */
   --color-primary: var(--accent);
+  --color-primary-hover: var(--accent-hover);
   --color-primary-foreground: var(--on-accent);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--on-accent);
-  --color-destructive: hsl(0 62.8% 50.6%);
-  --color-destructive-foreground: hsl(0 0% 95%);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--on-destructive);
+
+  /* feedback roles */
+  --color-feedback-success: var(--feedback-success);
+  --color-feedback-success-soft: var(--feedback-success-soft);
+  --color-feedback-success-border: var(--feedback-success-border);
+  --color-feedback-warning: var(--feedback-warning);
+  --color-feedback-warning-soft: var(--feedback-warning-soft);
+  --color-feedback-warning-border: var(--feedback-warning-border);
+  --color-feedback-warning-hover: var(--feedback-warning-hover);
+  --color-feedback-danger: var(--feedback-danger);
+  --color-feedback-danger-soft: var(--feedback-danger-soft);
+  --color-feedback-danger-border: var(--feedback-danger-border);
+  --color-feedback-danger-hover: var(--feedback-danger-hover);
+  --color-feedback-info: var(--feedback-info);
+  --color-feedback-info-soft: var(--feedback-info-soft);
+  --color-feedback-info-border: var(--feedback-info-border);
 
   /* supporting palette */
   --color-ember: var(--ember);
@@ -101,7 +186,7 @@
   --shadow-gold: 0 0 20px oklch(58.58% 0.222 17.58 / 0.2);
   --line-strong: var(--border-2);
   --gold-strong: var(--ember-text);
-  --text-gradient-gold: linear-gradient(135deg, oklch(96.74% 0.0013 286.38) 0%, oklch(71.18% 0.0129 286.07) 100%);
+  --text-gradient-gold: var(--legacy-text-gradient);
 
   /* geometry */
   --radius-sm: 0.5rem;
@@ -143,9 +228,9 @@
   body {
     @apply bg-background text-foreground;
   }
-  /* Native select popups need an opaque dark surface and matching text. */
+  /* Native popups follow the selected app scheme, never the OS implicitly. */
   select {
-    color-scheme: dark;
+    color-scheme: inherit;
   }
   option, optgroup {
     color: var(--fg);
@@ -155,6 +240,15 @@
     background: var(--accent);
     color: #fff;
   }
+}
+
+/* The prepaint preference also selects the control's initial visual state. */
+html[data-appearance="light"] [data-appearance-option="light"],
+html[data-appearance="dark"] [data-appearance-option="dark"],
+html[data-appearance="system"] [data-appearance-option="system"] {
+  border-color: var(--accent);
+  background-color: var(--surface);
+  color: var(--fg);
 }
 
 @media (hover: none) {

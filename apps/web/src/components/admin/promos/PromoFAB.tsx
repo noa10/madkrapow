@@ -12,7 +12,7 @@ export function PromoFAB({ onClick }: PromoFABProps) {
     <button
       onClick={onClick}
       className={cn(
-        "fixed z-40 flex items-center justify-center rounded-full shadow-lg transition-transform",
+        "fixed z-40 flex items-center justify-center rounded-full shadow-lg transition-transform light:shadow-primary/20 dark:shadow-[0_4px_20px_rgba(210,176,123,0.35)]",
         "lg:hidden",
         "bg-primary text-primary-foreground",
         "hover:scale-105 active:scale-95",
@@ -21,7 +21,6 @@ export function PromoFAB({ onClick }: PromoFABProps) {
       style={{
         right: "calc(1rem + env(safe-area-inset-right, 0px))",
         bottom: "calc(5rem + env(safe-area-inset-bottom, 0px))",
-        boxShadow: "0 4px 20px rgba(210, 176, 123, 0.35)",
       }}
       aria-label="New Promotion"
     >

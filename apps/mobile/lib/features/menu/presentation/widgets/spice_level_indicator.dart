@@ -30,8 +30,8 @@ class SpiceLevelIndicator extends StatelessWidget {
                 Icons.local_fire_department,
                 size: size,
                 color: index < clamped
-                    ? AppColors.ember
-                    : AppColors.foreground.withValues(alpha: 0.15),
+                    ? AppColors.of(context).ember
+                    : AppColors.of(context).foreground.withValues(alpha: 0.15),
               ),
             ),
         ],

@@ -6,6 +6,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 import '../../../../generated/database.dart';
 import '../../data/menu_archive_copy.dart';
 import '../../providers/menu_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class CategoryFormScreen extends ConsumerStatefulWidget {
   final CategoriesRow? category;
@@ -73,9 +74,9 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to save category: $e'),
-            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -99,7 +100,9 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(context).danger,
+            ),
             child: const Text('Archive'),
           ),
         ],
@@ -118,9 +121,9 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            merchantErrorSnackBar(
+              context,
               content: Text('Failed to archive category: $e'),
-              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -136,7 +139,10 @@ class _CategoryFormScreenState extends ConsumerState<CategoryFormScreen> {
         actions: _isEditing
             ? [
                 IconButton(
-                  icon: const Icon(Icons.delete, color: AppColors.dangerText),
+                  icon: Icon(
+                    Icons.delete,
+                    color: AppColors.of(context).dangerText,
+                  ),
                   tooltip: 'Archive Category',
                   onPressed: _confirmDelete,
                 ),

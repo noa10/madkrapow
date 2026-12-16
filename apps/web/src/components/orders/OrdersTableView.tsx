@@ -78,10 +78,10 @@ export function OrdersTableView({ orders }: OrdersTableViewProps) {
   if (orders.length === 0) return null
 
   return (
-    <div className="overflow-hidden rounded-xl border border-white/8 overflow-x-auto bg-card/60 backdrop-blur-sm">
+    <div className="overflow-hidden rounded-xl border border-border dark:border-white/8 overflow-x-auto bg-card dark:bg-card/60 backdrop-blur-sm">
       <table className="w-full text-left">
         <thead>
-          <tr className="border-b border-white/8">
+          <tr className="border-b border-border dark:border-white/8">
             <th className="px-4 py-3 text-[10px] uppercase tracking-wider text-muted-foreground/60 font-medium">
               Order
             </th>
@@ -104,12 +104,12 @@ export function OrdersTableView({ orders }: OrdersTableViewProps) {
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-white/5">
+        <tbody className="divide-y divide-border dark:divide-white/5">
           {orders.map((order) => {
             const statusConfig = STATUS_CONFIG[order.status]
             const isReordering = reorderingId === order.id
             return (
-              <tr key={order.id} className="transition-colors hover:bg-white/[0.03]">
+              <tr key={order.id} className="transition-colors hover:bg-surface-2 dark:hover:bg-white/[0.03]">
                 <td className="px-4 py-3">
                   <Link
                     href={`/order/${order.id}`}
@@ -183,14 +183,14 @@ export function OrdersTableView({ orders }: OrdersTableViewProps) {
 
 function getStatusBadgeColors(status: string): string {
   const colors: Record<string, string> = {
-    pending: "border-amber-500/30 bg-amber-500/10 text-amber-400",
-    paid: "border-sky-500/30 bg-sky-500/10 text-sky-400",
-    accepted: "border-purple-500/30 bg-purple-500/10 text-purple-400",
-    preparing: "border-blue-500/30 bg-blue-500/10 text-blue-400",
-    ready: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-    picked_up: "border-orange-500/30 bg-orange-500/10 text-orange-400",
-    delivered: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-    cancelled: "border-red-500/30 bg-red-500/10 text-red-400",
+    pending: "border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/10 text-feedback-warning dark:text-amber-400",
+    paid: "border-feedback-info-border dark:border-sky-500/30 bg-feedback-info-soft dark:bg-sky-500/10 text-feedback-info dark:text-sky-400",
+    accepted: "border-feedback-info-border dark:border-purple-500/30 bg-feedback-info-soft dark:bg-purple-500/10 text-feedback-info dark:text-purple-400",
+    preparing: "border-feedback-info-border dark:border-blue-500/30 bg-feedback-info-soft dark:bg-blue-500/10 text-feedback-info dark:text-blue-400",
+    ready: "border-feedback-success-border dark:border-emerald-500/30 bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400",
+    picked_up: "border-feedback-warning-border dark:border-orange-500/30 bg-feedback-warning-soft dark:bg-orange-500/10 text-feedback-warning dark:text-orange-400",
+    delivered: "border-feedback-success-border dark:border-emerald-500/30 bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400",
+    cancelled: "border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 text-feedback-danger dark:text-red-400",
   }
-  return colors[status] || "border-white/20 bg-white/5 text-muted-foreground"
+  return colors[status] || "border-border-2 dark:border-white/20 bg-surface-2 dark:bg-white/5 text-muted-foreground"
 }

@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/features/orders/presentation/widgets/orders_status_tabs.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 void main() {
-  testWidgets('shows live counts including zero and leaves History unbadged', (
+  testUITheme('shows live counts including zero and leaves History unbadged', (
     tester,
   ) async {
     await tester.pumpWidget(const _TabsHost());
@@ -28,7 +30,7 @@ void main() {
     expect(find.byType(Text), findsNWidgets(7));
   });
 
-  testWidgets('renders pill tabs and syncs taps with the TabController', (
+  testUITheme('renders pill tabs and syncs taps with the TabController', (
     tester,
   ) async {
     await tester.pumpWidget(const _TabsHost());
@@ -41,7 +43,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.text('Ready')).style?.color,
-      AppColors.muted,
+      AppColors.forBrightness(merchantFixtureTheme.brightness).muted,
     );
 
     await tester.tap(find.text('Ready'));
@@ -54,11 +56,11 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.text('Preparing')).style?.color,
-      AppColors.muted,
+      AppColors.forBrightness(merchantFixtureTheme.brightness).muted,
     );
   });
 
-  testWidgets('stretches the four tabs across the full bar', (tester) async {
+  testUITheme('stretches the four tabs across the full bar', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -101,7 +103,7 @@ class _TabsHostState extends State<_TabsHost>
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      theme: AppTheme.darkTheme,
+      theme: merchantFixtureTheme,
       home: Scaffold(
         appBar: AppBar(
           title: const Text('Orders'),

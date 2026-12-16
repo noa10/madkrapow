@@ -189,7 +189,7 @@ export function ReceiptSettingsCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-red-500">
+          <p className="text-sm text-feedback-danger dark:text-red-500">
             {error ?? "Failed to load receipt settings"}
           </p>
         </CardContent>
@@ -333,9 +333,9 @@ export function ReceiptSettingsCard() {
           />
         </div>
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        {error && <p className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
         {success && (
-          <p className="text-sm text-emerald-500">Receipt settings saved</p>
+          <p className="text-sm text-feedback-success dark:text-emerald-500">Receipt settings saved</p>
         )}
 
         <Button onClick={handleSave} disabled={saving}>

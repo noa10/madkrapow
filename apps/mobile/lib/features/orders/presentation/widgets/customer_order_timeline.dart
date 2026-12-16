@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:madkrapow_orders/order_status.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../generated/tables/order_events.dart';
 
 /// Minimal customer-facing order timeline. Renders only `status_changed`
@@ -33,8 +34,9 @@ class CustomerOrderTimeline extends StatelessWidget {
           children: [
             Text(
               'Timeline',
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 8),
             for (final e in statusEvents)
@@ -43,8 +45,11 @@ class CustomerOrderTimeline extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.fiber_manual_record,
-                        size: 10, color: theme.colorScheme.primary),
+                    Icon(
+                      Icons.fiber_manual_record,
+                      size: 10,
+                      color: theme.colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -55,8 +60,7 @@ class CustomerOrderTimeline extends StatelessWidget {
                     Text(
                       _formatTime(e.createdAt),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.6),
+                        color: theme.supportingText(darkAlpha: 0.6),
                       ),
                     ),
                   ],

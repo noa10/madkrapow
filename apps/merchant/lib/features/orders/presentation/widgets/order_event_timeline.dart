@@ -35,14 +35,14 @@ class OrderEventTimeline extends StatelessWidget {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: _eventColor(eventType),
+                      color: _eventColor(context, eventType),
                       shape: BoxShape.circle,
                     ),
                   ),
                   Container(
                     width: 2,
                     height: 28,
-                    color: AppColors.borderStrong,
+                    color: AppColors.of(context).borderStrong,
                   ),
                 ],
               ),
@@ -64,9 +64,9 @@ class OrderEventTimeline extends StatelessWidget {
                       ),
                     Text(
                       _formatTime(event.createdAt),
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.of(context).muted,
+                      ),
                     ),
                   ],
                 ),
@@ -78,12 +78,13 @@ class OrderEventTimeline extends StatelessWidget {
     );
   }
 
-  Color _eventColor(String eventType) {
+  Color _eventColor(BuildContext context, String eventType) {
+    final palette = AppColors.of(context);
     return switch (eventType) {
-      'status_changed' => AppColors.info,
-      'bulk_approved' => AppColors.herbText,
-      'bulk_rejected' => AppColors.dangerText,
-      _ => AppColors.muted,
+      'status_changed' => palette.info,
+      'bulk_approved' => palette.herbText,
+      'bulk_rejected' => palette.dangerText,
+      _ => palette.muted,
     };
   }
 

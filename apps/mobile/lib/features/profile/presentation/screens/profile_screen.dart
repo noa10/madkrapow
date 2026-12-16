@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../generated/tables/customers.dart';
 import '../../../../config/routes.dart';
 import '../../../../core/widgets/async_value_widget.dart';
@@ -48,10 +49,8 @@ class ProfileScreen extends ConsumerWidget {
                                   )
                                 : CircleAvatar(
                                     radius: 40,
-                                    backgroundColor:
-                                        theme.colorScheme.primary.withValues(
-                                      alpha: 0.1,
-                                    ),
+                                    backgroundColor: theme.colorScheme.primary
+                                        .withValues(alpha: 0.1),
                                     child: Icon(
                                       Icons.person,
                                       size: 40,
@@ -107,17 +106,23 @@ class ProfileScreen extends ConsumerWidget {
                       leading: const Icon(Icons.edit_outlined),
                       title: const Text('Edit Profile'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showEditProfileDialog(context, ref, profile.customer),
+                      onTap: () => _showEditProfileDialog(
+                        context,
+                        ref,
+                        profile.customer,
+                      ),
                     ),
                     const Divider(height: 1),
-                    if (customer.avatarUrl != null && customer.avatarUrl!.isNotEmpty)
+                    if (customer.avatarUrl != null &&
+                        customer.avatarUrl!.isNotEmpty)
                       ListTile(
                         leading: const Icon(Icons.photo_outlined),
                         title: const Text('Remove Photo'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _removeAvatar(context, ref),
                       ),
-                    if (customer.avatarUrl != null && customer.avatarUrl!.isNotEmpty)
+                    if (customer.avatarUrl != null &&
+                        customer.avatarUrl!.isNotEmpty)
                       const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.lock_outline),
@@ -216,8 +221,7 @@ class ProfileScreen extends ConsumerWidget {
                     return Text(
                       'v${snap.data!.version}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.5),
+                        color: theme.supportingText(darkAlpha: 0.5),
                       ),
                     );
                   },
@@ -273,18 +277,16 @@ class ProfileScreen extends ConsumerWidget {
 
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo updated')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Photo updated')));
       }
     } catch (e) {
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-          ),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
@@ -294,7 +296,9 @@ class ProfileScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Remove Photo'),
-        content: const Text('Are you sure you want to remove your profile photo?'),
+        content: const Text(
+          'Are you sure you want to remove your profile photo?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -316,20 +320,24 @@ class ProfileScreen extends ConsumerWidget {
       ref.invalidate(profileProvider);
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Photo removed')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Photo removed')));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to remove photo: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to remove photo: $e')));
       }
     }
   }
 
-  void _showEditProfileDialog(BuildContext context, WidgetRef ref, CustomersRow customer) {
+  void _showEditProfileDialog(
+    BuildContext context,
+    WidgetRef ref,
+    CustomersRow customer,
+  ) {
     final nameController = TextEditingController(text: customer.name ?? '');
     final phoneController = TextEditingController(text: customer.phone ?? '');
     final formKey = GlobalKey<FormState>();
@@ -371,17 +379,16 @@ class ProfileScreen extends ConsumerWidget {
           ),
           FilledButton(
             onPressed: () async {
-              await ref.read(profileRepositoryProvider).updateCustomer(
-                customer.id,
-                {
-                  'name': nameController.text.trim().isNotEmpty
-                      ? nameController.text.trim()
-                      : null,
-                  'phone': phoneController.text.trim().isNotEmpty
-                      ? phoneController.text.trim()
-                      : null,
-                },
-              );
+              await ref
+                  .read(profileRepositoryProvider)
+                  .updateCustomer(customer.id, {
+                    'name': nameController.text.trim().isNotEmpty
+                        ? nameController.text.trim()
+                        : null,
+                    'phone': phoneController.text.trim().isNotEmpty
+                        ? phoneController.text.trim()
+                        : null,
+                  });
               ref.invalidate(profileProvider);
               if (ctx.mounted) Navigator.pop(ctx);
             },

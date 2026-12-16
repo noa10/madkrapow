@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { build } from 'vite'
+import { APPEARANCE_BOOTSTRAP_SCRIPT } from '../apps/web/src/lib/appearance/theme'
 
 async function startPosFixture() {
   const src = path.resolve('apps/web/src')
@@ -41,7 +42,12 @@ async function startPosFixture() {
   const server = createServer(async (req, res) => {
     if (req.url === '/pos') {
       res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8' })
-      res.end('<!doctype html><meta charset=utf-8><div id="root"></div><script src="/_next/static/pos-fixture.js"></script>')
+      res.end(
+        '<!doctype html><html lang="en" data-theme="light" data-appearance="light"><head><meta charset="utf-8">' +
+        '<script>' + APPEARANCE_BOOTSTRAP_SCRIPT +
+        'document.documentElement.dataset.fixturePrepaintTheme=document.documentElement.dataset.theme;</script>' +
+        '</head><body><div id="root"></div><script src="/_next/static/pos-fixture.js"></script></body></html>',
+      )
     } else if (req.url === '/_next/static/pos-fixture.js') {
       res.writeHead(200, { 'Content-Type': 'application/javascript' }).end(code)
     } else if (req.url === '/_next/static/not-in-pos-shell.js') {
@@ -77,6 +83,7 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
   const { server, url, attempts, stored, unlistedAssetRequests } = await startPosFixture()
   const launch = () => playwright.chromium.launchPersistentContext(testInfo.outputPath('register-profile'), {
     viewport: { width: 1280, height: 900 },
+    colorScheme: 'dark',
   })
   let context = await launch()
   let page: Page
@@ -87,11 +94,15 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     page.on('pageerror', (error) => errors.push(error.message))
     await page.goto(url)
     await expect(page.getByRole('heading', { name: 'Counter POS' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-fixture-prepaint-theme', 'light')
     await expect(page.getByRole('button', { name: 'Choose options for Fixture Chicken' })).toBeVisible()
-    await expect.poll(() => page.evaluate(async () => {
+    await expect.poll(() => page.evaluate(async (bootstrap) => {
       const shell = await caches.open('mk-pos-shell-1')
-      return Boolean(await shell.match(new URL('/pos', location.href).href) && navigator.serviceWorker.controller)
-    })).toBe(true)
+      const cached = await shell.match(new URL('/pos', location.href).href)
+      return Boolean(cached && navigator.serviceWorker.controller && (await cached.text()).includes(bootstrap))
+    }, APPEARANCE_BOOTSTRAP_SCRIPT)).toBe(true)
+    await page.getByRole('combobox', { name: 'Appearance' }).selectOption('dark')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
     expect(await page.evaluate(() => new Promise((resolve, reject) => {
       const channel = new MessageChannel()
@@ -136,7 +147,11 @@ test('Counter POS durably keeps an offline cash pickup and replays one key after
     await context.setOffline(true)
     page = context.pages()[0] ?? await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.goto(url)
+    const offlineNavigation = await page.goto(url)
+    expect(offlineNavigation?.fromServiceWorker()).toBe(true)
+    await expect(page.locator('html')).toHaveAttribute('data-fixture-prepaint-theme', 'dark')
+    await expect(page.getByRole('combobox', { name: 'Appearance' })).toHaveValue('dark')
+    await expect(page.getByText('1 pending sale', { exact: true })).toBeVisible()
     await page.evaluate(() => localStorage.setItem('test-staff', 'other'))
     await page.reload()
     await expect(page.getByText(/Staff access required/)).toBeVisible()

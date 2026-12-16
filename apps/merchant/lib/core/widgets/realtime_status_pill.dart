@@ -16,20 +16,20 @@ class RealtimeStatusPill extends ConsumerWidget {
     final status = ref.watch(realtimeConnectionStatusProvider);
     final (color, label, tooltip) = switch (status) {
       RealtimeConnectionStatus.connected => (
-          AppColors.herbText,
-          'Live',
-          'Realtime connected',
-        ),
+        AppColors.of(context).herbText,
+        'Live',
+        'Realtime connected',
+      ),
       RealtimeConnectionStatus.connecting => (
-          AppColors.muted,
-          'Connecting',
-          'Connecting to realtime',
-        ),
+        AppColors.of(context).muted,
+        'Connecting',
+        'Connecting to realtime',
+      ),
       RealtimeConnectionStatus.disconnected => (
-          AppColors.warning,
-          'Reconnecting…',
-          'Realtime disconnected; polling every 30 seconds',
-        ),
+        AppColors.of(context).warning,
+        'Reconnecting…',
+        'Realtime disconnected; polling every 30 seconds',
+      ),
     };
 
     return Tooltip(

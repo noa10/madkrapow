@@ -65,7 +65,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
                     : "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-all duration-200",
                   isActive
                     ? "bg-gold/15 text-gold font-medium"
-                    : "text-muted-foreground hover:bg-white/5 hover:text-foreground"
+                    : "text-muted-foreground hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -86,7 +86,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
 
         <div className="flex-1" />
 
-        <div className="space-y-3 p-4 border-t border-white/8">
+        <div className="space-y-3 p-4 border-t border-border dark:border-white/8">
           {userEmail && !collapsed && (
             <div className="flex items-center gap-3 px-2 py-1">
               {userAvatarUrl ? (
@@ -116,7 +116,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
                 <Link
                   href="/"
                   onClick={() => onMobileClose()}
-                  className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                  className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
                 >
                   <Store className="h-5 w-5 shrink-0" />
                 </Link>
@@ -125,7 +125,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
               <Link
                 href="/"
                 onClick={() => onMobileClose()}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-foreground"
               >
                 <Store className="h-3.5 w-3.5" />
                 Back to Store
@@ -135,7 +135,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
               <Tooltip content="Sign Out">
                 <button
                   onClick={handleSignOut}
-                  className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-red-400"
+                  className="flex justify-center p-3 rounded-lg text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-feedback-danger dark:hover:text-red-400"
                 >
                   <LogOut className="h-5 w-5 shrink-0" />
                 </button>
@@ -143,7 +143,7 @@ export function DashboardSidebar({ mobileOpen, onMobileClose, collapsed = false,
             ) : (
               <button
                 onClick={handleSignOut}
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-white/5 hover:text-red-400"
+                className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-surface-2 dark:hover:bg-white/5 hover:text-feedback-danger dark:hover:text-red-400"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign Out

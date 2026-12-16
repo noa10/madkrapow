@@ -33,7 +33,7 @@ export function DeliveryTypeSelector({
     return (
       <div>
         <h2 className="text-lg font-semibold mb-3">How do you want it?</h2>
-        <p className="text-sm text-red-500">
+        <p className="text-sm text-feedback-danger dark:text-red-500">
           Ordering is paused right now. Please check back shortly.
         </p>
       </div>
@@ -88,6 +88,7 @@ export function DeliveryTypeSelector({
       <div className="grid grid-cols-2 gap-3">
         <Button
           variant={deliveryType === 'delivery' ? 'default' : 'outline'}
+          aria-pressed={deliveryType === 'delivery'}
           className="h-auto py-4 flex-col gap-2"
           onClick={() => setDeliveryType('delivery')}
         >
@@ -96,6 +97,7 @@ export function DeliveryTypeSelector({
         </Button>
         <Button
           variant={deliveryType === 'self_pickup' ? 'default' : 'outline'}
+          aria-pressed={deliveryType === 'self_pickup'}
           className="h-auto py-4 flex-col gap-2"
           onClick={() => setDeliveryType('self_pickup')}
         >

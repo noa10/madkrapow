@@ -67,7 +67,7 @@ export function PromoCard({ promo, onToggle, onEdit, onDelete, togglingId }: Pro
             {isToggling ? (
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
             ) : promo.is_active ? (
-              <ToggleRight className="h-6 w-6 text-green-500" />
+              <ToggleRight className="h-6 w-6 text-feedback-success dark:text-green-500" />
             ) : (
               <ToggleLeft className="h-6 w-6 text-muted-foreground" />
             )}
@@ -102,7 +102,7 @@ export function PromoCard({ promo, onToggle, onEdit, onDelete, togglingId }: Pro
                       setMenuOpen(false);
                       onDelete(promo);
                     }}
-                    className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-feedback-danger dark:text-red-400 hover:bg-feedback-danger-soft dark:hover:bg-red-500/10 transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                     Delete

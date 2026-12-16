@@ -24,16 +24,6 @@ TicketAge ticketAge(DateTime createdAt, DateTime now) {
   return TicketAge.fresh;
 }
 
-/// Colours for the order-note callout. The product is dark-only, so the note
-/// uses the shared warning palette rather than a light-mode branch.
-typedef _NotePalette = ({Color background, Color border, Color foreground});
-
-const _NotePalette _notePalette = (
-  background: AppColors.sesameSoft,
-  border: Color(0x66FBBF24),
-  foreground: AppColors.sesame,
-);
-
 /// A kitchen ticket: what to cook, for whom, and how long it has been waiting.
 ///
 /// Prices are deliberately absent — the kitchen reads quantities, items, addons
@@ -63,7 +53,10 @@ class KitchenOrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusColor = AppStatusColors.of(_ticketStatus(order)).foreground;
+    final statusColor = AppStatusColors.of(
+      _ticketStatus(order),
+      brightness: theme.brightness,
+    ).foreground;
     final currentTime = now ?? DateTime.now();
     final note = visibleOrderNote(notes: order.notes, source: order.source);
 
@@ -471,7 +464,14 @@ class KitchenOrderCard extends StatelessWidget {
 
   Widget _orderNote(BuildContext context, String note) {
     final theme = Theme.of(context);
-    const palette = _notePalette;
+    final colors = AppColors.of(context);
+    final palette = (
+      background: colors.sesameSoft,
+      border: theme.brightness == Brightness.dark
+          ? const Color(0x66FBBF24)
+          : const Color(0xFFA88137),
+      foreground: colors.sesame,
+    );
 
     return Container(
       width: double.infinity,
@@ -552,7 +552,7 @@ class KitchenOrderCard extends StatelessWidget {
         textAlign: TextAlign.center,
         style: theme.textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.bold,
-          color: AppColors.emberText,
+          color: AppColors.of(context).emberText,
         ),
       ),
     );
@@ -572,8 +572,8 @@ Color _ageColor(BuildContext context, DateTime createdAt, DateTime now) {
 
   return switch (ticketAge(createdAt, now)) {
     TicketAge.fresh => theme.colorScheme.onSurfaceVariant,
-    TicketAge.aging => AppColors.sesame,
-    TicketAge.overdue => AppColors.dangerText,
+    TicketAge.aging => AppColors.of(context).sesame,
+    TicketAge.overdue => AppColors.of(context).dangerText,
   };
 }
 
@@ -625,19 +625,19 @@ class _SourceBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         borderRadius: AppRadii.pillRadius,
-        border: Border.all(color: AppColors.borderStrong),
+        border: Border.all(color: AppColors.of(context).borderStrong),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: AppColors.muted),
+          Icon(icon, size: 12, color: AppColors.of(context).muted),
           const SizedBox(width: 4),
           Text(
             _sourceLabels[source] ?? source,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
           ),
         ],

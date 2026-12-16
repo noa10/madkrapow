@@ -19,6 +19,7 @@ class AppEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
     final theme = Theme.of(context);
 
     return Center(
@@ -31,11 +32,11 @@ class AppEmptyState extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.surface2,
+                color: palette.surface2,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: palette.border),
               ),
-              child: Icon(icon, size: 30, color: AppColors.muted),
+              child: Icon(icon, size: 30, color: palette.muted),
             ),
             const SizedBox(height: 16),
             Text(

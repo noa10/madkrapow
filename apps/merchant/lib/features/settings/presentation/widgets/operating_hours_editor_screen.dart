@@ -190,7 +190,7 @@ class _OperatingHoursEditorScreenState
               'Apply the same hours to a group of days, then fine-tune any '
               'day below.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               ),
             ),
             const SizedBox(height: 12),
@@ -239,7 +239,7 @@ class _OperatingHoursEditorScreenState
                 Text(
                   'Tap a day to edit',
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -283,14 +283,18 @@ class _OperatingHoursEditorScreenState
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.schedule, size: 16, color: AppColors.muted),
+                Icon(
+                  Icons.schedule,
+                  size: 16,
+                  color: AppColors.of(context).muted,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Times are Kuala Lumpur time. Each day can have up to '
                     'two service periods.',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                   ),
                 ),
@@ -302,9 +306,11 @@ class _OperatingHoursEditorScreenState
           top: false,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            decoration: const BoxDecoration(
-              color: AppColors.background,
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              color: AppColors.of(context).background,
+              border: Border(
+                top: BorderSide(color: AppColors.of(context).border),
+              ),
             ),
             child: Row(
               children: [
@@ -320,12 +326,12 @@ class _OperatingHoursEditorScreenState
                     key: const Key('operating-hours-save'),
                     onPressed: _canSave ? _save : null,
                     child: _saving
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 18,
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: AppColors.onAccent,
+                              color: AppColors.of(context).onAccent,
                             ),
                           )
                         : const Text('Save changes'),
@@ -403,13 +409,19 @@ class _DayRow extends StatelessWidget {
                   formatStoreDayHours(hours),
                   textAlign: TextAlign.right,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: closed ? AppColors.dangerText : AppColors.muted,
+                    color: closed
+                        ? AppColors.of(context).dangerText
+                        : AppColors.of(context).muted,
                     height: 1.45,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.edit_outlined, size: 18, color: AppColors.muted),
+              Icon(
+                Icons.edit_outlined,
+                size: 18,
+                color: AppColors.of(context).muted,
+              ),
             ],
           ),
         ),
@@ -429,14 +441,16 @@ class _GrabNotice extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.warningSoft,
+        color: AppColors.of(context).warningSoft,
         borderRadius: AppRadii.mdRadius,
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).warning.withValues(alpha: 0.35),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.sync, size: 18, color: AppColors.warning),
+          Icon(Icons.sync, size: 18, color: AppColors.of(context).warning),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -447,7 +461,7 @@ class _GrabNotice extends StatelessWidget {
                         'are sent to Grab; customers keep the current hours '
                         'until Grab accepts them.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.warning,
+                color: AppColors.of(context).warning,
                 height: 1.45,
               ),
             ),
@@ -468,25 +482,27 @@ class _ErrorBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
+        color: AppColors.of(context).dangerSoft,
         borderRadius: AppRadii.mdRadius,
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppColors.of(context).danger.withValues(alpha: 0.35),
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
             size: 18,
-            color: AppColors.dangerText,
+            color: AppColors.of(context).dangerText,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.dangerText),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.of(context).dangerText,
+              ),
             ),
           ),
         ],

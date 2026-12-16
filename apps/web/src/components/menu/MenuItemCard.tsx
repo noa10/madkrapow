@@ -104,7 +104,7 @@ export const MenuItemCard = memo(function MenuItemCard({ item, promoPreview, qui
         <PlaceholderImage />
       )}
       {isUnavailable && (
-        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/40 flex items-center justify-center [[data-theme=light]_&]:bg-black/60">
           <span className="text-white text-xs font-semibold uppercase tracking-wider">Unavailable</span>
         </div>
       )}

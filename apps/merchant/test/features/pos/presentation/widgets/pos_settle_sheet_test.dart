@@ -6,6 +6,8 @@ import 'package:madkrapow_merchant/features/pos/models/pos_models.dart';
 import 'package:madkrapow_merchant/features/pos/models/pos_tables.dart';
 import 'package:madkrapow_merchant/features/pos/presentation/widgets/pos_settle_sheet.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 const _target = PosSettleTarget(
   kind: PosSettleKind.order,
   id: 'o1',
@@ -17,7 +19,7 @@ const _target = PosSettleTarget(
 );
 
 void main() {
-  testWidgets('cash confirm fires once and keeps the sheet busy', (
+  testUITheme('cash confirm fires once and keeps the sheet busy', (
     tester,
   ) async {
     final calls = <PosPaymentMethod>[];
@@ -26,6 +28,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -66,13 +69,14 @@ void main() {
     expect(find.text('Collect payment'), findsNothing);
   });
 
-  testWidgets('cannot be dragged away while the settle is in flight', (
+  testUITheme('cannot be dragged away while the settle is in flight', (
     tester,
   ) async {
     final pending = Completer<String?>();
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -105,11 +109,12 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('a failed confirm keeps the sheet open with the message', (
+  testUITheme('a failed confirm keeps the sheet open with the message', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(

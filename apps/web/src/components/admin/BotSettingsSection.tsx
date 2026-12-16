@@ -97,7 +97,7 @@ export function BotSettingsSection() {
         {/* Telegram */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <MessageCircle className="h-5 w-5 text-blue-500" />
+            <MessageCircle className="h-5 w-5 text-blue-800 dark:text-blue-500" />
             <div>
               <Label>Telegram Bot</Label>
               <p className="text-sm text-muted-foreground">Enable ordering via Telegram</p>
@@ -112,7 +112,7 @@ export function BotSettingsSection() {
         {/* WhatsApp */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <MessageSquare className="h-5 w-5 text-green-500" />
+            <MessageSquare className="h-5 w-5 text-feedback-success dark:text-green-500" />
             <div>
               <Label>WhatsApp Bot</Label>
               <p className="text-sm text-muted-foreground">Enable ordering via WhatsApp</p>
@@ -159,8 +159,8 @@ export function BotSettingsSection() {
           </p>
         </div>
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
-        {success && <p className="text-sm text-emerald-500">Settings saved successfully</p>}
+        {error && <p className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
+        {success && <p className="text-sm text-feedback-success dark:text-emerald-500">Settings saved successfully</p>}
 
         <Button onClick={handleSave} disabled={saving}>
           {saving ? "Saving..." : "Save Bot Settings"}

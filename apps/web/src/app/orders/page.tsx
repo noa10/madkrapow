@@ -114,8 +114,8 @@ function OrdersContent() {
           )}
 
           {error && (
-            <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-8 text-center">
-              <p className="text-red-400 text-sm">{error}</p>
+            <div className="rounded-xl border border-feedback-danger-border dark:border-red-500/20 bg-feedback-danger-soft dark:bg-red-500/5 p-8 text-center">
+              <p className="text-feedback-danger dark:text-red-400 text-sm">{error}</p>
             </div>
           )}
 

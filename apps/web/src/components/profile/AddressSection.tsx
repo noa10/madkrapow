@@ -173,11 +173,11 @@ export function AddressSection({ customerId: _customerId, addresses, onUpdate }:
   const isEditing = isAdding || editingId !== null
 
   return (
-    <div className="rounded-xl border border-white/8 bg-card/60 p-5 backdrop-blur-sm">
+    <div className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-5 backdrop-blur-sm">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/10">
-            <MapPin className="h-4 w-4 text-sky-400" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-feedback-info-soft dark:bg-sky-500/10">
+            <MapPin className="h-4 w-4 text-feedback-info dark:text-sky-400" />
           </div>
           <h3 className="text-sm font-semibold text-foreground font-heading tracking-wide">Saved Addresses</h3>
         </div>
@@ -190,7 +190,7 @@ export function AddressSection({ customerId: _customerId, addresses, onUpdate }:
       </div>
 
       {isEditing && (
-        <div className="space-y-3 mb-4 p-4 rounded-lg border border-white/5 bg-white/[0.02]">
+        <div className="space-y-3 mb-4 p-4 rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02]">
           <Input value={form.label} onChange={(e) => updateField('label', e.target.value)} placeholder="Label (e.g. Home, Office)" className="bg-background/50" />
           <Input value={form.address_line1} onChange={(e) => updateField('address_line1', e.target.value)} placeholder="Address Line 1 *" className="bg-background/50" />
           <Input value={form.address_line2} onChange={(e) => updateField('address_line2', e.target.value)} placeholder="Address Line 2" className="bg-background/50" />
@@ -223,7 +223,7 @@ export function AddressSection({ customerId: _customerId, addresses, onUpdate }:
       ) : (
         <div className="space-y-2.5">
           {addresses.map((address) => (
-            <div key={address.id} className="rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]">
+            <div key={address.id} className="rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02] p-3 transition-colors hover:bg-surface-3 dark:hover:bg-white/[0.04]">
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-foreground">{address.label || 'Address'}</span>
@@ -252,7 +252,7 @@ export function AddressSection({ customerId: _customerId, addresses, onUpdate }:
               <p className="text-xs text-muted-foreground/80 mt-0.5">{address.postal_code}, {address.city}, {address.state}</p>
 
               {deleteId === address.id && (
-                <div className="mt-2 flex items-center gap-2 pt-2 border-t border-white/5">
+                <div className="mt-2 flex items-center gap-2 pt-2 border-t border-border dark:border-white/5">
                   <span className="text-xs text-muted-foreground">Delete this address?</span>
                   <Button size="sm" variant="destructive" className="h-6 text-xs" onClick={() => handleDelete(address.id)} disabled={isLoading}>
                     {isLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Delete'}

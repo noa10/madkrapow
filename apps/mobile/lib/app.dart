@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'config/routes.dart';
 import 'config/theme.dart';
+import 'core/providers/appearance_provider.dart';
 import 'core/providers/supabase_provider.dart';
 import 'core/services/update/app_updates_panel.dart';
 import 'core/services/update/update_lifecycle_observer.dart';
@@ -278,14 +279,15 @@ class MadKrapowApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    final appearance = ref.watch(appearanceProvider);
 
     return AuthListener(
       child: MaterialApp.router(
         title: 'MadKrapow',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme,
+        theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.dark,
+        themeMode: appearance.themeMode,
         routerConfig: router,
         builder: (context, child) {
           return UpdateLifecycleObserver(

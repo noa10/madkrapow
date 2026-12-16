@@ -57,11 +57,14 @@ class DriverInfoCard extends StatelessWidget {
             if (!_hasAnyDriverInfo)
               Row(
                 children: [
-                  const Icon(Icons.person_off_outlined, color: AppColors.muted),
+                  Icon(
+                    Icons.person_off_outlined,
+                    color: AppColors.of(context).muted,
+                  ),
                   const SizedBox(width: 8),
-                  const Text(
+                  Text(
                     'Driver not yet assigned',
-                    style: TextStyle(color: AppColors.muted),
+                    style: TextStyle(color: AppColors.of(context).muted),
                   ),
                 ],
               )
@@ -70,7 +73,7 @@ class DriverInfoCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Driver photo / avatar
-                  _buildAvatar(),
+                  _buildAvatar(context),
                   const SizedBox(width: 12),
                   // Driver details
                   Expanded(
@@ -103,9 +106,9 @@ class DriverInfoCard extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(
                               'Last updated: ${formatRelativeTime(driverLocationUpdatedAt)}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                             ),
                           ),
@@ -121,7 +124,16 @@ class DriverInfoCard extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar() {
+  Widget _buildAvatar(BuildContext context) {
+    Widget fallback(BuildContext context) {
+      final colors = AppColors.of(context);
+      return CircleAvatar(
+        radius: 28,
+        backgroundColor: colors.surface3,
+        child: Icon(Icons.person, color: colors.muted),
+      );
+    }
+
     if (driverPhotoUrl != null) {
       return ClipOval(
         child: CachedNetworkImage(
@@ -129,25 +141,13 @@ class DriverInfoCard extends StatelessWidget {
           width: 56,
           height: 56,
           fit: BoxFit.cover,
-          placeholder: (context, url) => const CircleAvatar(
-            radius: 28,
-            backgroundColor: AppColors.surface3,
-            child: Icon(Icons.person, color: AppColors.muted),
-          ),
-          errorWidget: (context, url, error) => const CircleAvatar(
-            radius: 28,
-            backgroundColor: AppColors.surface3,
-            child: Icon(Icons.person, color: AppColors.muted),
-          ),
+          placeholder: (context, url) => fallback(context),
+          errorWidget: (context, url, error) => fallback(context),
         ),
       );
     }
 
-    return const CircleAvatar(
-      radius: 28,
-      backgroundColor: AppColors.surface3,
-      child: Icon(Icons.person, color: AppColors.muted),
-    );
+    return fallback(context);
   }
 
   Widget _tappableInfoRow(
@@ -184,24 +184,24 @@ class DriverInfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.emberSoft,
+        color: AppColors.of(context).emberSoft,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.directions_car_outlined,
             size: 14,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
           const SizedBox(width: 6),
           Text(
             plate,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.emberText,
+              color: AppColors.of(context).emberText,
             ),
           ),
         ],
@@ -225,20 +225,24 @@ class DriverInfoCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: AppColors.emberSoft,
+            color: AppColors.of(context).emberSoft,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Row(
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.open_in_new, size: 14, color: AppColors.emberText),
+              Icon(
+                Icons.open_in_new,
+                size: 14,
+                color: AppColors.of(context).emberText,
+              ),
               SizedBox(width: 6),
               Text(
                 'Track Delivery on Lalamove',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.emberText,
+                  color: AppColors.of(context).emberText,
                 ),
               ),
             ],

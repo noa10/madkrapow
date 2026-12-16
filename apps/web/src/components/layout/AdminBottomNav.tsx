@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Ellipsis, X } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { AppearanceControl } from "@/components/appearance/AppearanceControl";
 import { cn } from "@/lib/utils";
 import { findActiveNavItem } from "@/lib/admin/nav-active";
 import type { NavItem } from "@/lib/admin/nav-items";
@@ -47,7 +48,7 @@ export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
   return (
     <>
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/8 bg-black/90 backdrop-blur-xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur-xl lg:hidden dark:border-white/8 dark:bg-black/90"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
         aria-label="Mobile navigation"
       >
@@ -103,6 +104,9 @@ export function AdminBottomNav({ navItems }: AdminBottomNavProps) {
             >
               <X className="size-5" />
             </button>
+          </div>
+          <div className="border-t border-border px-3 py-3">
+            <AppearanceControl variant="select" />
           </div>
           {groups.map(({ title, keys }) => {
             const items = visible(keys);

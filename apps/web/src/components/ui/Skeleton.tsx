@@ -7,7 +7,7 @@ const Skeleton = forwardRef<
 >(({ className, children, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("animate-pulse bg-muted rounded-md", className)}
+    className={cn("animate-pulse bg-muted rounded-md motion-reduce:animate-none", className)}
     {...props}
   >
     {children}

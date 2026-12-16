@@ -34,10 +34,10 @@ export function StatusTabs({ activeTab, onTabChange, counts }: StatusTabsProps) 
               // count sits under the label on narrow phones and beside it from
               // `sm` up, which keeps every tab inside its quarter.
               "flex w-full flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-xs font-medium transition-all duration-200 sm:flex-row sm:gap-1.5 sm:px-2",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/40",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:focus-visible:ring-gold/40",
               isActive
                 ? "bg-primary text-primary-foreground"
-                : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                : "bg-muted/60 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10 hover:text-foreground"
             )}
           >
             <span className="max-w-full truncate">{tab.label}</span>
@@ -45,7 +45,7 @@ export function StatusTabs({ activeTab, onTabChange, counts }: StatusTabsProps) 
               <span
                 className={cn(
                   "rounded-full px-1.5 text-[10px] font-semibold leading-4 tabular-nums",
-                  isActive ? "bg-white/20" : "bg-white/10"
+                  isActive ? "bg-black/10 dark:bg-white/20" : "bg-card dark:bg-white/10"
                 )}
               >
                 {count}

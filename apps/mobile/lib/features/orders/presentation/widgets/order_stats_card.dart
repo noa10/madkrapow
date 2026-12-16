@@ -21,7 +21,7 @@ class OrderStatsCard extends ConsumerWidget {
             child: _StatItem(
               label: 'Completed',
               count: summary.completedCount,
-              color: AppColors.herbText,
+              color: AppColors.of(context).herbText,
               icon: Icons.check_circle_outline,
             ),
           ),
@@ -30,7 +30,7 @@ class OrderStatsCard extends ConsumerWidget {
             child: _StatItem(
               label: 'Cancelled',
               count: summary.cancelledCount,
-              color: AppColors.dangerText,
+              color: AppColors.of(context).dangerText,
               icon: Icons.cancel_outlined,
             ),
           ),
@@ -72,9 +72,9 @@ class _StatItem extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.of(context).muted,
+              ),
             ),
           ],
         ),

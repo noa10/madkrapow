@@ -105,7 +105,7 @@ export function OrdersToolbar({
             aria-hidden="true"
             className={cn(
               "h-2 w-2 rounded-full",
-              realtimeConnected ? "animate-pulse bg-emerald-400" : "bg-amber-400"
+              realtimeConnected ? "animate-pulse bg-feedback-success dark:bg-emerald-400" : "bg-feedback-warning dark:bg-amber-400"
             )}
           />
           {realtimeConnected ? "Live" : "Reconnecting"}

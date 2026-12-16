@@ -55,29 +55,31 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const textStyle = TextStyle(
+    final textStyle = TextStyle(
       fontSize: 14,
       height: 1.3,
-      color: AppColors.foreground,
+      color: AppColors.of(context).foreground,
     );
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       height: 44,
       decoration: BoxDecoration(
-        color: _focused ? AppColors.surface2 : AppColors.surface,
+        color: _focused
+            ? AppColors.of(context).surface2
+            : AppColors.of(context).surface,
         borderRadius: AppRadii.pillRadius,
         border: Border.all(
           color: _focused
-              ? AppColors.foreground.withValues(alpha: 0.35)
-              : AppColors.border,
+              ? AppColors.of(context).foreground.withValues(alpha: 0.35)
+              : AppColors.of(context).border,
           width: _focused ? 1.5 : 1,
         ),
       ),
       child: Row(
         children: [
           const SizedBox(width: 14),
-          const Icon(Icons.search, size: 16, color: AppColors.muted),
+          Icon(Icons.search, size: 16, color: AppColors.of(context).muted),
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
@@ -89,13 +91,13 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
               textAlignVertical: TextAlignVertical.center,
               autocorrect: false,
               enableSuggestions: false,
-              cursorColor: AppColors.accent,
+              cursorColor: AppColors.of(context).accent,
               style: textStyle,
               decoration:
                   InputDecoration.collapsed(
                     hintText: 'Search the menu',
                     hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                       fontSize: 14,
                     ),
                   ).copyWith(
@@ -119,7 +121,7 @@ class _MenuSearchFieldState extends State<MenuSearchField> {
                   height: 44,
                 ),
                 icon: const Icon(Icons.close, size: 16),
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               );
             },
           ),

@@ -42,7 +42,7 @@ export function ResponsiveSidebar({
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-foreground/35 backdrop-blur-sm lg:hidden dark:bg-black/50"
           onClick={onMobileClose}
         />
       )}
@@ -50,7 +50,7 @@ export function ResponsiveSidebar({
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "fixed left-0 top-0 z-50 hidden h-[100dvh] flex-col bg-black/60 backdrop-blur-xl border-r border-white/8 overflow-hidden lg:flex",
+          "fixed left-0 top-0 z-50 hidden h-[100dvh] flex-col bg-card/95 backdrop-blur-xl border-r border-border overflow-hidden lg:flex dark:bg-black/60 dark:border-white/8",
           desktopWidth,
           className,
           desktopClassName
@@ -63,7 +63,7 @@ export function ResponsiveSidebar({
       {mobileOpen && (
         <aside
           className={cn(
-            "fixed left-0 top-0 z-50 h-[100dvh] bg-surface-elevated border-r border-white/8 overflow-hidden lg:hidden",
+            "fixed left-0 top-0 z-50 h-[100dvh] bg-card border-r border-border overflow-hidden lg:hidden dark:bg-surface-elevated dark:border-white/8",
             mobileWidth,
             className,
             mobileClassName
@@ -72,8 +72,9 @@ export function ResponsiveSidebar({
           {mobileCloseButton && (
             <div className="absolute right-2 top-2">
               <button
+                type="button"
                 onClick={onMobileClose}
-                className="rounded-lg p-2 text-muted-foreground hover:text-foreground"
+                className="rounded-lg p-2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="Close navigation menu"
               >
                 <X className="h-5 w-5" />

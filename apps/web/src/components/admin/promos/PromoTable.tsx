@@ -100,7 +100,7 @@ export function PromoTable({ promos, onToggle, onEdit, onDelete, togglingId }: P
                 <td className="px-4 py-3 text-muted-foreground">{formatDate(promo.valid_from)}</td>
                 <td className="px-4 py-3 text-muted-foreground">{formatDate(promo.valid_until)}</td>
                 <td className="px-4 py-3">
-                  <Badge className={cn(`${status.color} text-white text-xs border-0`)}>
+                  <Badge className={cn(`${status.color} text-xs border-0`)}>
                     {status.label}
                   </Badge>
                 </td>
@@ -117,7 +117,7 @@ export function PromoTable({ promos, onToggle, onEdit, onDelete, togglingId }: P
                       {isToggling ? (
                         <Loader2 className="h-4 w-4 animate-spin text-primary" />
                       ) : promo.is_active ? (
-                        <ToggleRight className="h-5 w-5 text-green-600" />
+                        <ToggleRight className="h-5 w-5 text-feedback-success dark:text-green-600" />
                       ) : (
                         <ToggleLeft className="h-5 w-5 text-muted-foreground" />
                       )}
@@ -138,7 +138,7 @@ export function PromoTable({ promos, onToggle, onEdit, onDelete, togglingId }: P
                       onClick={() => onDelete(promo)}
                       aria-label="Delete"
                     >
-                      <Trash2 className="h-4 w-4 text-red-500" />
+                      <Trash2 className="h-4 w-4 text-feedback-danger dark:text-red-500" />
                     </Button>
                   </div>
                 </td>

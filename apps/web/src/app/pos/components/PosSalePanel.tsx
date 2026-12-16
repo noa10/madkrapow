@@ -125,7 +125,7 @@ export function PosSalePanel({
             'flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-bold transition',
             orderType === 'dine_in'
               ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-white/10 bg-white/5 text-muted-foreground hover:bg-white/10'
+              : 'border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10'
           )}
         >
           <UtensilsCrossed className="h-4 w-4" />
@@ -138,7 +138,7 @@ export function PosSalePanel({
             'flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-bold transition',
             orderType === 'take_away'
               ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-white/10 bg-white/5 text-muted-foreground hover:bg-white/10'
+              : 'border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10'
           )}
         >
           <ShoppingBag className="h-4 w-4" />
@@ -161,7 +161,7 @@ export function PosSalePanel({
           </div>
 
           {tables.length === 0 ? (
-            <p className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-muted-foreground">
+            <p className="rounded-lg border border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 p-3 text-xs text-muted-foreground">
               No active tables yet. Add them in Admin → Tables.
             </p>
           ) : (
@@ -179,7 +179,7 @@ export function PosSalePanel({
                       'relative rounded-lg border px-1 py-2 text-center transition',
                       selected
                         ? 'border-primary bg-primary/20 text-foreground'
-                        : 'border-white/10 bg-white/5 text-muted-foreground hover:bg-white/10'
+                        : 'border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10'
                     )}
                   >
                     <span className="block truncate text-xs font-bold">{table.label}</span>
@@ -195,7 +195,7 @@ export function PosSalePanel({
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2">
+          <div className="flex items-center justify-between rounded-lg border border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 px-3 py-2">
             <span className="text-xs font-semibold text-muted-foreground">Pax</span>
             <div className="flex items-center gap-2">
               <button
@@ -203,7 +203,7 @@ export function PosSalePanel({
                 onClick={() => onPaxChange(Math.max(MIN_PAX, pax - 1))}
                 disabled={pax <= MIN_PAX}
                 aria-label="Fewer diners"
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/10 text-foreground hover:bg-white/10 disabled:opacity-40"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border dark:border-white/10 text-foreground hover:bg-muted dark:hover:bg-white/10 disabled:opacity-40"
               >
                 <Minus className="h-3.5 w-3.5" />
               </button>
@@ -215,7 +215,7 @@ export function PosSalePanel({
                 onClick={() => onPaxChange(Math.min(MAX_PAX, pax + 1))}
                 disabled={pax >= MAX_PAX}
                 aria-label="More diners"
-                className="grid h-8 w-8 place-items-center rounded-full border border-white/10 text-foreground hover:bg-white/10 disabled:opacity-40"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border dark:border-white/10 text-foreground hover:bg-muted dark:hover:bg-white/10 disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
@@ -223,12 +223,12 @@ export function PosSalePanel({
           </div>
 
           {pendingTarget && (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-900/20 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-2.5 py-2">
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-800 dark:text-amber-300">
                   Unpaid at this table
                 </p>
-                <p className="truncate text-[11px] leading-4 text-amber-200/90">
+                <p className="truncate text-[11px] leading-4 text-amber-900 dark:text-amber-200/90">
                   {pendingTarget.context} · {formatPrice(pendingTarget.amountCents)}
                 </p>
               </div>
@@ -238,7 +238,7 @@ export function PosSalePanel({
                   dialogRef.current?.close()
                   onCollectUnpaid(pendingTarget)
                 }}
-                className="shrink-0 rounded-md border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-200 transition hover:bg-amber-400/20"
+                className="shrink-0 rounded-md border border-amber-900/20 dark:border-amber-400/40 bg-amber-100/60 dark:bg-amber-400/10 px-2.5 py-1 text-xs font-bold text-amber-900 dark:text-amber-200 transition hover:bg-amber-100 dark:hover:bg-amber-400/20"
               >
                 Collect
               </button>
@@ -255,7 +255,7 @@ export function PosSalePanel({
             value={customerName}
             onChange={(event) => onCustomerNameChange(event.target.value)}
             placeholder="Name for the order"
-            className="h-9 bg-white/5"
+            className="h-9 bg-muted/45 dark:bg-white/5"
             maxLength={120}
           />
         </div>
@@ -263,7 +263,7 @@ export function PosSalePanel({
 
       <label
         htmlFor="pos-include-cutlery"
-        className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+        className="flex cursor-pointer items-center justify-between rounded-lg border border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 px-3 py-2"
       >
         <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
           <Utensils className="h-4 w-4 text-muted-foreground" />
@@ -274,7 +274,7 @@ export function PosSalePanel({
           type="checkbox"
           checked={includeCutlery}
           onChange={(event) => onIncludeCutleryChange(event.target.checked)}
-          className="h-5 w-5 rounded border-white/20 bg-white/5 text-primary focus:ring-primary"
+          className="h-5 w-5 rounded border-input dark:border-white/20 bg-muted/45 dark:bg-white/5 text-primary focus:ring-primary"
         />
       </label>
 
@@ -295,7 +295,7 @@ export function PosSalePanel({
           onChange={(event) => onOrderNotesChange(event.target.value)}
           rows={2}
           maxLength={MAX_ORDER_NOTES_LENGTH}
-          className="resize-none bg-white/5"
+          className="resize-none bg-muted/45 dark:bg-white/5"
           disabled={submitting}
         />
         <p id="pos-order-notes-hint" className="text-[11px] text-muted-foreground">
@@ -314,7 +314,7 @@ export function PosSalePanel({
             <button
               type="button"
               onClick={onClear}
-              className="text-xs font-semibold text-muted-foreground hover:text-red-400"
+              className="text-xs font-semibold text-muted-foreground hover:text-destructive dark:hover:text-red-400"
             >
               Clear
             </button>
@@ -322,7 +322,7 @@ export function PosSalePanel({
         </div>
 
         {cart.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-muted-foreground">
+          <p className="rounded-lg border border-dashed border-border dark:border-white/10 p-4 text-center text-xs text-muted-foreground">
             Tap dishes to add them.
           </p>
         ) : (
@@ -330,7 +330,7 @@ export function PosSalePanel({
             {cart.map((line) => (
               <li
                 key={line.key}
-                className="flex items-start justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5"
+                className="flex items-start justify-between gap-2 rounded-lg bg-muted/45 dark:bg-white/5 px-2 py-1.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium text-foreground">
@@ -341,7 +341,7 @@ export function PosSalePanel({
                       {line.modifiers.map((modifier) => (
                         <li
                           key={modifier.id}
-                          className="flex items-start gap-1 text-[11px] leading-4 text-amber-200"
+                          className="flex items-start gap-1 text-[11px] leading-4 text-amber-900 dark:text-amber-200"
                         >
                           <span aria-hidden className="mt-px shrink-0">
                             +
@@ -349,7 +349,7 @@ export function PosSalePanel({
                           <span className="break-words">
                             {modifier.name}
                             {modifier.price_delta_cents > 0 && (
-                              <span className="ml-1 tabular-nums text-amber-300/80">
+                              <span className="ml-1 tabular-nums text-amber-800 dark:text-amber-300/80">
                                 (+RM {(modifier.price_delta_cents / 100).toFixed(2)})
                               </span>
                             )}
@@ -378,7 +378,7 @@ export function PosSalePanel({
                     type="button"
                     onClick={() => onChangeQuantity(line.key, -1)}
                     aria-label={`Remove one ${line.item.name}`}
-                    className="rounded p-1 hover:bg-white/10"
+                    className="rounded p-1 hover:bg-muted dark:hover:bg-white/10"
                   >
                     <Minus className="h-3 w-3" />
                   </button>
@@ -389,7 +389,7 @@ export function PosSalePanel({
                     type="button"
                     onClick={() => onChangeQuantity(line.key, 1)}
                     aria-label={`Add one ${line.item.name}`}
-                    className="rounded p-1 hover:bg-white/10"
+                    className="rounded p-1 hover:bg-muted dark:hover:bg-white/10"
                   >
                     <Plus className="h-3 w-3" />
                   </button>
@@ -397,7 +397,7 @@ export function PosSalePanel({
                     type="button"
                     onClick={() => onRemove(line.key)}
                     aria-label={`Remove ${line.item.name}`}
-                    className="rounded p-1 text-red-400 hover:bg-white/10"
+                    className="rounded p-1 text-destructive dark:text-red-400 hover:bg-muted dark:hover:bg-white/10"
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
@@ -409,7 +409,7 @@ export function PosSalePanel({
       </div>
 
       {/* Payment + submit */}
-      <footer className="space-y-2 border-t border-white/10 pt-3">
+      <footer className="space-y-2 border-t border-border dark:border-white/10 pt-3">
         <div className="grid grid-cols-2 gap-2">
           {PAYMENT_OPTIONS.map((option) => {
             const Icon = option.icon
@@ -423,7 +423,7 @@ export function PosSalePanel({
                   'flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition',
                   paymentMethod === option.value
                     ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-white/10 bg-white/5 text-muted-foreground hover:bg-white/10'
+                    : 'border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10'
                 )}
               >
                 <Icon className="h-4 w-4" />
@@ -435,7 +435,7 @@ export function PosSalePanel({
             type="button"
             disabled
             title="Card terminal integration is coming soon"
-            className="col-span-2 flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-xs font-semibold text-muted-foreground/60"
+            className="col-span-2 flex cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border dark:border-white/10 bg-muted/25 dark:bg-white/[0.02] px-3 py-2 text-xs font-semibold text-muted-foreground/60"
           >
             <CreditCard className="h-4 w-4" />
             Card terminal — coming soon

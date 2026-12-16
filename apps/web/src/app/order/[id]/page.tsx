@@ -432,13 +432,13 @@ export default function OrderTrackingPage() {
                 {/* Current Status Badge */}
                 <div className="flex items-center gap-3 p-3 bg-muted rounded-lg mb-6">
                   <div className={`p-2 rounded-full ${
-                    isDelivered ? 'bg-green-500/10' :
-                    isCancelled ? 'bg-red-500/10' : 'bg-primary/10'
+                    isDelivered ? 'bg-feedback-success-soft dark:bg-green-500/10' :
+                    isCancelled ? 'bg-feedback-danger-soft dark:bg-red-500/10' : 'bg-primary/10'
                   }`}>
                     {isDelivered ? (
-                      <CheckCircle className="h-5 w-5 text-green-500" />
+                      <CheckCircle className="h-5 w-5 text-feedback-success dark:text-green-500" />
                     ) : isCancelled ? (
-                      <Circle className="h-5 w-5 text-red-500" />
+                      <Circle className="h-5 w-5 text-feedback-danger dark:text-red-500" />
                     ) : (
                       <Clock className="h-5 w-5 text-primary" />
                     )}
@@ -491,8 +491,8 @@ export default function OrderTrackingPage() {
                 )}
 
                 {isCancelled && (
-                  <div className="p-4 bg-red-500/10 rounded-lg">
-                    <p className="font-medium text-red-400">This order has been cancelled.</p>
+                  <div className="p-4 bg-feedback-danger-soft dark:bg-red-500/10 rounded-lg">
+                    <p className="font-medium text-feedback-danger dark:text-red-400">This order has been cancelled.</p>
                   </div>
                 )}
 
@@ -521,17 +521,17 @@ export default function OrderTrackingPage() {
                 <section className="rounded-lg border bg-card p-5">
                   <h2 className="text-lg font-semibold mb-4 font-display">Bulk Order Status</h2>
                   {order.approval_status === 'pending_review' && (
-                    <div className="p-4 bg-amber-500/10 rounded-lg">
-                      <p className="font-medium text-amber-400">Your order is being reviewed</p>
-                      <p className="text-sm text-amber-400/80 mt-1">
+                    <div className="p-4 bg-feedback-warning-soft dark:bg-amber-500/10 rounded-lg">
+                      <p className="font-medium text-feedback-warning dark:text-amber-400">Your order is being reviewed</p>
+                      <p className="text-sm text-feedback-warning dark:text-amber-400/80 mt-1">
                         We&apos;ll update you within 24 hours. {order.bulk_company_name && `Order for: ${order.bulk_company_name}`}
                       </p>
                     </div>
                   )}
                   {order.approval_status === 'approved' && (
-                    <div className="p-4 bg-green-500/10 rounded-lg">
-                      <p className="font-medium text-green-400">Your order has been approved!</p>
-                      <p className="text-sm text-green-400/80 mt-1">
+                    <div className="p-4 bg-feedback-success-soft dark:bg-green-500/10 rounded-lg">
+                      <p className="font-medium text-feedback-success dark:text-green-400">Your order has been approved!</p>
+                      <p className="text-sm text-feedback-success dark:text-green-400/80 mt-1">
                         Please complete payment to confirm your order.
                       </p>
                       <Link href={`/order/success?orderId=${order.id}`} className="inline-block mt-3">
@@ -540,10 +540,10 @@ export default function OrderTrackingPage() {
                     </div>
                   )}
                   {order.approval_status === 'rejected' && (
-                    <div className="p-4 bg-red-500/10 rounded-lg">
-                      <p className="font-medium text-red-400">Order was not approved</p>
+                    <div className="p-4 bg-feedback-danger-soft dark:bg-red-500/10 rounded-lg">
+                      <p className="font-medium text-feedback-danger dark:text-red-400">Order was not approved</p>
                       {order.review_notes && (
-                        <p className="text-sm text-red-400/80 mt-1">{order.review_notes}</p>
+                        <p className="text-sm text-feedback-danger dark:text-red-400/80 mt-1">{order.review_notes}</p>
                       )}
                     </div>
                   )}

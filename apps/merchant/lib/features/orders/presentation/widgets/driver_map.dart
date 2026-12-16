@@ -33,15 +33,19 @@ class DriverMap extends StatelessWidget {
     final hasDest = destLatLng != null;
 
     if (!hasDriver && !hasDest) {
-      return const _PlaceholderMap(
+      return _PlaceholderMap(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.map_outlined, size: 40, color: AppColors.muted),
-            SizedBox(height: 8),
+            Icon(
+              Icons.map_outlined,
+              size: 40,
+              color: AppColors.of(context).muted,
+            ),
+            const SizedBox(height: 8),
             Text(
               'Map will appear when driver is assigned',
-              style: TextStyle(color: AppColors.muted),
+              style: TextStyle(color: AppColors.of(context).muted),
             ),
           ],
         ),
@@ -63,9 +67,9 @@ class DriverMap extends StatelessWidget {
           point: driverLatLng,
           width: 40,
           height: 40,
-          child: const Icon(
+          child: Icon(
             Icons.local_shipping,
-            color: AppColors.info,
+            color: AppColors.of(context).info,
             size: 32,
           ),
         ),
@@ -77,9 +81,9 @@ class DriverMap extends StatelessWidget {
           point: destLatLng,
           width: 40,
           height: 40,
-          child: const Icon(
+          child: Icon(
             Icons.location_on,
-            color: AppColors.danger,
+            color: AppColors.of(context).danger,
             size: 32,
           ),
         ),
@@ -92,7 +96,7 @@ class DriverMap extends StatelessWidget {
         Polyline(
           points: [driverLatLng, destLatLng],
           strokeWidth: 3,
-          color: AppColors.info.withValues(alpha: 0.7),
+          color: AppColors.of(context).info.withValues(alpha: 0.7),
         ),
       );
     }
@@ -131,7 +135,7 @@ class _PlaceholderMap extends StatelessWidget {
       height: 200,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface2,
+          color: AppColors.of(context).surface2,
           borderRadius: BorderRadius.circular(12),
         ),
         child: child,

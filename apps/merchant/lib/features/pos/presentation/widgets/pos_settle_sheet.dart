@@ -24,7 +24,7 @@ Future<bool> showPosSettleSheet(
     // PopScope does not block drag-to-dismiss; a collection request must only
     // be dismissed through its buttons.
     enableDrag: false,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
     ),
@@ -111,7 +111,7 @@ class _PosSettleSheetState extends State<_PosSettleSheet> {
                       Text(
                         '${target.label} · ${target.context}',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ],
@@ -165,8 +165,8 @@ class _PosSettleSheetState extends State<_PosSettleSheet> {
                       ),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(48),
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: AppColors.onAccent,
+                        backgroundColor: AppColors.of(context).accent,
+                        foregroundColor: AppColors.of(context).onAccent,
                       ),
                     ),
                   ),
@@ -187,7 +187,7 @@ class _PosSettleSheetState extends State<_PosSettleSheet> {
                   'Settles all ${target.orderCount} unpaid orders at this table.',
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -234,7 +234,7 @@ class _PosSettleSheetState extends State<_PosSettleSheet> {
                 label: const Text('Card terminal — coming soon'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(44),
-                  foregroundColor: AppColors.muted,
+                  foregroundColor: AppColors.of(context).muted,
                 ),
               ),
               const SizedBox(height: 12),
@@ -243,7 +243,7 @@ class _PosSettleSheetState extends State<_PosSettleSheet> {
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontSize: 11,
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
             ],

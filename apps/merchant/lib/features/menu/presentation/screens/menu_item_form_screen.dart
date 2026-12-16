@@ -12,6 +12,7 @@ import '../../data/menu_archive_copy.dart';
 import '../../data/menu_price.dart';
 import '../../providers/menu_providers.dart';
 import '../widgets/modifier_bindings_editor.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class MenuItemFormScreen extends ConsumerStatefulWidget {
   final MenuItemsRow? item;
@@ -184,9 +185,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to pick image: $e'),
-            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -208,9 +209,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to upload image: $e'),
-            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -234,9 +235,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
 
     if (_selectedCategoryId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a category'),
-          backgroundColor: AppColors.danger,
+        merchantErrorSnackBar(
+          context,
+          content: const Text('Please select a category'),
         ),
       );
       return;
@@ -253,12 +254,12 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
     if (!uuidRegex.hasMatch(_selectedCategoryId)) {
       debugPrint('DEBUG: _selectedCategoryId failed UUID validation!');
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        merchantErrorSnackBar(
+          context,
           content: Text(
             'Invalid category ID ("$_selectedCategoryId"). '
             'Please re-select a category and try again.',
           ),
-          backgroundColor: AppColors.danger,
         ),
       );
       return;
@@ -267,9 +268,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
     final priceCents = _parsePriceCents();
     if (priceCents == null || priceCents <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid price'),
-          backgroundColor: AppColors.danger,
+        merchantErrorSnackBar(
+          context,
+          content: const Text('Please enter a valid price'),
         ),
       );
       return;
@@ -415,7 +416,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(context).danger,
+            ),
             child: const Text('Archive'),
           ),
         ],
@@ -434,9 +437,9 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            merchantErrorSnackBar(
+              context,
               content: Text('Failed to archive item: $e'),
-              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -460,7 +463,7 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AppColors.of(context).border),
             borderRadius: BorderRadius.circular(12),
           ),
           child: ClipRRect(
@@ -522,13 +525,17 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
           errorBuilder: (context, error, stackTrace) => Container(
             width: double.infinity,
             height: 200,
-            color: AppColors.surface2,
-            child: const Column(
+            color: AppColors.of(context).surface2,
+            child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.broken_image, size: 48, color: AppColors.muted),
-                SizedBox(height: 8),
-                Text('Failed to load image'),
+                Icon(
+                  Icons.broken_image,
+                  size: 48,
+                  color: AppColors.of(context).muted,
+                ),
+                const SizedBox(height: 8),
+                const Text('Failed to load image'),
               ],
             ),
           ),
@@ -546,7 +553,7 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
               _ImageActionButton(
                 icon: Icons.delete,
                 onTap: onRemove,
-                backgroundColor: AppColors.danger,
+                backgroundColor: AppColors.of(context).danger,
               ),
             ],
           ),
@@ -561,27 +568,30 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
       child: Container(
         width: double.infinity,
         height: 160,
-        color: AppColors.surface2,
-        child: const Column(
+        color: AppColors.of(context).surface2,
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               Icons.add_photo_alternate_outlined,
               size: 48,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             Text(
               'Tap to add an image',
               style: TextStyle(
-                color: AppColors.foreground,
+                color: AppColors.of(context).foreground,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
               'Gallery or Camera',
-              style: TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(
+                color: AppColors.of(context).muted,
+                fontSize: 12,
+              ),
             ),
           ],
         ),
@@ -642,7 +652,10 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
         actions: _isEditing
             ? [
                 IconButton(
-                  icon: const Icon(Icons.delete, color: AppColors.dangerText),
+                  icon: Icon(
+                    Icons.delete,
+                    color: AppColors.of(context).dangerText,
+                  ),
                   tooltip: 'Archive Item',
                   onPressed: _confirmDelete,
                 ),
@@ -769,7 +782,7 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
               if (_grabLoadError != null) ...[
                 Text(
                   _grabLoadError!,
-                  style: const TextStyle(color: AppColors.danger),
+                  style: TextStyle(color: AppColors.of(context).danger),
                 ),
                 TextButton(
                   onPressed: _loadGrabPrice,
@@ -779,7 +792,7 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
               if (_saveError != null) ...[
                 Text(
                   _saveError!,
-                  style: const TextStyle(color: AppColors.danger),
+                  style: TextStyle(color: AppColors.of(context).danger),
                 ),
                 if (_savedItemId != null)
                   TextButton(
@@ -810,9 +823,12 @@ class _MenuItemFormScreenState extends ConsumerState<MenuItemFormScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Assign modifier groups that customers can select when ordering this item.',
-                  style: TextStyle(fontSize: 13, color: AppColors.muted),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.of(context).muted,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 ModifierBindingsEditor(
@@ -871,7 +887,7 @@ class _ImageActionButton extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(20)),
-          child: Icon(icon, color: AppColors.onAccent, size: 18),
+          child: Icon(icon, color: AppColors.of(context).onAccent, size: 18),
         ),
       ),
     );

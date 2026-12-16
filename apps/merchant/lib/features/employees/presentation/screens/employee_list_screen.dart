@@ -8,6 +8,7 @@ import '../../../../features/auth/providers/admin_auth_providers.dart';
 import '../../data/employee_repository.dart';
 import '../../providers/employee_providers.dart';
 import '../widgets/employee_list_item.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class EmployeeListScreen extends ConsumerWidget {
   const EmployeeListScreen({super.key});
@@ -131,9 +132,9 @@ class EmployeeListScreen extends ConsumerWidget {
     final state = ref.read(updateEmployeeProvider);
     if (state.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        merchantErrorSnackBar(
+          context,
           content: Text('Failed to deactivate: ${state.error}'),
-          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } else {

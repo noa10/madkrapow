@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../config/routes.dart';
 import '../../../../core/constants/roles.dart';
 import '../../../auth/providers/admin_auth_providers.dart';
+import '../../../settings/providers/appearance_provider.dart';
 
 /// Screen for the More tab.
 /// Contains promotions, staff management, settings, and sign-out.
@@ -49,12 +50,16 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
     return ListView(
       children: [
         const SizedBox(height: 32),
-        const Center(
+        Center(
           child: Column(
             children: [
-              Icon(Icons.settings, size: 48, color: AppColors.muted),
-              SizedBox(height: 8),
-              Text(
+              Icon(
+                Icons.settings,
+                size: 48,
+                color: AppColors.of(context).muted,
+              ),
+              const SizedBox(height: 8),
+              const Text(
                 'More',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
@@ -65,7 +70,7 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         // Kitchen Display
         if (canAccessKitchen) ...[
           ListTile(
-            leading: const Icon(Icons.kitchen, color: AppColors.herbText),
+            leading: Icon(Icons.kitchen, color: AppColors.of(context).herbText),
             title: const Text('Kitchen Display'),
             subtitle: const Text('View and manage kitchen orders'),
             trailing: const Icon(Icons.chevron_right),
@@ -75,9 +80,9 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         ],
         // Promotions
         ListTile(
-          leading: const Icon(
+          leading: Icon(
             Icons.local_offer_outlined,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
           title: const Text('Promotions'),
           subtitle: const Text('Manage promo codes and discounts'),
@@ -86,7 +91,7 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         ),
         const Divider(),
         ListTile(
-          leading: const Icon(Icons.bar_chart, color: AppColors.info),
+          leading: Icon(Icons.bar_chart, color: AppColors.of(context).info),
           title: const Text('Sales Reports'),
           subtitle: const Text('Revenue analytics and insights'),
           trailing: const Icon(Icons.chevron_right),
@@ -94,14 +99,22 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         ),
         const Divider(),
         ListTile(
-          leading: const Icon(
+          leading: Icon(
             Icons.notifications_outlined,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
           title: const Text('Notification Settings'),
           subtitle: const Text('Order alerts, sound and vibration'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => context.go(AppRoutes.notificationSettings),
+        ),
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Appearance'),
+          subtitle: Text(ref.watch(merchantAppearanceProvider).label),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.push(AppRoutes.appearance),
         ),
         const Divider(),
         if (canManageStaff) ...[
@@ -116,12 +129,14 @@ class _PlaceholderMoreScreenState extends ConsumerState<PlaceholderMoreScreen> {
         ],
         if (isAdmin) ...[
           ListTile(
-            leading: const Icon(
+            leading: Icon(
               Icons.settings_outlined,
-              color: AppColors.accent,
+              color: AppColors.of(context).accent,
             ),
             title: const Text('Settings'),
-            subtitle: const Text('Store hours, notice bar and printer settings'),
+            subtitle: const Text(
+              'Store hours, notice bar and printer settings',
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(AppRoutes.settings),
           ),

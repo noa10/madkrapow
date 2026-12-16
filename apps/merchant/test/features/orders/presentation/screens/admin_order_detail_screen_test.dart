@@ -24,6 +24,8 @@ import 'package:madkrapow_merchant/generated/tables/orders.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 const orderId = 'ef72d60e-9e92-4b0a-a0a9-cd3b4095780a';
 const deviceId = 'abcdefghijklmnopqrstuvwx';
 
@@ -159,6 +161,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          theme: merchantFixtureTheme,
           home: home ?? const AdminOrderDetailScreen(orderId: orderId),
         ),
       ),
@@ -166,12 +169,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('prints the fetched receipt once and prevents duplicate taps', (
+  testUITheme('prints the fetched receipt once and prevents duplicate taps', (
     tester,
   ) async {
     final response = Completer<Map<String, dynamic>>();
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) => response.future);
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -201,18 +207,24 @@ void main() {
     response.complete({'html': '<p>Receipt</p>'});
     await tester.pumpAndSettle();
     verify(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).called(1);
     expect(calls.single.method, 'printReceipt');
     expect(calls.single.arguments, {'html': '<p>Receipt</p>'});
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('reports invalid receipt response without opening print dialog', (
+  testUITheme('reports invalid receipt response without opening print dialog', (
     tester,
   ) async {
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) async => {'html': ''});
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -232,11 +244,14 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('authentication failure explains access and permits retry', (
+  testUITheme('authentication failure explains access and permits retry', (
     tester,
   ) async {
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenThrow(const AuthRequiredException('expired'));
     final acknowledger = OrderViewAcknowledger.withRpc(
       (_, _) async => true,
@@ -252,16 +267,22 @@ void main() {
     await tester.tap(find.byTooltip('Print receipt'));
     await tester.pumpAndSettle();
     verify(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).called(2);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('print dialog failure is reported and allows retry', (
+  testUITheme('print dialog failure is reported and allows retry', (
     tester,
   ) async {
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) async => {'html': '<p>Receipt</p>'});
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(printChannel, (_) async {
@@ -289,12 +310,15 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('does not open print dialog after screen disposal', (
+  testUITheme('does not open print dialog after screen disposal', (
     tester,
   ) async {
     final response = Completer<Map<String, dynamic>>();
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) => response.future);
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -316,7 +340,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('prints ESC/POS bytes directly when a printer is configured', (
+  testUITheme('prints ESC/POS bytes directly when a printer is configured', (
     tester,
   ) async {
     final printer = FakeEscPosPrinter();
@@ -358,7 +382,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('prints the kitchen docket when the docket action is tapped', (
+  testUITheme('prints the kitchen docket when the docket action is tapped', (
     tester,
   ) async {
     final printer = FakeEscPosPrinter();
@@ -393,7 +417,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('offers the system dialog when the printer is unreachable', (
+  testUITheme('offers the system dialog when the printer is unreachable', (
     tester,
   ) async {
     final printer = FakeEscPosPrinter(
@@ -407,7 +431,10 @@ void main() {
       },
     );
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) async => {'html': '<p>Receipt</p>'});
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -440,14 +467,17 @@ void main() {
     await tester.pumpAndSettle();
 
     verify(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).called(1);
     expect(calls.single.method, 'printReceipt');
     expect(calls.single.arguments, {'html': '<p>Receipt</p>'});
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a denied order explains access instead of asking for a retry', (
+  testUITheme('a denied order explains access instead of asking for a retry', (
     tester,
   ) async {
     when(
@@ -471,7 +501,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('the system-dialog fallback is safe after the screen is closed', (
+  testUITheme('the system-dialog fallback is safe after the screen is closed', (
     tester,
   ) async {
     final printer = FakeEscPosPrinter(
@@ -483,7 +513,10 @@ void main() {
       },
     );
     when(
-      () => api.post('/print/jobs/receipt-document', {'order_id': orderId, 'type': 'receipt'}),
+      () => api.post('/print/jobs/receipt-document', {
+        'order_id': orderId,
+        'type': 'receipt',
+      }),
     ).thenAnswer((_) async => {'html': '<p>Receipt</p>'});
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -522,7 +555,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('acknowledges the opened order after the first frame', (
+  testUITheme('acknowledges the opened order after the first frame', (
     tester,
   ) async {
     final calls = <(String, Map<String, dynamic>)>[];
@@ -545,7 +578,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('retries the acknowledgement when the app resumes', (
+  testUITheme('retries the acknowledgement when the app resumes', (
     tester,
   ) async {
     var fail = true;
@@ -572,7 +605,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('does not acknowledge while another route covers the order', (
+  testUITheme('does not acknowledge while another route covers the order', (
     tester,
   ) async {
     var calls = 0;

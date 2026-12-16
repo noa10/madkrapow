@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../core/widgets/async_value_widget.dart';
 import '../../../../generated/tables/customer_addresses.dart';
 import '../../data/profile_repository.dart';
@@ -30,10 +31,9 @@ class AddressManagementScreen extends ConsumerWidget {
                   Icon(
                     Icons.location_off_outlined,
                     size: 64,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.3),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -44,11 +44,8 @@ class AddressManagementScreen extends ConsumerWidget {
                   Text(
                     'Tap + to add your first address',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.6),
-                        ),
+                      color: Theme.of(context).supportingText(darkAlpha: 0.6),
+                    ),
                   ),
                 ],
               ),
@@ -64,9 +61,7 @@ class AddressManagementScreen extends ConsumerWidget {
                 margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
                   leading: Icon(
-                    address.isDefault
-                        ? Icons.star
-                        : Icons.location_on_outlined,
+                    address.isDefault ? Icons.star : Icons.location_on_outlined,
                     color: address.isDefault
                         ? Theme.of(context).colorScheme.primary
                         : null,
@@ -78,17 +73,19 @@ class AddressManagementScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: 0.1),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             'Default',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
                           ),
@@ -119,7 +116,8 @@ class AddressManagementScreen extends ConsumerWidget {
                         ),
                       IconButton(
                         icon: const Icon(Icons.edit_outlined, size: 20),
-                        onPressed: () => _showEditAddressDialog(context, ref, address),
+                        onPressed: () =>
+                            _showEditAddressDialog(context, ref, address),
                       ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline, size: 20),
@@ -129,7 +127,8 @@ class AddressManagementScreen extends ConsumerWidget {
                             builder: (ctx) => AlertDialog(
                               title: const Text('Delete Address'),
                               content: const Text(
-                                  'Are you sure you want to delete this address?'),
+                                'Are you sure you want to delete this address?',
+                              ),
                               actions: [
                                 TextButton(
                                   onPressed: () => Navigator.pop(ctx, false),
@@ -161,13 +160,23 @@ class AddressManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditAddressDialog(BuildContext context, WidgetRef ref, CustomerAddressesRow address) {
+  void _showEditAddressDialog(
+    BuildContext context,
+    WidgetRef ref,
+    CustomerAddressesRow address,
+  ) {
     final labelController = TextEditingController(text: address.label ?? '');
-    final address1Controller = TextEditingController(text: address.addressLine1);
-    final address2Controller = TextEditingController(text: address.addressLine2 ?? '');
+    final address1Controller = TextEditingController(
+      text: address.addressLine1,
+    );
+    final address2Controller = TextEditingController(
+      text: address.addressLine2 ?? '',
+    );
     final cityController = TextEditingController(text: address.city);
     final stateController = TextEditingController(text: address.state);
-    final postalCodeController = TextEditingController(text: address.postalCode);
+    final postalCodeController = TextEditingController(
+      text: address.postalCode,
+    );
     final formKey = GlobalKey<FormState>();
 
     showDialog(
@@ -189,14 +198,18 @@ class AddressManagementScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: address1Controller,
-                  decoration: const InputDecoration(labelText: 'Address Line 1'),
+                  decoration: const InputDecoration(
+                    labelText: 'Address Line 1',
+                  ),
                   validator: (v) =>
                       v?.trim().isEmpty ?? true ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: address2Controller,
-                  decoration: const InputDecoration(labelText: 'Address Line 2'),
+                  decoration: const InputDecoration(
+                    labelText: 'Address Line 2',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -204,7 +217,9 @@ class AddressManagementScreen extends ConsumerWidget {
                     Expanded(
                       child: TextFormField(
                         controller: postalCodeController,
-                        decoration: const InputDecoration(labelText: 'Postal Code'),
+                        decoration: const InputDecoration(
+                          labelText: 'Postal Code',
+                        ),
                         validator: (v) =>
                             v?.trim().isEmpty ?? true ? 'Required' : null,
                       ),
@@ -240,21 +255,20 @@ class AddressManagementScreen extends ConsumerWidget {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
-              await ref.read(profileRepositoryProvider).updateAddress(
-                address.id,
-                {
-                  'label': labelController.text.trim().isNotEmpty
-                      ? labelController.text.trim()
-                      : null,
-                  'address_line1': address1Controller.text.trim(),
-                  'address_line2': address2Controller.text.trim().isNotEmpty
-                      ? address2Controller.text.trim()
-                      : null,
-                  'city': cityController.text.trim(),
-                  'state': stateController.text.trim(),
-                  'postal_code': postalCodeController.text.trim(),
-                },
-              );
+              await ref
+                  .read(profileRepositoryProvider)
+                  .updateAddress(address.id, {
+                    'label': labelController.text.trim().isNotEmpty
+                        ? labelController.text.trim()
+                        : null,
+                    'address_line1': address1Controller.text.trim(),
+                    'address_line2': address2Controller.text.trim().isNotEmpty
+                        ? address2Controller.text.trim()
+                        : null,
+                    'city': cityController.text.trim(),
+                    'state': stateController.text.trim(),
+                    'postal_code': postalCodeController.text.trim(),
+                  });
 
               ref.invalidate(profileProvider);
               if (ctx.mounted) Navigator.pop(ctx);
@@ -294,14 +308,18 @@ class AddressManagementScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: address1Controller,
-                  decoration: const InputDecoration(labelText: 'Address Line 1'),
+                  decoration: const InputDecoration(
+                    labelText: 'Address Line 1',
+                  ),
                   validator: (v) =>
                       v?.trim().isEmpty ?? true ? 'Required' : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: address2Controller,
-                  decoration: const InputDecoration(labelText: 'Address Line 2'),
+                  decoration: const InputDecoration(
+                    labelText: 'Address Line 2',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -309,7 +327,9 @@ class AddressManagementScreen extends ConsumerWidget {
                     Expanded(
                       child: TextFormField(
                         controller: postalCodeController,
-                        decoration: const InputDecoration(labelText: 'Postal Code'),
+                        decoration: const InputDecoration(
+                          labelText: 'Postal Code',
+                        ),
                         validator: (v) =>
                             v?.trim().isEmpty ?? true ? 'Required' : null,
                       ),

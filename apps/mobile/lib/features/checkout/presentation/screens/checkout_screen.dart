@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../config/routes.dart';
 import '../../../../core/providers/supabase_provider.dart';
 import '../../../../core/utils/auth_exceptions.dart';
@@ -472,21 +473,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.successSoft,
+                        color: AppColors.of(context).successSoft,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.check_circle,
-                            color: AppColors.herbText,
+                            color: AppColors.of(context).herbText,
                             size: 20,
                           ),
                           SizedBox(width: 8),
                           Text(
                             'Verification email sent!',
-                            style: TextStyle(color: AppColors.herbText),
+                            style: TextStyle(
+                              color: AppColors.of(context).herbText,
+                            ),
                           ),
                         ],
                       ),
@@ -496,7 +499,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   if (_errorText != null) ...[
                     Text(
                       _errorText!,
-                      style: const TextStyle(color: AppColors.dangerText),
+                      style: TextStyle(color: AppColors.of(context).dangerText),
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -565,9 +568,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final storeHours = storeSettingsAsync.value == null
         ? null
         : parseOperatingHours(
-            Map<String, dynamic>.from(
-              storeSettingsAsync.value!.operatingHours,
-            ),
+            Map<String, dynamic>.from(storeSettingsAsync.value!.operatingHours),
           );
     String? storeClosedDetail;
     if (storeClosed) {
@@ -604,9 +605,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     } else if (!isDelivery && !pickupEnabled && deliveryEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ref.read(checkoutProvider.notifier).setDeliveryType(
-          DeliveryType.delivery,
-        );
+        ref
+            .read(checkoutProvider.notifier)
+            .setDeliveryType(DeliveryType.delivery);
         if (checkout.deliveryAddress != null) _fetchDeliveryQuote();
       });
     }
@@ -633,7 +634,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.15),
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.amber.withValues(alpha: 0.15)
+                        : AppColors.of(context).warningSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
@@ -813,7 +816,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             Text(
                               formatPrice(item.lineTotalCents),
                               style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: AppColors.emberText),
+                                  ?.copyWith(
+                                    color: AppColors.of(context).emberText,
+                                  ),
                             ),
                             Text(
                               formatPrice(item.originalLineTotalCents),
@@ -851,7 +856,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const Expanded(child: Text('Menu Promo Savings')),
                     Text(
                       '-${formatPrice(ref.read(cartProvider.notifier).originalSubtotalCents - subtotal)}',
-                      style: const TextStyle(color: AppColors.herbText),
+                      style: TextStyle(color: AppColors.of(context).herbText),
                     ),
                   ],
                 ),
@@ -878,7 +883,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     const Expanded(child: Text('Promo Discount')),
                     Text(
                       '-${formatPrice(discountTotal)}',
-                      style: const TextStyle(color: AppColors.herbText),
+                      style: TextStyle(color: AppColors.of(context).herbText),
                     ),
                   ],
                 ),
@@ -909,7 +914,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     formatPrice(total),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.emberText,
+                      color: AppColors.of(context).emberText,
                     ),
                   ),
                 ],
@@ -1046,9 +1051,7 @@ class _ContactSectionState extends State<_ContactSection> {
                 child: Text(
                   'or',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: Theme.of(context).supportingText(darkAlpha: 0.5),
                   ),
                 ),
               ),
@@ -1250,9 +1253,7 @@ class _AddressSectionState extends State<_AddressSection> {
                 child: Text(
                   'or',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: Theme.of(context).supportingText(darkAlpha: 0.5),
                   ),
                 ),
               ),

@@ -26,8 +26,8 @@ const statCards = [
   {
     title: "Total Spent",
     icon: DollarSign,
-    color: "text-emerald-400",
-    bgColor: "bg-emerald-400/10",
+    color: "text-feedback-success dark:text-emerald-400",
+    bgColor: "bg-feedback-success-soft dark:bg-emerald-400/10",
     getValue: (orders: DashboardStatsProps["orders"]) =>
       orders.reduce((sum, o) => sum + (o.total_cents || 0), 0),
     format: (v: number) => `RM ${(v / 100).toFixed(2)}`,
@@ -35,8 +35,8 @@ const statCards = [
   {
     title: "Active Orders",
     icon: Clock,
-    color: "text-blue-400",
-    bgColor: "bg-blue-400/10",
+    color: "text-feedback-info dark:text-blue-400",
+    bgColor: "bg-feedback-info-soft dark:bg-blue-400/10",
     getValue: (orders: DashboardStatsProps["orders"]) =>
       orders.filter((o) => ACTIVE_STATUSES.includes(o.status)).length,
     format: (v: number) => v.toString(),
@@ -44,8 +44,8 @@ const statCards = [
   {
     title: "Completed",
     icon: TrendingUp,
-    color: "text-teal-400",
-    bgColor: "bg-teal-400/10",
+    color: "text-feedback-success dark:text-teal-400",
+    bgColor: "bg-feedback-success-soft dark:bg-teal-400/10",
     getValue: (orders: DashboardStatsProps["orders"]) =>
       orders.filter((o) => o.status === "picked_up" || o.status === "delivered" || o.status === "cancelled").length,
     format: (v: number) => v.toString(),
@@ -61,7 +61,7 @@ export function DashboardStats({ orders }: DashboardStatsProps) {
         return (
           <div
             key={stat.title}
-            className="group relative overflow-hidden rounded-xl border border-white/8 bg-card/60 p-4 sm:p-5 backdrop-blur-sm transition-all duration-300 hover:border-gold/20 hover:bg-card"
+            className="group relative overflow-hidden rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-4 sm:p-5 backdrop-blur-sm transition-all duration-300 hover:border-gold/20 hover:bg-card"
             style={{ animationDelay: `${i * 60}ms` }}
           >
             <div className={`absolute right-0 top-0 h-16 w-16 translate-x-4 -translate-y-4 rounded-full ${stat.bgColor} opacity-50 blur-2xl transition-opacity group-hover:opacity-75`} />

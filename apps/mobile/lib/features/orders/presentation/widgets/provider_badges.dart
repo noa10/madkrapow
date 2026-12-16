@@ -114,29 +114,39 @@ IconData deliveryIcon(DeliveryProvider p) {
   }
 }
 
-Color paymentColor(PaymentProvider p) {
+Color paymentColor(
+  PaymentProvider p, {
+  Brightness brightness = Brightness.dark,
+}) {
+  final colors = AppColors.forBrightness(brightness);
   switch (p) {
     case PaymentProvider.stripe:
-      return const Color(0xFFA78BFA);
+      return brightness == Brightness.dark
+          ? const Color(0xFFA78BFA)
+          : const Color(0xFF5F3CA6);
     case PaymentProvider.billplz:
-      return AppColors.info;
+      return colors.info;
     case PaymentProvider.cash:
-      return AppColors.herbText;
+      return colors.herbText;
     case PaymentProvider.pending:
-      return AppColors.sesame;
+      return colors.sesame;
   }
 }
 
-Color deliveryColor(DeliveryProvider p) {
+Color deliveryColor(
+  DeliveryProvider p, {
+  Brightness brightness = Brightness.dark,
+}) {
+  final colors = AppColors.forBrightness(brightness);
   switch (p) {
     case DeliveryProvider.lalamove:
-      return AppColors.emberText;
+      return colors.emberText;
     case DeliveryProvider.selfPickup:
-      return AppColors.info;
+      return colors.info;
     case DeliveryProvider.inHouse:
-      return AppColors.success;
+      return colors.success;
     case DeliveryProvider.pending:
-      return AppColors.muted;
+      return colors.muted;
   }
 }
 
@@ -160,6 +170,7 @@ class ProviderBadges extends StatelessWidget {
   Widget build(BuildContext context) {
     final payment = paymentProviderFor(data);
     final delivery = deliveryProviderFor(data);
+    final brightness = Theme.of(context).brightness;
 
     return Wrap(
       spacing: 6,
@@ -168,7 +179,7 @@ class ProviderBadges extends StatelessWidget {
         _Pill(
           icon: paymentIcon(payment),
           label: paymentLabel(payment),
-          color: paymentColor(payment),
+          color: paymentColor(payment, brightness: brightness),
           dense: dense,
           showLabel: showLabels,
           semanticPrefix: 'Payment',
@@ -176,7 +187,7 @@ class ProviderBadges extends StatelessWidget {
         _Pill(
           icon: deliveryIcon(delivery),
           label: deliveryLabel(delivery),
-          color: deliveryColor(delivery),
+          color: deliveryColor(delivery, brightness: brightness),
           dense: dense,
           showLabel: showLabels,
           semanticPrefix: 'Delivery',

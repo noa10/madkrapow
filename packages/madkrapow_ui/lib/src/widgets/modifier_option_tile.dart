@@ -45,6 +45,7 @@ class ModifierGroupHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
     final theme = Theme.of(context);
     final disabledColor = theme.colorScheme.onSurface.withValues(alpha: 0.4);
 
@@ -53,7 +54,7 @@ class ModifierGroupHeader extends StatelessWidget {
         Icon(
           iconFor(name),
           size: 16,
-          color: enabled ? AppColors.ember : disabledColor,
+          color: enabled ? palette.ember : disabledColor,
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -70,7 +71,7 @@ class ModifierGroupHeader extends StatelessWidget {
           style: theme.textTheme.bodySmall?.copyWith(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: enabled ? AppColors.muted : disabledColor,
+            color: enabled ? palette.muted : disabledColor,
           ),
         ),
       ],
@@ -129,24 +130,25 @@ class ModifierOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
     final textColor = enabled
-        ? AppColors.foreground
-        : AppColors.foreground.withValues(alpha: 0.4);
+        ? palette.foreground
+        : palette.foreground.withValues(alpha: 0.4);
     final highlighted = selected && enabled;
     final deltaColor = enabled
-        ? AppColors.sesame
-        : AppColors.muted.withValues(alpha: 0.5);
+        ? palette.sesame
+        : palette.muted.withValues(alpha: 0.5);
 
     return Semantics(
       checked: selected,
       enabled: enabled,
       inMutuallyExclusiveGroup: singleChoice,
       child: Material(
-        color: highlighted ? AppColors.accentSoft : AppColors.surface2,
+        color: highlighted ? palette.accentSoft : palette.surface2,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
           side: BorderSide(
-            color: highlighted ? AppColors.accent : AppColors.border,
+            color: highlighted ? palette.accent : palette.border,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -170,8 +172,8 @@ class ModifierOptionTile extends StatelessWidget {
                               : Icons.check_box_outline_blank),
                     size: 19,
                     color: highlighted
-                        ? AppColors.accent
-                        : (enabled ? AppColors.muted : textColor),
+                        ? palette.accent
+                        : (enabled ? palette.muted : textColor),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

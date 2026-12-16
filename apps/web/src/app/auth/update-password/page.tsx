@@ -83,12 +83,12 @@ export default function UpdatePasswordPage() {
     if (pwd.match(/[^a-zA-Z0-9]/)) score++
 
     const strengthMap = [
-      { label: 'Too weak', color: 'bg-red-500' },
-      { label: 'Weak', color: 'bg-orange-500' },
-      { label: 'Fair', color: 'bg-yellow-500' },
-      { label: 'Good', color: 'bg-blue-500' },
-      { label: 'Strong', color: 'bg-green-500' },
-      { label: 'Very strong', color: 'bg-green-600' },
+      { label: 'Too weak', color: 'bg-feedback-danger dark:bg-red-500' },
+      { label: 'Weak', color: 'bg-feedback-warning dark:bg-orange-500' },
+      { label: 'Fair', color: 'bg-feedback-warning dark:bg-yellow-500' },
+      { label: 'Good', color: 'bg-feedback-info dark:bg-blue-500' },
+      { label: 'Strong', color: 'bg-feedback-success dark:bg-green-500' },
+      { label: 'Very strong', color: 'bg-feedback-success dark:bg-green-600' },
     ]
 
     return { score, ...strengthMap[score] }
@@ -133,13 +133,13 @@ export default function UpdatePasswordPage() {
 
   if (!isValidLink) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8 text-center">
-          <div className="mx-auto w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mb-4">
-            <Lock className="w-8 h-8 text-red-600" />
+      <div className="min-h-screen flex items-center justify-center bg-background dark:bg-gray-50 p-4">
+        <div className="max-w-md w-full bg-card dark:bg-white rounded-lg shadow-lg p-8 text-center">
+          <div className="mx-auto w-16 h-16 bg-feedback-danger-soft dark:bg-red-100 rounded-full flex items-center justify-center mb-4">
+            <Lock className="w-8 h-8 text-feedback-danger dark:text-red-600" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">Link Expired</h1>
-          <p className="text-gray-600 mb-6">{error}</p>
+          <h1 className="text-2xl font-bold text-foreground dark:text-gray-900 mb-4">Link Expired</h1>
+          <p className="text-muted-foreground dark:text-gray-600 mb-6">{error}</p>
           <a
             href="/auth/reset-password"
             className="inline-flex items-center justify-center h-10 px-4 rounded-md bg-primary text-primary-foreground font-medium hover:bg-primary/90"
@@ -154,14 +154,14 @@ export default function UpdatePasswordPage() {
 
   if (isSuccess) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
+      <div className="min-h-screen flex items-center justify-center bg-background dark:bg-gray-50 p-4">
+        <div className="max-w-md w-full bg-card dark:bg-white rounded-lg shadow-lg p-8">
           <div className="text-center">
-            <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-              <CheckCircle className="w-8 h-8 text-green-600" />
+            <div className="mx-auto w-16 h-16 bg-feedback-success-soft dark:bg-green-100 rounded-full flex items-center justify-center mb-4">
+              <CheckCircle className="w-8 h-8 text-feedback-success dark:text-green-600" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Password updated!</h1>
-            <p className="text-gray-600 mb-6">
+            <h1 className="text-2xl font-bold text-foreground dark:text-gray-900 mb-2">Password updated!</h1>
+            <p className="text-muted-foreground dark:text-gray-600 mb-6">
               Your password has been successfully reset. You can now sign in with your new password.
             </p>
             <a
@@ -177,12 +177,12 @@ export default function UpdatePasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
+    <div className="min-h-screen flex items-center justify-center bg-background dark:bg-gray-50 p-4">
+      <div className="max-w-md w-full bg-card dark:bg-white rounded-lg shadow-lg p-8">
         <div className="mb-6">
           <a
             href="/auth"
-            className="inline-flex items-center text-sm text-gray-600 hover:text-gray-900"
+            className="inline-flex items-center text-sm text-muted-foreground dark:text-gray-600 hover:text-foreground dark:hover:text-gray-900"
           >
             <ArrowLeft className="w-4 h-4 mr-1" />
             Back to sign in
@@ -193,8 +193,8 @@ export default function UpdatePasswordPage() {
           <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
             <Lock className="w-8 h-8 text-primary" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Set new password</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-foreground dark:text-gray-900 mb-2">Set new password</h1>
+          <p className="text-muted-foreground dark:text-gray-600">
             Enter your new password below.
           </p>
         </div>
@@ -219,7 +219,7 @@ export default function UpdatePasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground dark:text-gray-500 hover:text-foreground dark:hover:text-gray-700"
                 tabIndex={-1}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -234,21 +234,21 @@ export default function UpdatePasswordPage() {
                     <div
                       key={level}
                       className={`flex-1 rounded-full transition-colors ${
-                        passwordStrength.score >= level ? passwordStrength.color : 'bg-gray-200'
+                        passwordStrength.score >= level ? passwordStrength.color : 'bg-surface-2 dark:bg-gray-200'
                       }`}
                     />
                   ))}
                 </div>
                 <p className={`text-xs ${
-                  passwordStrength.score <= 2 ? 'text-red-600' : 
-                  passwordStrength.score <= 3 ? 'text-yellow-600' : 'text-green-600'
+                  passwordStrength.score <= 2 ? 'text-feedback-danger dark:text-red-600' :
+                  passwordStrength.score <= 3 ? 'text-feedback-warning dark:text-yellow-600' : 'text-feedback-success dark:text-green-600'
                 }`}>
                   {passwordStrength.label}
                 </p>
               </div>
             )}
             
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground dark:text-gray-500">
               Must be at least 8 characters with uppercase, lowercase, number, and special character
             </p>
           </div>
@@ -272,7 +272,7 @@ export default function UpdatePasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground dark:text-gray-500 hover:text-foreground dark:hover:text-gray-700"
                 tabIndex={-1}
               >
                 {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -280,7 +280,7 @@ export default function UpdatePasswordPage() {
             </div>
             
             {confirmPassword && password !== confirmPassword && (
-              <p className="text-xs text-red-600">Passwords do not match</p>
+              <p className="text-xs text-feedback-danger dark:text-red-600">Passwords do not match</p>
             )}
           </div>
 

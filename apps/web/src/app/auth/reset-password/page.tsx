@@ -73,14 +73,14 @@ export default function ResetPasswordPage() {
 
   if (isSent) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
+      <div className="min-h-screen flex items-center justify-center bg-background dark:bg-gray-50 p-4">
+        <div className="max-w-md w-full bg-card dark:bg-white rounded-lg shadow-lg p-8">
           <div className="text-center">
-            <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-              <CheckCircle className="w-8 h-8 text-green-600" />
+            <div className="mx-auto w-16 h-16 bg-feedback-success-soft dark:bg-green-100 rounded-full flex items-center justify-center mb-4">
+              <CheckCircle className="w-8 h-8 text-feedback-success dark:text-green-600" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Check your email</h1>
-            <p className="text-gray-600 mb-6">
+            <h1 className="text-2xl font-bold text-foreground dark:text-gray-900 mb-2">Check your email</h1>
+            <p className="text-muted-foreground dark:text-gray-600 mb-6">
               We&apos;ve sent a password reset link to <strong>{email}</strong>. 
               Check your inbox and follow the instructions to reset your password.
             </p>
@@ -98,12 +98,12 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-      <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
+    <div className="min-h-screen flex items-center justify-center bg-background dark:bg-gray-50 p-4">
+      <div className="max-w-md w-full bg-card dark:bg-white rounded-lg shadow-lg p-8">
         <div className="mb-6">
           <a
             href="/auth"
-            className="inline-flex items-center text-sm text-gray-600 hover:text-gray-900"
+            className="inline-flex items-center text-sm text-muted-foreground dark:text-gray-600 hover:text-foreground dark:hover:text-gray-900"
           >
             <ArrowLeft className="w-4 h-4 mr-1" />
             Back to sign in
@@ -114,8 +114,8 @@ export default function ResetPasswordPage() {
           <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
             <Mail className="w-8 h-8 text-primary" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Reset your password</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold text-foreground dark:text-gray-900 mb-2">Reset your password</h1>
+          <p className="text-muted-foreground dark:text-gray-600">
             Enter your email address and we&apos;ll send you a link to reset your password.
           </p>
         </div>

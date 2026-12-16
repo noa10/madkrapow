@@ -51,21 +51,21 @@ class _PosTableCardState extends State<PosTableCard> {
     final closeReason = closeBlockedMessage(summary.closeBlockReason);
 
     final borderColor = summary.hasUnpaid
-        ? AppColors.warning.withValues(alpha: 0.5)
+        ? AppColors.of(context).warning.withValues(alpha: 0.5)
         : summary.isOccupied
-        ? AppColors.accent.withValues(alpha: 0.4)
-        : AppColors.border;
+        ? AppColors.of(context).accent.withValues(alpha: 0.4)
+        : AppColors.of(context).border;
     final cardColor = summary.hasUnpaid
         ? Color.alphaBlend(
-            AppColors.warning.withValues(alpha: 0.06),
-            AppColors.surface,
+            AppColors.of(context).warning.withValues(alpha: 0.06),
+            AppColors.of(context).surface,
           )
         : summary.isOccupied
         ? Color.alphaBlend(
-            AppColors.accent.withValues(alpha: 0.05),
-            AppColors.surface,
+            AppColors.of(context).accent.withValues(alpha: 0.05),
+            AppColors.of(context).surface,
           )
-        : AppColors.surface;
+        : AppColors.of(context).surface;
 
     return AppCard(
       padding: const EdgeInsets.all(12),
@@ -95,7 +95,7 @@ class _PosTableCardState extends State<PosTableCard> {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -109,15 +109,15 @@ class _PosTableCardState extends State<PosTableCard> {
                     ? 'Occupied'
                     : 'Free',
                 background: summary.hasUnpaid
-                    ? AppColors.warning
+                    ? AppColors.of(context).warning
                     : summary.isOccupied
-                    ? AppColors.accent
-                    : AppColors.surface3,
+                    ? AppColors.of(context).accent
+                    : AppColors.of(context).surface3,
                 foreground: summary.hasUnpaid
-                    ? AppColors.background
+                    ? AppColors.of(context).background
                     : summary.isOccupied
-                    ? AppColors.onAccent
-                    : AppColors.muted,
+                    ? AppColors.of(context).onAccent
+                    : AppColors.of(context).muted,
               ),
             ],
           ),
@@ -132,7 +132,7 @@ class _PosTableCardState extends State<PosTableCard> {
                     '${summary.pax != null ? ' · ${summary.pax} pax' : ''}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       fontSize: 11,
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                   ),
                 ),
@@ -140,7 +140,7 @@ class _PosTableCardState extends State<PosTableCard> {
                   formatPrice(summary.totalCents),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: AppColors.foreground,
+                    color: AppColors.of(context).foreground,
                   ),
                 ),
               ],
@@ -176,8 +176,8 @@ class _PosTableCardState extends State<PosTableCard> {
                 ),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(36),
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: AppColors.onAccent,
+                  backgroundColor: AppColors.of(context).accent,
+                  foregroundColor: AppColors.of(context).onAccent,
                 ),
               ),
             ],
@@ -200,7 +200,7 @@ class _PosTableCardState extends State<PosTableCard> {
               child: Text(
                 'Table is free.',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
             ),
@@ -236,13 +236,13 @@ class _PosTableCardState extends State<PosTableCard> {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(36),
                       backgroundColor: summary.canClose
-                          ? AppColors.accent
-                          : AppColors.surface3,
+                          ? AppColors.of(context).accent
+                          : AppColors.of(context).surface3,
                       foregroundColor: summary.canClose
-                          ? AppColors.onAccent
-                          : AppColors.muted,
-                      disabledBackgroundColor: AppColors.surface3,
-                      disabledForegroundColor: AppColors.muted,
+                          ? AppColors.of(context).onAccent
+                          : AppColors.of(context).muted,
+                      disabledBackgroundColor: AppColors.of(context).surface3,
+                      disabledForegroundColor: AppColors.of(context).muted,
                       textStyle: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -282,8 +282,8 @@ class _OrderRow extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: const BoxDecoration(
-        color: AppColors.surface2,
+      decoration: BoxDecoration(
+        color: AppColors.of(context).surface2,
         borderRadius: AppRadii.smRadius,
       ),
       child: Column(
@@ -302,19 +302,19 @@ class _OrderRow extends StatelessWidget {
                             order.code,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.foreground,
+                              color: AppColors.of(context).foreground,
                             ),
                           ),
                         ),
                         const SizedBox(width: 6),
                         if (order.isPending)
-                          const PosStatePill(
+                          PosStatePill(
                             label: 'Unpaid',
-                            background: AppColors.sesameSoft,
-                            foreground: AppColors.sesame,
+                            background: AppColors.of(context).sesameSoft,
+                            foreground: AppColors.of(context).sesame,
                           )
                         else
                           StatusPill(status: order.status, dense: true),
@@ -326,7 +326,7 @@ class _OrderRow extends StatelessWidget {
                       '${posAgeMinutes(order.createdAt, now)} min',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: 10,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -347,7 +347,7 @@ class _OrderRow extends StatelessWidget {
                 IconButton(
                   onPressed: busy ? null : onVoid,
                   icon: const Icon(Icons.block, size: 16),
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                   tooltip: 'Void this unpaid order',
                   visualDensity: VisualDensity.compact,
                   constraints: const BoxConstraints(
@@ -385,9 +385,10 @@ class _OrderItems extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6),
         child: Text(
           'No item detail recorded.',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(fontSize: 10, color: AppColors.muted),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 10,
+            color: AppColors.of(context).muted,
+          ),
         ),
       );
     }
@@ -395,8 +396,8 @@ class _OrderItems extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.only(top: 6),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.of(context).border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -413,19 +414,19 @@ class _OrderItems extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${item.quantity}× ${item.name}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             height: 1.35,
-                            color: AppColors.foreground,
+                            color: AppColors.of(context).foreground,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         formatPrice(item.lineTotalCents),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ],
@@ -436,10 +437,10 @@ class _OrderItems extends StatelessWidget {
                       child: Text(
                         '+ ${modifier.name}'
                         '${modifier.priceDeltaCents > 0 ? ' (+${formatPrice(modifier.priceDeltaCents)})' : ''}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           height: 1.35,
-                          color: AppColors.sesame,
+                          color: AppColors.of(context).sesame,
                         ),
                       ),
                     ),
@@ -448,11 +449,11 @@ class _OrderItems extends StatelessWidget {
                       padding: const EdgeInsets.only(left: 14),
                       child: Text(
                         '“${item.notes}”',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           height: 1.35,
                           fontStyle: FontStyle.italic,
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ),

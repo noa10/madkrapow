@@ -104,13 +104,17 @@ class _StepTile extends StatelessWidget {
                   ),
                   child: Center(
                     child: isCompleted
-                        ? const Icon(
+                        ? Icon(
                             Icons.check,
                             size: 16,
-                            color: AppColors.onAccent,
+                            color: AppColors.of(context).onAccent,
                           )
                         : isCurrent
-                        ? Icon(icon, size: 14, color: AppColors.onAccent)
+                        ? Icon(
+                            icon,
+                            size: 14,
+                            color: AppColors.of(context).onAccent,
+                          )
                         : Icon(
                             icon,
                             size: 14,

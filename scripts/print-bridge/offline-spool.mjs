@@ -29,6 +29,9 @@ export function parseOfflineJob(body) {
   if (body.order_note !== undefined && (typeof body.order_note !== 'string' || body.order_note.length > 500)) {
     throw new OfflineInputError('Invalid order instructions')
   }
+  if (body.include_cutlery !== undefined && typeof body.include_cutlery !== 'boolean') {
+    throw new OfflineInputError('Invalid cutlery selection')
+  }
   const orderNote = body.order_note?.trim()
   if ((reprint !== undefined && typeof reprint !== 'boolean') ||
     (reprint === true && (typeof recovery_id !== 'string' || !UUID.test(recovery_id))) ||
@@ -40,7 +43,8 @@ export function parseOfflineJob(body) {
     type,
     occurred_at: new Date(occurred_at).toISOString(),
     order_type,
-    // Preserve the exact old snapshot hash for tickets without instructions.
+    ...(type === 'kitchen_docket' && body.include_cutlery !== undefined
+      ? { include_cutlery: body.include_cutlery } : {}),
     ...(orderNote ? { order_note: orderNote } : {}),
     items: items.map((item) => {
       if (!item || !plain(item.name, 200) || !Number.isInteger(item.quantity) || item.quantity < 1 ||
@@ -145,7 +149,12 @@ export function makeOfflineSpool(dir) {
       const id = offlineJobId(snapshot.transaction_id, snapshot.type)
       const hash = digest(snapshot)
       const previous = read(id)
-      if (previous && previous.hash !== hash) return { kind: 'conflict' }
+      if (previous && previous.hash !== hash) {
+        // Older bridges discarded cutlery before hashing. Recognize those jobs
+        // without allowing changes to any other field or resending automatically.
+        const { include_cutlery, ...legacy } = snapshot
+        if (include_cutlery === undefined || previous.hash !== digest(legacy)) return { kind: 'conflict' }
+      }
       if (!previous && snapshot.reprint) return { kind: 'missing' }
       if (previous && !snapshot.reprint) return { kind: 'existing', job: publicJob(previous) }
       const attempt = snapshot.reprint ? snapshot.recovery_id : 'original'
@@ -198,6 +207,7 @@ export function offlinePrintBytes(snapshot, { offlineStoreName = 'MAD KRAPOW', o
     new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'short', timeStyle: 'short' })
       .format(new Date(snapshot.occurred_at)),
     snapshot.order_type.toUpperCase(),
+    ...(!receipt && snapshot.include_cutlery !== undefined ? [snapshot.include_cutlery ? 'CUTLERY: YES' : 'CUTLERY: NO'] : []),
     '-'.repeat(width),
     ...snapshot.items.flatMap((item) => [
       ...wrap(`${item.quantity} x ${item.name}`, width),

@@ -48,7 +48,7 @@ export function OrdersFilterBar({
               "shrink-0 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200",
               activeFilter === filter.value
                 ? "bg-gold/15 text-gold"
-                : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                : "bg-surface-2 dark:bg-white/5 text-muted-foreground hover:bg-surface-3 dark:hover:bg-white/10 hover:text-foreground"
             )}
           >
             {filter.label}
@@ -65,7 +65,7 @@ export function OrdersFilterBar({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg bg-white/5 p-1">
+        <div className="flex items-center gap-1 rounded-lg bg-surface-2 dark:bg-white/5 p-1">
           {viewModes.map(({ value, icon: Icon }) => (
             <button
               key={value}

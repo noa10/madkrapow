@@ -124,7 +124,7 @@ function SignUpPageContent() {
             </div>
 
             <div className="space-y-4">
-              <h1 className="font-display text-5xl leading-[0.94] text-white sm:text-6xl">
+              <h1 className="font-display text-5xl leading-[0.94] text-foreground dark:text-white sm:text-6xl">
                 Create your
                 <span className="text-ember-text"> account</span>
               </h1>
@@ -164,14 +164,14 @@ function SignUpPageContent() {
                 <p className="text-xs uppercase tracking-[0.32em] text-ember-text">
                   Almost there
                 </p>
-                <h2 className="mt-3 text-3xl font-semibold text-white">Check your email</h2>
+                <h2 className="mt-3 text-3xl font-semibold text-foreground dark:text-white">Check your email</h2>
                 <p className="mt-3 text-sm text-muted-foreground">
-                  We&apos;ve sent a confirmation link to <strong className="text-white">{email}</strong>.
+                  We&apos;ve sent a confirmation link to <strong className="text-foreground dark:text-white">{email}</strong>.
                   Follow it to verify your account.
                 </p>
                 <Link
                   href={signInHref}
-                  className="mt-6 inline-flex h-11 items-center justify-center rounded-xl border border-border-2 bg-[image:var(--grad-cta)] px-6 text-sm font-semibold uppercase tracking-[0.2em] text-white hover:brightness-110"
+                  className="mt-6 inline-flex h-11 items-center justify-center rounded-xl border border-border-2 bg-[image:var(--grad-cta)] px-6 text-sm font-semibold uppercase tracking-[0.2em] text-white hover:brightness-95 dark:hover:brightness-110"
                 >
                   Back to sign in
                 </Link>
@@ -182,7 +182,7 @@ function SignUpPageContent() {
                   <p className="text-xs uppercase tracking-[0.32em] text-ember-text">
                     Join Mad Krapow
                   </p>
-                  <h2 className="mt-3 text-3xl font-semibold text-white">Create your account</h2>
+                  <h2 className="mt-3 text-3xl font-semibold text-foreground dark:text-white">Create your account</h2>
                   <p className="mt-2 text-sm text-muted-foreground">
                     Get started in seconds with email or Google.
                   </p>
@@ -209,7 +209,7 @@ function SignUpPageContent() {
                       <span className="w-full border-t" />
                     </div>
                     <div className="relative flex justify-center text-xs uppercase">
-                      <span className="rounded-full bg-black/55 px-3 py-1 tracking-[0.28em] text-muted-foreground">
+                      <span className="rounded-full bg-surface-2 dark:bg-black/55 px-3 py-1 tracking-[0.28em] text-muted-foreground">
                         Or sign up with email
                       </span>
                     </div>
@@ -265,7 +265,7 @@ function SignUpPageContent() {
 
                     {error && (
                       <p
-                        className="rounded-xl border border-red-400/20 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                        className="rounded-xl border border-feedback-danger-border dark:border-red-400/20 bg-feedback-danger-soft dark:bg-red-500/10 px-4 py-3 text-sm text-feedback-danger dark:text-red-200"
                         role="alert"
                       >
                         {error}
@@ -274,7 +274,7 @@ function SignUpPageContent() {
 
                     <Button
                       type="submit"
-                      className="h-11 w-full rounded-xl border border-border-2 bg-[image:var(--grad-cta)] font-semibold uppercase tracking-[0.2em] text-white hover:brightness-110"
+                      className="h-11 w-full rounded-xl border border-border-2 bg-[image:var(--grad-cta)] font-semibold uppercase tracking-[0.2em] text-white hover:brightness-95 dark:hover:brightness-110"
                       disabled={isLoading || password.length < 6}
                     >
                       {isLoading ? (

@@ -83,10 +83,10 @@ class _PosTableBoardState extends State<PosTableBoard> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.chair_outlined,
                 size: 16,
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -98,36 +98,34 @@ class _PosTableBoardState extends State<PosTableBoard> {
                       '$occupied occupied',
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.foreground,
+                        color: AppColors.of(context).foreground,
                       ),
                     ),
                     Text(
                       '· ${widget.summaries.length} active '
                       'table${widget.summaries.length == 1 ? '' : 's'}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                     if (toCollect > 0)
                       PosStatePill(
                         label: '$toCollect to collect',
-                        background: AppColors.warning,
-                        foreground: AppColors.background,
+                        background: AppColors.of(context).warning,
+                        foreground: AppColors.of(context).background,
                       ),
                   ],
                 ),
               ),
               const Spacer(),
               TextButton.icon(
-                onPressed: widget.refreshing
-                    ? null
-                    : () => widget.onRefresh(),
+                onPressed: widget.refreshing ? null : () => widget.onRefresh(),
                 icon: widget.refreshing
                     ? const PosBusy(size: 14)
                     : const Icon(Icons.refresh, size: 15),
                 label: const Text('Refresh'),
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.muted,
+                  foregroundColor: AppColors.of(context).muted,
                   textStyle: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -153,14 +151,14 @@ class _PosTableBoardState extends State<PosTableBoard> {
               padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
               decoration: BoxDecoration(
                 borderRadius: AppRadii.lgRadius,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: AppColors.of(context).border),
               ),
               child: Column(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.chair_outlined,
                     size: 34,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -175,7 +173,7 @@ class _PosTableBoardState extends State<PosTableBoard> {
                     'orders.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                   ),
                 ],
@@ -193,8 +191,7 @@ class _PosTableBoardState extends State<PosTableBoard> {
                     ? 2
                     : 1;
                 const spacing = 10.0;
-                final cardWidth =
-                    (width - spacing * (columns - 1)) / columns;
+                final cardWidth = (width - spacing * (columns - 1)) / columns;
                 return Wrap(
                   spacing: spacing,
                   runSpacing: spacing,
@@ -244,10 +241,12 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0xFF1F1A10),
+        color: theme.brightness == Brightness.dark
+            ? const Color(0xFF1F1A10)
+            : AppColors.of(context).warningSoft,
         borderRadius: AppRadii.lgRadius,
         border: Border.all(
-          color: AppColors.warning.withValues(alpha: 0.5),
+          color: AppColors.of(context).warning.withValues(alpha: 0.5),
         ),
       ),
       child: Column(
@@ -255,24 +254,24 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.shopping_bag_outlined,
                 size: 16,
-                color: AppColors.sesame,
+                color: AppColors.of(context).sesame,
               ),
               const SizedBox(width: 6),
               Text(
                 'Unpaid take-away',
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.foreground,
+                  color: AppColors.of(context).foreground,
                 ),
               ),
               const SizedBox(width: 6),
               PosStatePill(
                 label: '${orders.length}',
-                background: AppColors.warning,
-                foreground: AppColors.background,
+                background: AppColors.of(context).warning,
+                foreground: AppColors.of(context).background,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -283,7 +282,7 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 10,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ),
@@ -312,8 +311,8 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                           horizontal: 8,
                           vertical: 6,
                         ),
-                        decoration: const BoxDecoration(
-                          color: AppColors.surface2,
+                        decoration: BoxDecoration(
+                          color: AppColors.of(context).surface2,
                           borderRadius: AppRadii.smRadius,
                         ),
                         child: Row(
@@ -329,10 +328,12 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                                           order.code,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.foreground,
+                                            color: AppColors.of(
+                                              context,
+                                            ).foreground,
                                           ),
                                         ),
                                       ),
@@ -342,9 +343,9 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                                           order.customerName ?? 'Walk-in',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 11,
-                                            color: AppColors.muted,
+                                            color: AppColors.of(context).muted,
                                           ),
                                         ),
                                       ),
@@ -353,9 +354,9 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                                   Text(
                                     '${formatPrice(order.totalCents)} · '
                                     '${posAgeMinutes(order.createdAt, now)} min',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 10,
-                                      color: AppColors.muted,
+                                      color: AppColors.of(context).muted,
                                     ),
                                   ),
                                 ],
@@ -365,16 +366,15 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                             FilledButton(
                               onPressed: busyId == order.id
                                   ? null
-                                  : () => onSettle(
-                                      buildOrderSettleTarget(order),
-                                    ),
+                                  : () =>
+                                        onSettle(buildOrderSettleTarget(order)),
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size(0, 28),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 8,
                                 ),
-                                backgroundColor: AppColors.accent,
-                                foregroundColor: AppColors.onAccent,
+                                backgroundColor: AppColors.of(context).accent,
+                                foregroundColor: AppColors.of(context).onAccent,
                                 textStyle: const TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -388,7 +388,7 @@ class _UnpaidTakeawayStrip extends StatelessWidget {
                                   : () => onVoid(order),
                               icon: const Icon(Icons.block, size: 15),
                               tooltip: 'Void this unpaid order',
-                              color: AppColors.muted,
+                              color: AppColors.of(context).muted,
                               visualDensity: VisualDensity.compact,
                               constraints: const BoxConstraints(
                                 minWidth: 30,

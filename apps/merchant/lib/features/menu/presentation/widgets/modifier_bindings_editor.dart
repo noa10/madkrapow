@@ -6,6 +6,7 @@ import '../../../../../core/widgets/async_value_widget.dart';
 import '../../../../../generated/database.dart';
 import '../../data/menu_visibility.dart';
 import '../../providers/menu_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 /// Reusable widget for editing modifier group bindings for a menu item.
 /// Used both in the dedicated Bindings tab and inline in the item form.
@@ -167,7 +168,7 @@ class _ModifierBindingsEditorState
                           : Icons.check_box_outline_blank,
                       color: binding.bound
                           ? Theme.of(context).colorScheme.primary
-                          : AppColors.muted,
+                          : AppColors.of(context).muted,
                     ),
                   ),
                 Expanded(
@@ -182,9 +183,9 @@ class _ModifierBindingsEditorState
                           group.description!.isNotEmpty)
                         Text(
                           group.description!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                     ],
@@ -236,9 +237,9 @@ class _ModifierBindingsEditorState
                       const SizedBox(width: 8),
                       Text(
                         'Min $minSelections',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ],
@@ -281,9 +282,9 @@ class _ModifierBindingsEditorState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to save bindings: $e'),
-            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -318,7 +319,9 @@ class _TypeBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: isRadio ? AppColors.infoSoft : AppColors.successSoft,
+        color: isRadio
+            ? AppColors.of(context).infoSoft
+            : AppColors.of(context).successSoft,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -326,7 +329,9 @@ class _TypeBadge extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: isRadio ? AppColors.info : AppColors.herbText,
+          color: isRadio
+              ? AppColors.of(context).info
+              : AppColors.of(context).herbText,
         ),
       ),
     );
@@ -342,15 +347,15 @@ class _RequiredBadge extends StatelessWidget {
       margin: const EdgeInsets.only(left: 6),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.sesameSoft,
+        color: AppColors.of(context).sesameSoft,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: const Text(
+      child: Text(
         'Required',
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: AppColors.sesame,
+          color: AppColors.of(context).sesame,
         ),
       ),
     );

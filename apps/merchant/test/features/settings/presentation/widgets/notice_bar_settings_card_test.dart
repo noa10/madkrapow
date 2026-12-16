@@ -7,6 +7,8 @@ import 'package:madkrapow_merchant/features/settings/providers/settings_provider
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
 const _savedSettings = NoticeSettings(
@@ -49,7 +51,7 @@ void main() {
       ProviderScope(
         overrides: [settingsRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
-          theme: ThemeData.dark(),
+          theme: merchantFixtureTheme,
           home: Builder(
             builder: (context) => MediaQuery(
               // Freeze the marquee loop so pumps settle.
@@ -68,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('renders the saved settings and preview', (tester) async {
+  testUITheme('renders the saved settings and preview', (tester) async {
     await pumpCard(tester);
 
     expect(find.text('Storefront notice bar'), findsOneWidget);
@@ -85,7 +87,7 @@ void main() {
     );
   });
 
-  testWidgets('saves only the edited message', (tester) async {
+  testUITheme('saves only the edited message', (tester) async {
     await pumpCard(tester);
 
     await tester.enterText(
@@ -114,7 +116,7 @@ void main() {
     expect(find.text('Notice bar saved'), findsOneWidget);
   });
 
-  testWidgets('toggling the switch records the enabled change', (tester) async {
+  testUITheme('toggling the switch records the enabled change', (tester) async {
     await pumpCard(tester);
 
     await tester.tap(find.byType(Switch));
@@ -139,7 +141,7 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('blocks saving a blank message', (tester) async {
+  testUITheme('blocks saving a blank message', (tester) async {
     await pumpCard(tester);
 
     await tester.enterText(find.byKey(const Key('notice-message-field')), '  ');
@@ -149,7 +151,7 @@ void main() {
     expect(tester.widget<FilledButton>(save).onPressed, isNull);
   });
 
-  testWidgets('picking a preset swatch updates the background draft', (
+  testUITheme('picking a preset swatch updates the background draft', (
     tester,
   ) async {
     await pumpCard(tester);

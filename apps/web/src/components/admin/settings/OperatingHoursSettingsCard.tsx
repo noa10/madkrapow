@@ -233,7 +233,7 @@ export function OperatingHoursSettingsCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-red-500">
+          <p className="text-sm text-feedback-danger dark:text-red-500">
             {error ?? "Failed to load operating hours"}
           </p>
         </CardContent>
@@ -284,7 +284,7 @@ export function OperatingHoursSettingsCard() {
             className={cn(
               "rounded-lg border p-3 text-sm",
               hasPending
-                ? "border-amber-500/40 bg-amber-500/5 text-amber-600"
+                ? "border-feedback-warning-border dark:border-amber-500/40 bg-feedback-warning-soft dark:bg-amber-500/5 text-feedback-warning dark:text-amber-600"
                 : "border-border text-muted-foreground"
             )}
           >
@@ -309,8 +309,8 @@ export function OperatingHoursSettingsCard() {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold",
                 status?.isOpen
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-                  : "border-red-500/30 bg-red-500/10 text-red-400"
+                  ? "border-feedback-success-border dark:border-emerald-500/30 bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400"
+                  : "border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 text-feedback-danger dark:text-red-400"
               )}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -329,7 +329,7 @@ export function OperatingHoursSettingsCard() {
                 <span
                   className={cn(
                     "max-w-[62%] text-right text-sm leading-snug",
-                    group.hours ? "text-muted-foreground" : "text-red-400"
+                    group.hours ? "text-muted-foreground" : "text-feedback-danger dark:text-red-400"
                   )}
                 >
                   {formatDayHours12h(group.hours)}
@@ -357,8 +357,8 @@ export function OperatingHoursSettingsCard() {
           </Button>
         </div>
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
-        {success && <p className="text-sm text-emerald-500">{success}</p>}
+        {error && <p className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
+        {success && <p className="text-sm text-feedback-success dark:text-emerald-500">{success}</p>}
       </CardContent>
 
       {editorOpen && (

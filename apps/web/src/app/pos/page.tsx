@@ -6,6 +6,8 @@ import { ArrowLeft, Loader2, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { AppearanceToggle } from '@/components/appearance/AppearanceToggle'
+import { AppearanceSettingsDialog } from '@/components/appearance/AppearanceSettingsDialog'
 import { useToastStore } from '@/stores/toast'
 import { MAX_ITEM_NOTES_LENGTH, MAX_MERGED_QUANTITY, MAX_MODIFIERS_PER_ITEM, MAX_ORDER_NOTES_LENGTH } from '@/lib/pos/table-orders'
 import {
@@ -665,7 +667,7 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
 
   return (
     <div className="flex h-dvh flex-col bg-background">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 dark:border-white/10 dark:bg-transparent">
         <div className="flex items-center gap-2">
           <Store className="h-5 w-5 text-primary" />
           <h1 className="text-base font-bold text-foreground">Counter POS</h1>
@@ -676,8 +678,8 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-white/10 bg-white/5 p-0.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 p-0.5">
             <button
               type="button"
               onClick={() => setView('sale')}
@@ -709,6 +711,8 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
               )}
             </button>
           </div>
+          <AppearanceToggle />
+          <AppearanceSettingsDialog compact />
           <Button asChild variant="ghost" size="sm">
             <Link href="/admin">
               <ArrowLeft className="h-3.5 w-3.5" />
@@ -731,12 +735,12 @@ function PosRegister({ lease, online }: { lease: PosLease; online: boolean }) {
         recoverPrint={outbox.recoverPrint}
       />
       {online && !shellReady && (
-        <p className="shrink-0 px-3 text-xs text-amber-300">
+        <p className="shrink-0 px-3 text-xs text-amber-800 dark:text-amber-300">
           Offline restart protection not confirmed. Use a normal browser profile and open this page online first.
         </p>
       )}
       {error && (
-        <p className="border-b border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+        <p className="border-b border-red-900/20 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs text-destructive dark:text-red-400">
           {error}
         </p>
       )}

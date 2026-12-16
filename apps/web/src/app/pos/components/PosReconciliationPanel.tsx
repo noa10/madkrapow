@@ -50,22 +50,22 @@ export function PosReconciliationPanel(props: Props) {
   }
 
   return (
-    <section aria-label="POS connection and reconciliation" className="shrink-0 border-b border-white/10 px-3 py-2 text-sm">
+    <section aria-label="POS connection and reconciliation" className="shrink-0 border-b border-border dark:border-white/10 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span role="status" className={props.online ? 'text-emerald-400' : 'font-bold text-amber-300'}>
+        <span role="status" className={props.online ? 'text-emerald-800 dark:text-emerald-400' : 'font-bold text-amber-800 dark:text-amber-300'}>
           {props.online ? 'Online' : 'Offline · new cash sales only'}
         </span>
         <span>{pending} pending {pending === 1 ? 'sale' : 'sales'}</span>
-        {review > 0 && <span className="font-bold text-amber-300">{review} need review</span>}
+        {review > 0 && <span className="font-bold text-amber-800 dark:text-amber-300">{review} need review</span>}
         <button type="button" aria-expanded={expanded} aria-controls="pos-reconciliation"
           onClick={() => setExpanded((open) => !open)} className="underline underline-offset-2">
           Reconciliation &amp; print queue
         </button>
         {!props.automaticPrinting && <small>Automatic local printing unavailable; use ticket buttons.</small>}
       </div>
-      {props.problem && <p className="mt-1 text-amber-300">{props.problem}</p>}
+      {props.problem && <p className="mt-1 text-amber-800 dark:text-amber-300">{props.problem}</p>}
       {expanded && (
-        <div id="pos-reconciliation" className="mt-2 max-h-64 space-y-2 overflow-auto rounded-md border border-white/15 p-2">
+        <div id="pos-reconciliation" className="mt-2 max-h-64 space-y-2 overflow-auto rounded-md border border-border dark:border-white/15 p-2">
           <button type="button" disabled={!props.online || busy} onClick={() => interact(props.retry)} className="underline disabled:opacity-50">
             Retry pending sales
           </button>
@@ -74,17 +74,17 @@ export function PosReconciliationPanel(props: Props) {
             <p className="text-muted-foreground">Enter the private offline token supplied by the bridge administrator. It is saved only in this browser, not sent to the cloud.</p>
             <div className="flex flex-wrap gap-2">
               <label>Local address <input type="url" value={bridge} onChange={(event) => setBridge(event.target.value)}
-                className="ml-1 rounded border border-white/20 bg-transparent px-2 py-1" /></label>
+                className="ml-1 rounded border border-input dark:border-white/20 bg-transparent px-2 py-1" /></label>
               <label>Offline print token <input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)}
-                className="ml-1 rounded border border-white/20 bg-transparent px-2 py-1" /></label>
+                className="ml-1 rounded border border-input dark:border-white/20 bg-transparent px-2 py-1" /></label>
               <button type="button" onClick={() => printer()} className="underline">Save print settings</button>
               {props.automaticPrinting && <button type="button" onClick={() => printer(true)} className="underline">Remove local settings</button>}
             </div>
           </details>
-          {error && <p role="alert" className="text-red-300">{error}</p>}
+          {error && <p role="alert" className="text-destructive dark:text-red-300">{error}</p>}
           {!active.length && !synced.length && <p>No local transactions on this register.</p>}
           {[...active, ...synced].map((sale) => (
-            <article key={sale.id} className="rounded border border-white/15 p-2">
+            <article key={sale.id} className="rounded border border-border dark:border-white/15 p-2">
               <p className="font-semibold">
                 {sale.orderCode ?? sale.id.slice(0, 8)} · {money(sale.draft.expected_total_cents)} · {saleLabel[sale.status]}
               </p>
@@ -94,7 +94,7 @@ export function PosReconciliationPanel(props: Props) {
               {sale.draft.notes && (
                 <p className="whitespace-pre-wrap break-words"><strong>Special instructions: </strong>{sale.draft.notes}</p>
               )}
-              {sale.problem && <div className="text-amber-300">
+              {sale.problem && <div className="text-amber-800 dark:text-amber-300">
                 <p>{sale.problem} Do not ring up a replacement sale. Check with a manager.</p>
                 <button type="button" className="underline" disabled={!props.online || busy}
                   onClick={() => interact(() => props.retryReviewed(sale))}>Retry this exact sale</button>

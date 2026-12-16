@@ -29,10 +29,10 @@ class PosMenuCard extends StatelessWidget {
     return SizedBox(
       height: _height,
       child: Material(
-        color: AppColors.surface,
-        shape: const RoundedRectangleBorder(
+        color: AppColors.of(context).surface,
+        shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
-          side: BorderSide(color: AppColors.border),
+          side: BorderSide(color: AppColors.of(context).border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -53,25 +53,25 @@ class PosMenuCard extends StatelessWidget {
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                           height: 1.2,
-                          color: AppColors.foreground,
+                          color: AppColors.of(context).foreground,
                         ),
                       ),
                       if (hasModifiers) ...[
                         const SizedBox(height: 2),
-                        const Row(
+                        Row(
                           children: [
                             Icon(
                               Icons.local_fire_department,
                               size: 13,
-                              color: AppColors.ember,
+                              color: AppColors.of(context).ember,
                             ),
-                            SizedBox(width: 3),
+                            const SizedBox(width: 3),
                             Text(
                               'Customizable',
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.emberText,
+                                color: AppColors.of(context).emberText,
                               ),
                             ),
                           ],
@@ -88,7 +88,7 @@ class PosMenuCard extends StatelessWidget {
                             style: theme.textTheme.bodySmall?.copyWith(
                               fontSize: 11,
                               height: 1.3,
-                              color: AppColors.muted,
+                              color: AppColors.of(context).muted,
                             ),
                           ),
                         ),
@@ -98,7 +98,7 @@ class PosMenuCard extends StatelessWidget {
                         formatPrice(item.priceCents),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.emberText,
+                          color: AppColors.of(context).emberText,
                         ),
                       ),
                     ],
@@ -114,10 +114,10 @@ class PosMenuCard extends StatelessWidget {
                       CachedNetworkImage(
                         imageUrl: item.imageUrl!,
                         fit: BoxFit.cover,
-                        placeholder: (context, url) =>
-                            const ColoredBox(color: AppColors.surfaceSunk),
-                        errorWidget: (context, url, error) =>
-                            const _NoImage(),
+                        placeholder: (context, url) => ColoredBox(
+                          color: AppColors.of(context).surfaceSunk,
+                        ),
+                        errorWidget: (context, url, error) => const _NoImage(),
                       )
                     else
                       const _NoImage(),
@@ -127,10 +127,10 @@ class PosMenuCard extends StatelessWidget {
                       child: Container(
                         width: 30,
                         height: 30,
-                        decoration: const BoxDecoration(
-                          color: AppColors.foreground,
+                        decoration: BoxDecoration(
+                          color: AppColors.of(context).foreground,
                           shape: BoxShape.circle,
-                          boxShadow: [
+                          boxShadow: const [
                             BoxShadow(
                               color: Color(0x66000000),
                               blurRadius: 12,
@@ -138,10 +138,10 @@ class PosMenuCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.add,
                           size: 18,
-                          color: AppColors.background,
+                          color: AppColors.of(context).background,
                         ),
                       ),
                     ),
@@ -161,15 +161,15 @@ class _NoImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: AppColors.surface2,
+    return ColoredBox(
+      color: AppColors.of(context).surface2,
       child: Center(
         child: Text(
           'NO IMAGE',
           style: TextStyle(
             fontSize: 9,
             letterSpacing: 1.4,
-            color: AppColors.muted,
+            color: AppColors.of(context).muted,
           ),
         ),
       ),

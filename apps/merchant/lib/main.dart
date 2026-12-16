@@ -18,6 +18,7 @@ import 'features/notifications/data/notification_preferences_store.dart';
 import 'features/notifications/providers/notification_providers.dart';
 import 'features/printing/data/printer_settings.dart';
 import 'features/printing/providers/printer_providers.dart';
+import 'features/settings/providers/appearance_provider.dart';
 
 /// Whether Firebase initialized successfully.
 /// Used to guard FCM calls when config files are missing.
@@ -92,6 +93,7 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [
+        appearancePreferencesProvider.overrideWithValue(sharedPreferences),
         updaterConfigProvider.overrideWithValue(updaterConfig),
         updateSettingsProvider.overrideWithValue(updateSettings),
         packageInfoProvider.overrideWithValue(packageInfo),

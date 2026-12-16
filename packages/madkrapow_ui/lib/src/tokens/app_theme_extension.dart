@@ -70,8 +70,39 @@ class BrandColors extends ThemeExtension<BrandColors> {
     ),
   );
 
+  factory BrandColors.fromPalette(AppPalette colors) => BrandColors(
+    surface2: colors.surface2,
+    surface3: colors.surface3,
+    surfaceSunk: colors.surfaceSunk,
+    border: colors.border,
+    borderStrong: colors.borderStrong,
+    accentSoft: colors.accentSoft,
+    ember: colors.ember,
+    emberText: colors.emberText,
+    emberSoft: colors.emberSoft,
+    sesame: colors.sesame,
+    sesameSoft: colors.sesameSoft,
+    herb: colors.herb,
+    herbText: colors.herbText,
+    herbSoft: colors.herbSoft,
+    danger: colors.danger,
+    dangerSoft: colors.dangerSoft,
+    dangerText: colors.dangerText,
+    ctaGradient: LinearGradient(
+      colors: [colors.ctaGradientStart, colors.ctaGradientEnd],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+  );
+
   static BrandColors of(BuildContext context) {
-    return Theme.of(context).extension<BrandColors>() ?? fallback;
+    final theme = Theme.of(context);
+    return theme.extension<BrandColors>() ??
+        (theme.brightness == Brightness.dark
+            ? fallback
+            : BrandColors.fromPalette(
+                AppColors.forBrightness(Brightness.light),
+              ));
   }
 
   @override

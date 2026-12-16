@@ -388,9 +388,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Container(
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceSunk,
+                    color: AppColors.of(context).surfaceSunk,
                     borderRadius: AppRadii.xlRadius,
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AppColors.of(context).border),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: AspectRatio(
@@ -402,8 +402,9 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                             imageUrl: item.item.imageUrl!,
                             fit: BoxFit.contain,
                             alignment: Alignment.center,
-                            placeholder: (context, url) =>
-                                const ColoredBox(color: AppColors.surfaceSunk),
+                            placeholder: (context, url) => ColoredBox(
+                              color: AppColors.of(context).surfaceSunk,
+                            ),
                             errorWidget: (context, url, error) =>
                                 const ItemImagePlaceholder(),
                           )
@@ -425,7 +426,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.2,
-                        color: AppColors.emberText,
+                        color: AppColors.of(context).emberText,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -450,7 +451,7 @@ class _ItemDetailScreenState extends ConsumerState<ItemDetailScreen>
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontSize: 15,
                           height: 1.5,
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                       ),
                     ],

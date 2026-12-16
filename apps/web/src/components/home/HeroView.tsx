@@ -42,25 +42,27 @@ export function HeroView({ deliveryEnabled = true, pickupEnabled = true }: HeroV
       aria-labelledby="store-name"
     >
       {/* Media */}
-      <div className="relative h-[clamp(168px,44vw,236px)] overflow-hidden md:absolute md:inset-0 md:h-auto">
+      <div className="relative h-[clamp(168px,44vw,236px)] overflow-hidden md:absolute md:inset-0 md:h-auto lg:[[data-theme=light]_&]:left-[35%]">
         <Image
           src={heroImageUrl || "/hero-wok-kra-pao.jpg"}
           alt={`Wok-fired Phad Kra Phao at ${storeName || "Mad Krapow"} — Thai holy basil stir-fry with bird's eye chilli and a crisp-edged fried egg.`}
           fill
           priority
           sizes="100vw"
-          className="object-cover object-[50%_42%] md:opacity-60"
+          className="object-cover object-[50%_42%] md:opacity-60 lg:[[data-theme=light]_&]:opacity-100"
           unoptimized={!!heroImageUrl}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-background from-1% via-background/40 via-52% to-background/5 md:hidden" />
-        <div className="absolute inset-0 hidden bg-gradient-to-t from-background from-2% via-background/80 via-48% to-background/12 md:block" />
-        <div className="absolute inset-0 hidden bg-gradient-to-r from-surface-sunk/95 via-surface-sunk/30 via-58% to-transparent md:block" />
+        <div className="absolute inset-0 hidden bg-gradient-to-t from-background from-2% via-background/80 via-48% to-background/12 md:block lg:[[data-theme=light]_&]:hidden" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-surface-sunk/95 via-surface-sunk/30 via-58% to-transparent md:block lg:[[data-theme=light]_&]:hidden" />
+        {/* In Light, fade the photo into the warm canvas only near the copy and bottom edge. */}
+        <div className="absolute inset-0 hidden bg-[linear-gradient(90deg,var(--bg)_0%,color-mix(in_srgb,var(--bg)_90%,transparent)_18%,transparent_65%),linear-gradient(0deg,var(--bg)_0%,transparent_37%)] lg:[[data-theme=light]_&]:block" />
       </div>
 
       {/* Body */}
       <div className="relative z-10 mx-auto flex w-full max-w-[1280px] flex-col gap-3.5 px-4 pb-7 pt-4 sm:px-6 md:gap-4 md:px-8 md:pb-10 md:pt-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunk/80 px-2.5 py-1.5 text-[11px] font-bold leading-tight text-sesame backdrop-blur-sm">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunk/80 px-2.5 py-1.5 text-[11px] font-bold leading-tight text-sesame backdrop-blur-sm [[data-theme=light]_&]:text-ember-text">
             <MapPin className="h-3.5 w-3.5" />
             Since February 2023 · Kampung Baru Subang, Shah Alam
           </span>
@@ -112,7 +114,7 @@ export function HeroView({ deliveryEnabled = true, pickupEnabled = true }: HeroV
               navigating (the old /menu route only redirects back here). */}
           <a
             href="#menu"
-            className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-[image:var(--grad-cta)] px-6 text-sm font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] transition hover:brightness-110 active:translate-y-px"
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-full bg-[image:var(--grad-cta)] px-6 text-sm font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] transition hover:brightness-110 active:translate-y-px [[data-theme=light]_&]:bg-primary [[data-theme=light]_&]:bg-none [[data-theme=light]_&]:text-primary-foreground [[data-theme=light]_&]:hover:bg-[var(--accent-hover)] [[data-theme=light]_&]:hover:brightness-100"
           >
             Order now
           </a>

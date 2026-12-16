@@ -279,7 +279,7 @@ export function DeliveryAddressInput({
             aria-invalid={!!formErrors.full_name}
             aria-describedby={formErrors.full_name ? 'full_name-error' : undefined}
           />
-          {formErrors.full_name && <p id="full_name-error" className="text-red-400 text-sm mt-1">{formErrors.full_name}</p>}
+          {formErrors.full_name && <p id="full_name-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.full_name}</p>}
         </div>
         <div className="space-y-2">
           <label className="text-sm font-medium">Phone Number *</label>
@@ -291,7 +291,7 @@ export function DeliveryAddressInput({
             aria-invalid={!!formErrors.phone}
             aria-describedby={formErrors.phone ? 'phone-error' : undefined}
           />
-          {formErrors.phone && <p id="phone-error" className="text-red-400 text-sm mt-1">{formErrors.phone}</p>}
+          {formErrors.phone && <p id="phone-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.phone}</p>}
         </div>
       </div>
 
@@ -328,7 +328,7 @@ export function DeliveryAddressInput({
         )}
         {error && <p className="text-xs text-destructive mt-1">{error}</p>}
         {loadError && (
-          <p className="text-xs text-amber-600 mt-1">
+          <p className="text-xs text-feedback-warning dark:text-amber-600 mt-1">
             Address search unavailable — fill in the fields below and we&apos;ll locate your address automatically.
           </p>
         )}
@@ -345,7 +345,7 @@ export function DeliveryAddressInput({
             aria-invalid={!!formErrors.address_line1}
             aria-describedby={formErrors.address_line1 ? 'address_line1-error' : undefined}
           />
-          {formErrors.address_line1 && <p id="address_line1-error" className="text-red-400 text-sm mt-1">{formErrors.address_line1}</p>}
+          {formErrors.address_line1 && <p id="address_line1-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.address_line1}</p>}
         </div>
 
         <div className="space-y-2">
@@ -369,7 +369,7 @@ export function DeliveryAddressInput({
               aria-invalid={!!formErrors.city}
               aria-describedby={formErrors.city ? 'city-error' : undefined}
             />
-            {formErrors.city && <p id="city-error" className="text-red-400 text-sm mt-1">{formErrors.city}</p>}
+            {formErrors.city && <p id="city-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.city}</p>}
           </div>
           <div className="space-y-2">
             <label className="text-sm font-medium">Postal Code *</label>
@@ -381,7 +381,7 @@ export function DeliveryAddressInput({
               aria-invalid={!!formErrors.postal_code}
               aria-describedby={formErrors.postal_code ? 'postal_code-error' : undefined}
             />
-            {formErrors.postal_code && <p id="postal_code-error" className="text-red-400 text-sm mt-1">{formErrors.postal_code}</p>}
+            {formErrors.postal_code && <p id="postal_code-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.postal_code}</p>}
           </div>
         </div>
 
@@ -404,7 +404,7 @@ export function DeliveryAddressInput({
               </option>
             ))}
           </select>
-          {formErrors.state && <p id="state-error" className="text-red-400 text-sm mt-1">{formErrors.state}</p>}
+          {formErrors.state && <p id="state-error" className="text-feedback-danger dark:text-red-400 text-sm mt-1">{formErrors.state}</p>}
         </div>
       </div>
 

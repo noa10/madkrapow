@@ -179,6 +179,7 @@ export function TimeSlotPicker({
           size="sm"
           onClick={() => setSelectedDateIndex(Math.max(0, selectedDateIndex - 1))}
           disabled={selectedDateIndex === 0}
+          aria-label="Previous date"
           className="h-11 w-11"
         >
           <ChevronLeft className="h-4 w-4" />
@@ -195,6 +196,7 @@ export function TimeSlotPicker({
             )
           }
           disabled={selectedDateIndex >= availableDates.length - 1}
+          aria-label="Next date"
           className="h-11 w-11"
         >
           <ChevronRight className="h-4 w-4" />
@@ -206,6 +208,7 @@ export function TimeSlotPicker({
           <button
             key={date.isoDate}
             onClick={() => setSelectedDateIndex(index)}
+            aria-pressed={index === selectedDateIndex}
             className={cn(
               'flex-shrink-0 px-3 py-2 rounded-lg text-sm font-medium transition-colors min-h-[44px] active:scale-[0.98]',
               index === selectedDateIndex
@@ -228,6 +231,7 @@ export function TimeSlotPicker({
             <button
               key={slot.start}
               onClick={() => handleSlotSelect(slot)}
+              aria-pressed={isSelected(slot.start)}
               className={cn(
                 'px-3 py-3 rounded-lg text-sm font-medium transition-all border min-h-[44px] active:scale-[0.98]',
                 isSelected(slot.start)

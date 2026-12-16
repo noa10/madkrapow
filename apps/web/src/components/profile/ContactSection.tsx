@@ -124,11 +124,11 @@ export function ContactSection({ customerId: _customerId, contacts, onUpdate }: 
   const isEditing = isAdding || editingId !== null
 
   return (
-    <div className="rounded-xl border border-white/8 bg-card/60 p-5 backdrop-blur-sm">
+    <div className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-5 backdrop-blur-sm">
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10">
-            <Contact className="h-4 w-4 text-emerald-400" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-feedback-success-soft dark:bg-emerald-500/10">
+            <Contact className="h-4 w-4 text-feedback-success dark:text-emerald-400" />
           </div>
           <h3 className="text-sm font-semibold text-foreground font-heading tracking-wide">Saved Contacts</h3>
         </div>
@@ -141,7 +141,7 @@ export function ContactSection({ customerId: _customerId, contacts, onUpdate }: 
       </div>
 
       {isEditing && (
-        <div className="space-y-3 mb-4 p-4 rounded-lg border border-white/5 bg-white/[0.02]">
+        <div className="space-y-3 mb-4 p-4 rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02]">
           <Input value={form.name} onChange={(e) => setForm(prev => ({ ...prev, name: e.target.value }))} placeholder="Full Name *" className="bg-background/50" />
           <Input value={form.phone} onChange={(e) => setForm(prev => ({ ...prev, phone: e.target.value }))} placeholder="Phone Number *" className="bg-background/50" />
           <div className="flex gap-2">
@@ -162,7 +162,7 @@ export function ContactSection({ customerId: _customerId, contacts, onUpdate }: 
       ) : (
         <div className="space-y-2.5">
           {contacts.map((contact) => (
-            <div key={contact.id} className="rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]">
+            <div key={contact.id} className="rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02] p-3 transition-colors hover:bg-surface-3 dark:hover:bg-white/[0.04]">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-foreground">{contact.name}</span>
@@ -187,7 +187,7 @@ export function ContactSection({ customerId: _customerId, contacts, onUpdate }: 
               <p className="text-xs text-muted-foreground mt-0.5">{contact.phone}</p>
 
               {deleteId === contact.id && (
-                <div className="mt-2 flex items-center gap-2 pt-2 border-t border-white/5">
+                <div className="mt-2 flex items-center gap-2 pt-2 border-t border-border dark:border-white/5">
                   <span className="text-xs text-muted-foreground">Delete this contact?</span>
                   <Button size="sm" variant="destructive" className="h-6 text-xs" onClick={() => handleDelete(contact.id)} disabled={isLoading}>
                     {isLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Delete'}

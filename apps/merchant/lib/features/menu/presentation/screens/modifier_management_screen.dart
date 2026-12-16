@@ -9,6 +9,7 @@ import '../../data/menu_archive_copy.dart';
 import '../../data/menu_price.dart';
 import '../../providers/menu_providers.dart';
 import '../widgets/modifier_bindings_editor.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class ModifierManagementScreen extends ConsumerStatefulWidget {
   const ModifierManagementScreen({super.key});
@@ -124,7 +125,9 @@ class _ModifierGroupsTabState extends ConsumerState<_ModifierGroupsTab> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(context).danger,
+            ),
             child: const Text('Archive'),
           ),
         ],
@@ -141,9 +144,9 @@ class _ModifierGroupsTabState extends ConsumerState<_ModifierGroupsTab> {
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            merchantErrorSnackBar(
+              context,
               content: Text('Failed to archive group: $e'),
-              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -192,9 +195,9 @@ class _ModifierGroupCard extends StatelessWidget {
                           group.description!.isNotEmpty)
                         Text(
                           group.description!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                         ),
                     ],
@@ -206,7 +209,9 @@ class _ModifierGroupCard extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: isRadio ? AppColors.infoSoft : AppColors.successSoft,
+                    color: isRadio
+                        ? AppColors.of(context).infoSoft
+                        : AppColors.of(context).successSoft,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -214,7 +219,9 @@ class _ModifierGroupCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: isRadio ? AppColors.info : AppColors.herbText,
+                      color: isRadio
+                          ? AppColors.of(context).info
+                          : AppColors.of(context).herbText,
                     ),
                   ),
                 ),
@@ -226,15 +233,15 @@ class _ModifierGroupCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.sesameSoft,
+                      color: AppColors.of(context).sesameSoft,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Required',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.sesame,
+                        color: AppColors.of(context).sesame,
                       ),
                     ),
                   ),
@@ -243,7 +250,10 @@ class _ModifierGroupCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Min: ${group.minSelections}  \u2022  Max: ${group.maxSelections}  \u2022  Sort: ${group.sortOrder}',
-              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.of(context).muted,
+              ),
             ),
             const Divider(height: 20),
             Row(
@@ -256,14 +266,14 @@ class _ModifierGroupCard extends StatelessWidget {
                 ),
                 TextButton.icon(
                   onPressed: onDelete,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete,
                     size: 18,
-                    color: AppColors.dangerText,
+                    color: AppColors.of(context).dangerText,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Archive',
-                    style: TextStyle(color: AppColors.dangerText),
+                    style: TextStyle(color: AppColors.of(context).dangerText),
                   ),
                 ),
               ],
@@ -326,12 +336,12 @@ class _ModifierGroupFormDialogState
           if (!options.any((option) => option.isAvailable)) {
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
+                merchantErrorSnackBar(
+                  context,
+                  content: const Text(
                     'A required option group needs at least one available '
                     'option. Add an option first.',
                   ),
-                  backgroundColor: AppColors.danger,
                 ),
               );
             }
@@ -368,10 +378,7 @@ class _ModifierGroupFormDialogState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save: $e'),
-            backgroundColor: AppColors.danger,
-          ),
+          merchantErrorSnackBar(context, content: Text('Failed to save: $e')),
         );
       }
     } finally {
@@ -630,7 +637,9 @@ class _ModifiersTabState extends ConsumerState<_ModifiersTab> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.of(context).danger,
+            ),
             child: const Text('Archive'),
           ),
         ],
@@ -648,9 +657,9 @@ class _ModifiersTabState extends ConsumerState<_ModifiersTab> {
       } catch (e) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
+            merchantErrorSnackBar(
+              context,
               content: Text('Failed to archive option: $e'),
-              backgroundColor: AppColors.danger,
             ),
           );
         }
@@ -685,15 +694,15 @@ class _ModifierCard extends StatelessWidget {
                 margin: const EdgeInsets.only(left: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.accentSoft,
+                  color: AppColors.of(context).accentSoft,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text(
+                child: Text(
                   'Default',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
+                    color: AppColors.of(context).accent,
                   ),
                 ),
               ),
@@ -702,15 +711,15 @@ class _ModifierCard extends StatelessWidget {
                 margin: const EdgeInsets.only(left: 8),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.surface3,
+                  color: AppColors.of(context).surface3,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text(
+                child: Text(
                   'Unavailable',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ),
@@ -724,7 +733,7 @@ class _ModifierCard extends StatelessWidget {
           children: [
             IconButton(icon: const Icon(Icons.edit), onPressed: onEdit),
             IconButton(
-              icon: const Icon(Icons.delete, color: AppColors.dangerText),
+              icon: Icon(Icons.delete, color: AppColors.of(context).dangerText),
               onPressed: onDelete,
             ),
           ],
@@ -1004,7 +1013,10 @@ class _ModifierFormDialogState extends ConsumerState<_ModifierFormDialog> {
               },
             ),
             if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: AppColors.danger)),
+              Text(
+                _error!,
+                style: TextStyle(color: AppColors.of(context).danger),
+              ),
               if (_savedId != null)
                 TextButton(
                   onPressed: _loadGrab,

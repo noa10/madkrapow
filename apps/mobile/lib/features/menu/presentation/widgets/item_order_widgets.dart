@@ -72,7 +72,7 @@ class ItemPriceText extends StatelessWidget {
 
     final priceStyle = theme.textTheme.titleLarge?.copyWith(
       fontSize: size,
-      color: AppColors.emberText,
+      color: AppColors.of(context).emberText,
       fontWeight: FontWeight.bold,
     );
 
@@ -192,8 +192,8 @@ class ItemQuantitySelector extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.of(context).border)),
       ),
       padding: const EdgeInsets.symmetric(vertical: 16),
       child: Row(
@@ -270,7 +270,9 @@ class ItemSpecialInstructionsField extends StatelessWidget {
             style: theme.textTheme.labelLarge?.copyWith(
               fontSize: 13,
               fontWeight: FontWeight.w800,
-              color: enabled ? AppColors.foreground : AppColors.muted,
+              color: enabled
+                  ? AppColors.of(context).foreground
+                  : AppColors.of(context).muted,
             ),
           ),
           const SizedBox(height: 8),
@@ -289,22 +291,22 @@ class ItemSpecialInstructionsField extends StatelessWidget {
                   : 'Unavailable',
               counterText: '',
               filled: true,
-              fillColor: AppColors.surface2,
+              fillColor: AppColors.of(context).surface2,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 12,
               ),
-              border: const OutlineInputBorder(
+              border: OutlineInputBorder(
                 borderRadius: AppRadii.mdRadius,
-                borderSide: BorderSide(color: AppColors.border),
+                borderSide: BorderSide(color: AppColors.of(context).border),
               ),
-              enabledBorder: const OutlineInputBorder(
+              enabledBorder: OutlineInputBorder(
                 borderRadius: AppRadii.mdRadius,
-                borderSide: BorderSide(color: AppColors.border),
+                borderSide: BorderSide(color: AppColors.of(context).border),
               ),
-              focusedBorder: const OutlineInputBorder(
+              focusedBorder: OutlineInputBorder(
                 borderRadius: AppRadii.mdRadius,
-                borderSide: BorderSide(color: AppColors.accent),
+                borderSide: BorderSide(color: AppColors.of(context).accent),
               ),
             ),
           ),
@@ -313,7 +315,9 @@ class ItemSpecialInstructionsField extends StatelessWidget {
             '$remaining characters remaining',
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 11,
-              color: remaining <= 20 ? AppColors.dangerText : AppColors.muted,
+              color: remaining <= 20
+                  ? AppColors.of(context).dangerText
+                  : AppColors.of(context).muted,
             ),
           ),
         ],
@@ -359,10 +363,14 @@ class ItemImagePlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ColoredBox(
-      color: AppColors.surfaceSunk,
+    return ColoredBox(
+      color: AppColors.of(context).surfaceSunk,
       child: Center(
-        child: Icon(Icons.restaurant, size: 48, color: AppColors.muted),
+        child: Icon(
+          Icons.restaurant,
+          size: 48,
+          color: AppColors.of(context).muted,
+        ),
       ),
     );
   }
@@ -378,9 +386,9 @@ class ItemFooterSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: AppColors.of(context).surface,
+        border: Border(top: BorderSide(color: AppColors.of(context).border)),
       ),
       child: SafeArea(
         top: false,
@@ -420,14 +428,14 @@ class ItemPrimaryButton extends StatelessWidget {
       child: FilledButton(
         onPressed: isUnavailable || !isEnabled ? null : onPressed,
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.accent,
-          foregroundColor: AppColors.onAccent,
+          backgroundColor: AppColors.of(context).accent,
+          foregroundColor: AppColors.of(context).onAccent,
           disabledBackgroundColor: isUnavailable
-              ? AppColors.surface2
-              : AppColors.accent.withValues(alpha: 0.35),
+              ? AppColors.of(context).surface2
+              : AppColors.of(context).accent.withValues(alpha: 0.35),
           disabledForegroundColor: isUnavailable
-              ? AppColors.muted
-              : AppColors.onAccent.withValues(alpha: 0.75),
+              ? AppColors.of(context).muted
+              : AppColors.of(context).onAccent.withValues(alpha: 0.75),
           shape: const RoundedRectangleBorder(borderRadius: AppRadii.mdRadius),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           textStyle: theme.textTheme.labelLarge?.copyWith(

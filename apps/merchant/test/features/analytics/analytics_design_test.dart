@@ -7,6 +7,8 @@ import 'package:madkrapow_merchant/features/analytics/data/analytics_models.dart
 import 'package:madkrapow_merchant/features/analytics/presentation/widgets/revenue_chart.dart';
 import 'package:madkrapow_merchant/features/analytics/presentation/widgets/top_items_list.dart';
 
+import '../../support/appearance_matrix.dart';
+
 TrendPoint point(String date, int cents, [int orders = 0]) =>
     TrendPoint.fromJson({
       'order_date': date,
@@ -15,11 +17,12 @@ TrendPoint point(String date, int cents, [int orders = 0]) =>
     });
 
 void main() {
-  testWidgets(
+  testUITheme(
     'daily values include zero-order dates across the returned range',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: merchantFixtureTheme,
           home: Scaffold(
             body: SingleChildScrollView(
               child: RevenueChart(
@@ -60,10 +63,11 @@ void main() {
     },
   );
 
-  testWidgets('an empty returned range shows each day as zero', (tester) async {
+  testUITheme('an empty returned range shows each day as zero', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: const Scaffold(
           body: RevenueChart(
             fromDate: '2026-11-01',
             toDate: '2026-11-03',
@@ -83,12 +87,13 @@ void main() {
     expect(find.text('0 orders'), findsWidgets);
   });
 
-  testWidgets('empty data without period totals does not invent zero sales', (
+  testUITheme('empty data without period totals does not invent zero sales', (
     tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: RevenueChart(trends: [])),
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: const Scaffold(body: RevenueChart(trends: [])),
       ),
     );
     expect(
@@ -99,7 +104,7 @@ void main() {
     expect(find.text('0 orders'), findsNothing);
   });
 
-  testWidgets('long charts keep nearby dates labeled while scrolling', (
+  testUITheme('long charts keep nearby dates labeled while scrolling', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 800);
@@ -108,6 +113,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: RevenueChart(
             trends: [point('2026-01-01', 1000), point('2026-03-31', 2000)],
@@ -119,12 +125,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('daily details can be selected using accessibility actions', (
+  testUITheme('daily details can be selected using accessibility actions', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: SingleChildScrollView(
             child: RevenueChart(
@@ -147,9 +154,10 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('tapping a bar selects its daily summary', (tester) async {
+  testUITheme('tapping a bar selects its daily summary', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(
           body: RevenueChart(
             trends: [
@@ -170,11 +178,12 @@ void main() {
     expect(find.text('3 orders'), findsOneWidget);
   });
 
-  testWidgets('zero revenue still gives the chart a usable scale', (
+  testUITheme('zero revenue still gives the chart a usable scale', (
     tester,
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: merchantFixtureTheme,
         home: Scaffold(body: RevenueChart(trends: [point('2026-11-01', 0)])),
       ),
     );
@@ -183,7 +192,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ranked items show quantity and revenue at narrow widths', (
+  testUITheme('ranked items show quantity and revenue at narrow widths', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 800);
@@ -191,8 +200,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: const Scaffold(
           body: TopItemsList(
             items: [
               TopItem(

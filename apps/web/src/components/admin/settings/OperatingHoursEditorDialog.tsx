@@ -307,7 +307,7 @@ export function OperatingHoursEditorDialog({
         "open:animate-fade-in-up"
       )}
     >
-      <div className="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-card text-card-foreground shadow-2xl shadow-black/50">
+      <div className="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-card text-card-foreground shadow-2xl shadow-black/50">
         <header className="flex items-start gap-3 border-b border-border p-4 sm:p-5">
           {view === "day" ? (
             <button
@@ -316,7 +316,7 @@ export function OperatingHoursEditorDialog({
                 if (!saving) setView("week");
               }}
               disabled={saving}
-              className="mt-0.5 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground disabled:opacity-50"
+              className="mt-0.5 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted/60 dark:hover:bg-white/5 hover:text-foreground disabled:opacity-50"
               aria-label="Back to all days"
             >
               <ArrowLeft className="h-5 w-5" />
@@ -343,7 +343,7 @@ export function OperatingHoursEditorDialog({
             type="button"
             onClick={requestClose}
             disabled={saving}
-            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground disabled:opacity-50"
+            className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted/60 dark:hover:bg-white/5 hover:text-foreground disabled:opacity-50"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" />
@@ -354,11 +354,11 @@ export function OperatingHoursEditorDialog({
           {view === "week" ? (
             <div className="space-y-5">
               {(grabOwned || syncMessage) && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-200/90">
-                  <p className="font-medium text-amber-300">
+                <div className="rounded-xl border border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/5 p-3 text-sm text-feedback-warning dark:text-amber-200/90">
+                  <p className="font-medium text-feedback-warning dark:text-amber-300">
                     GrabFood controls this schedule
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-amber-200/80">
+                  <p className="mt-1 text-xs leading-relaxed text-feedback-warning dark:text-amber-200/80">
                     {syncMessage ??
                       "Saving stages a change for Grab. Customers keep seeing Grab's hours until it is accepted."}
                   </p>
@@ -429,7 +429,7 @@ export function OperatingHoursEditorDialog({
                       <span
                         className={cn(
                           "max-w-[62%] text-right text-sm leading-snug",
-                          hours ? "text-muted-foreground" : "text-red-400"
+                          hours ? "text-muted-foreground" : "text-feedback-danger dark:text-red-400"
                         )}
                       >
                         {formatDayHours12h(hours)}
@@ -445,7 +445,7 @@ export function OperatingHoursEditorDialog({
                 several days. Changes are not saved until you press Save.
               </p>
               {problem && (
-                <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-sm text-amber-300">
+                <p className="rounded-lg border border-feedback-warning-border dark:border-amber-500/30 bg-feedback-warning-soft dark:bg-amber-500/5 px-3 py-2 text-sm text-feedback-warning dark:text-amber-300">
                   {problem}
                 </p>
               )}
@@ -587,7 +587,7 @@ export function OperatingHoursEditorDialog({
               )}
 
               {dayError && (
-                <p className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-400">
+                <p className="rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/5 px-3 py-2 text-sm text-feedback-danger dark:text-red-400">
                   {dayError}
                 </p>
               )}
@@ -597,7 +597,7 @@ export function OperatingHoursEditorDialog({
 
         <footer className="border-t border-border p-4 sm:p-5">
           {saveError && (
-            <p className="mb-3 rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2 text-sm text-red-400">
+            <p className="mb-3 rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/5 px-3 py-2 text-sm text-feedback-danger dark:text-red-400">
               {saveError}
             </p>
           )}

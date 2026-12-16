@@ -129,7 +129,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
         }}
         className={cn(
           "flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-all",
-          "border border-white/8 bg-white/5 hover:bg-white/10",
+          "border border-border dark:border-white/8 bg-muted/60 dark:bg-white/5 hover:bg-muted dark:hover:bg-white/10",
           "text-foreground"
         )}
       >
@@ -149,7 +149,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
 
           <div
             className={cn(
-              "z-[60] bg-card border border-white/10 rounded-xl shadow-2xl shadow-black/40",
+              "z-[60] bg-card border border-border dark:border-white/10 rounded-xl shadow-2xl shadow-black/40",
               "lg:absolute lg:left-0 lg:top-full lg:bottom-auto lg:right-auto lg:mt-2 lg:w-80 lg:rounded-xl",
               "fixed inset-x-0 bottom-0 rounded-b-none max-h-[80vh] overflow-y-auto p-4 lg:p-0"
             )}
@@ -166,7 +166,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
                     "rounded-lg px-3 py-2 text-xs font-medium transition-all",
                     selectedPreset === p.key
                       ? "bg-gold/15 text-gold border border-gold/20"
-                      : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground border border-transparent"
+                      : "bg-muted/60 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10 hover:text-foreground border border-transparent"
                   )}
                 >
                   {p.label}
@@ -203,7 +203,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
                 <div className="flex items-center justify-end gap-2">
                   <button
                     onClick={() => setOpen(false)}
-                    className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-white/5 transition-all"
+                    className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 dark:hover:bg-white/5 transition-all"
                   >
                     Cancel
                   </button>
@@ -213,7 +213,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
                     className={cn(
                       "rounded-lg px-4 py-2 text-xs font-medium transition-all",
                       !customFrom || !customTo
-                        ? "bg-white/5 text-muted-foreground cursor-not-allowed"
+                        ? "bg-muted/60 dark:bg-white/5 text-muted-foreground cursor-not-allowed"
                         : "bg-gold/15 text-gold hover:bg-gold/25"
                     )}
                   >
@@ -225,7 +225,7 @@ export function DateRangePicker({ activeRange, onRangeChange, visible = true }: 
 
             {/* Drag handle for mobile bottom sheet */}
             <div className="lg:hidden flex justify-center pt-2">
-              <div className="w-10 h-1 rounded-full bg-white/20" />
+              <div className="w-10 h-1 rounded-full bg-border-2 dark:bg-white/20" />
             </div>
           </div>
         </>

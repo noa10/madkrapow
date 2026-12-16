@@ -59,9 +59,9 @@ class OrderItemCard extends StatelessWidget {
                     ),
                     Text(
                       formatPrice(item.menuItemPriceCents),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -70,10 +70,10 @@ class OrderItemCard extends StatelessWidget {
               // Line total
               Text(
                 formatPrice(item.lineTotalCents),
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   fontSize: 14,
-                  color: AppColors.emberText,
+                  color: AppColors.of(context).emberText,
                 ),
               ),
             ],
@@ -90,27 +90,27 @@ class OrderItemCard extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.add_circle_outline,
                           size: 12,
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             modifier.modifierName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.muted,
+                              color: AppColors.of(context).muted,
                             ),
                           ),
                         ),
                         if (modifier.modifierPriceDeltaCents > 0)
                           Text(
                             '+ ${formatPrice(modifier.modifierPriceDeltaCents)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.emberText,
+                              color: AppColors.of(context).emberText,
                             ),
                           ),
                       ],
@@ -132,18 +132,18 @@ class OrderItemCard extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.add_circle_outline,
                             size: 12,
-                            color: AppColors.muted,
+                            color: AppColors.of(context).muted,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               segment,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                             ),
                           ),
@@ -160,19 +160,19 @@ class OrderItemCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.notes_outlined,
                     size: 12,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Note: ${noteSegments.single}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontStyle: FontStyle.italic,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ),

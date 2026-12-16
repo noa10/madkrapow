@@ -98,21 +98,23 @@ class _EmailVerificationScreenState
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.successSoft,
+                      color: AppColors.of(context).successSoft,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.check_circle,
-                          color: AppColors.herbText,
+                          color: AppColors.of(context).herbText,
                           size: 20,
                         ),
                         SizedBox(width: 8),
                         Text(
                           'Verification email sent!',
-                          style: TextStyle(color: AppColors.herbText),
+                          style: TextStyle(
+                            color: AppColors.of(context).herbText,
+                          ),
                         ),
                       ],
                     ),
@@ -122,7 +124,7 @@ class _EmailVerificationScreenState
                 if (_resendError != null) ...[
                   Text(
                     _resendError!,
-                    style: const TextStyle(color: AppColors.dangerText),
+                    style: TextStyle(color: AppColors.of(context).dangerText),
                   ),
                   const SizedBox(height: 16),
                 ],

@@ -28,7 +28,7 @@ Future<PosItemOptionsResult?> showPosItemOptionsSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
     ),
@@ -189,7 +189,7 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                         Text(
                           formatPrice(widget.item.priceCents),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.emberText,
+                            color: AppColors.of(context).emberText,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -204,7 +204,7 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: AppColors.of(context).border),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -216,7 +216,7 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                       Text(
                         widget.item.description!,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.muted,
+                          color: AppColors.of(context).muted,
                           height: 1.5,
                         ),
                       ),
@@ -237,17 +237,21 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                       maxLength: 200,
                       maxLines: 3,
                       minLines: 2,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'E.g., No onions, extra spicy...',
                         filled: true,
-                        fillColor: AppColors.surface2,
+                        fillColor: AppColors.of(context).surface2,
                         border: OutlineInputBorder(
                           borderRadius: AppRadii.mdRadius,
-                          borderSide: BorderSide(color: AppColors.border),
+                          borderSide: BorderSide(
+                            color: AppColors.of(context).border,
+                          ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: AppRadii.mdRadius,
-                          borderSide: BorderSide(color: AppColors.border),
+                          borderSide: BorderSide(
+                            color: AppColors.of(context).border,
+                          ),
                         ),
                       ),
                     ),
@@ -255,7 +259,7 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                 ),
               ),
             ),
-            const Divider(height: 1, color: AppColors.border),
+            Divider(height: 1, color: AppColors.of(context).border),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
               child: Row(
@@ -270,10 +274,10 @@ class _PosItemOptionsSheetState extends State<PosItemOptionsSheet> {
                       onPressed: unsatisfied.isEmpty ? _submit : null,
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(46),
-                        backgroundColor: AppColors.accent,
-                        foregroundColor: AppColors.onAccent,
-                        disabledBackgroundColor: AppColors.surface3,
-                        disabledForegroundColor: AppColors.muted,
+                        backgroundColor: AppColors.of(context).accent,
+                        foregroundColor: AppColors.of(context).onAccent,
+                        disabledBackgroundColor: AppColors.of(context).surface3,
+                        disabledForegroundColor: AppColors.of(context).muted,
                       ),
                       child: Text(
                         unsatisfied.isEmpty
@@ -349,7 +353,7 @@ class _QuantityStepper extends StatelessWidget {
       height: 46,
       decoration: BoxDecoration(
         borderRadius: AppRadii.mdRadius,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: AppColors.of(context).border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -365,10 +369,10 @@ class _QuantityStepper extends StatelessWidget {
             child: Text(
               '$quantity',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
-                color: AppColors.foreground,
+                color: AppColors.of(context).foreground,
               ),
             ),
           ),

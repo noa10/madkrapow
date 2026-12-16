@@ -91,7 +91,7 @@ export function PosItemOptionsModal({
       className="m-auto w-[calc(100%-2rem)] max-w-lg border-none bg-transparent p-0 backdrop:bg-black/60 backdrop:backdrop-blur-sm"
     >
       <div className="flex max-h-[92dvh] flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-2xl shadow-black/40">
-        <div className="flex items-start justify-between border-b border-white/10 px-5 py-4">
+        <div className="flex items-start justify-between border-b border-border dark:border-white/10 px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
             {item.image_url ? (
               <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-sunk">
@@ -115,7 +115,7 @@ export function PosItemOptionsModal({
             type="button"
             onClick={onClose}
             aria-label="Close options"
-            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-white/5 hover:text-foreground"
+            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
@@ -140,13 +140,13 @@ export function PosItemOptionsModal({
           <SpecialInstructions value={notes} onChange={setNotes} />
 
           {error && (
-            <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-lg border border-red-900/20 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-sm text-destructive dark:text-red-400">
               {error}
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-white/10 px-5 py-3">
+        <div className="flex items-center gap-3 border-t border-border dark:border-white/10 px-5 py-3">
           <div className="inline-flex h-11 flex-none items-center overflow-hidden rounded-lg border border-border-2">
             <button
               type="button"

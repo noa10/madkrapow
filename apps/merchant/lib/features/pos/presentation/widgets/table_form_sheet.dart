@@ -18,7 +18,7 @@ Future<bool> showTableFormSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: AppColors.surface,
+    backgroundColor: AppColors.of(context).surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
     ),
@@ -183,7 +183,7 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
                             'A QR code is generated automatically for every '
                             'table.',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.muted,
+                              color: AppColors.of(context).muted,
                             ),
                           ),
                         ],
@@ -271,8 +271,7 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
                           value: _isActive,
                           onChanged: _saving
                               ? null
-                              : (value) =>
-                                    setState(() => _isActive = value),
+                              : (value) => setState(() => _isActive = value),
                           title: const Text(
                             'Accepting QR orders',
                             style: TextStyle(fontSize: 12),
@@ -308,8 +307,8 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
                         onPressed: _saving ? null : _save,
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
-                          backgroundColor: AppColors.accent,
-                          foregroundColor: AppColors.onAccent,
+                          backgroundColor: AppColors.of(context).accent,
+                          foregroundColor: AppColors.of(context).onAccent,
                         ),
                         child: _saving
                             ? const PosBusy(size: 18)
@@ -338,15 +337,15 @@ class _TableFormSheetState extends ConsumerState<_TableFormSheet> {
       counterText: counterText,
       isDense: true,
       filled: true,
-      fillColor: AppColors.surface2,
+      fillColor: AppColors.of(context).surface2,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      border: const OutlineInputBorder(
+      border: OutlineInputBorder(
         borderRadius: AppRadii.mdRadius,
-        borderSide: BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: AppColors.of(context).border),
       ),
-      enabledBorder: const OutlineInputBorder(
+      enabledBorder: OutlineInputBorder(
         borderRadius: AppRadii.mdRadius,
-        borderSide: BorderSide(color: AppColors.border),
+        borderSide: BorderSide(color: AppColors.of(context).border),
       ),
     );
   }
@@ -362,11 +361,7 @@ class _FormField extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PosLabel(label),
-        const SizedBox(height: 5),
-        child,
-      ],
+      children: [PosLabel(label), const SizedBox(height: 5), child],
     );
   }
 }

@@ -55,22 +55,22 @@ export default async function AdminDashboard() {
       title: "Today's Orders",
       value: todayCount,
       icon: Package,
-      color: "text-sky-400",
-      bg: "bg-sky-400/10",
+      color: "text-sky-800 dark:text-sky-400",
+      bg: "bg-sky-50 dark:bg-sky-400/10",
     },
     {
       title: "Pending Orders",
       value: pendingOrders || 0,
       icon: Clock,
-      color: "text-amber-400",
-      bg: "bg-amber-400/10",
+      color: "text-feedback-warning dark:text-amber-400",
+      bg: "bg-feedback-warning-soft dark:bg-amber-400/10",
     },
     {
       title: "Avg Order Value",
       value: avgOrderValue,
       icon: TrendingUp,
-      color: "text-emerald-400",
-      bg: "bg-emerald-400/10",
+      color: "text-feedback-success dark:text-emerald-400",
+      bg: "bg-feedback-success-soft dark:bg-emerald-400/10",
     },
   ];
 

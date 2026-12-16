@@ -117,7 +117,7 @@ export function ItemDetailClient({ item }: ItemDetailClientProps) {
               className={cn(
                 "min-h-[54px] w-full rounded-full text-[15px] font-bold transition",
                 allRequiredGroupsSatisfied
-                  ? "bg-[image:var(--grad-cta)] text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110 active:translate-y-px"
+                  ? "bg-[image:var(--grad-cta)] text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110 active:translate-y-px"
                   : "border border-destructive bg-destructive/90 text-destructive-foreground"
               )}
             >

@@ -6,6 +6,7 @@ import 'package:madkrapow_orders/order_status.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../core/utils/order_code.dart';
 import '../../data/order_repository.dart';
 import '../../data/orders_row_billplz.dart';
@@ -86,7 +87,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
           Text(
             widget.orderId,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+              color: theme.supportingText(darkAlpha: 0.5),
               fontSize: 10,
             ),
           ),
@@ -286,9 +287,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
                             ),
                             Text(
                               formatPrice(order.totalCents),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.emberText,
+                                color: AppColors.of(context).emberText,
                               ),
                             ),
                           ],
@@ -392,17 +393,17 @@ class _BulkApprovalBanner extends StatelessWidget {
       case 'pending_review':
         title = 'Your bulk order is being reviewed';
         body = 'Our team will respond within 24 hours.';
-        color = AppColors.sesame;
+        color = AppColors.of(context).sesame;
         break;
       case 'approved':
         title = 'Your bulk order has been approved';
         body = 'Please complete payment to confirm your order.';
-        color = AppColors.herbText;
+        color = AppColors.of(context).herbText;
         break;
       case 'rejected':
         title = 'Your bulk order was not approved';
         body = 'Reach out to our team for next steps.';
-        color = AppColors.danger;
+        color = AppColors.of(context).danger;
         break;
       default:
         return const SizedBox.shrink();

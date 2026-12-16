@@ -49,7 +49,7 @@ export function NewOrderAlert({ onNewOrder }: NewOrderAlertProps) {
     <div className="relative flex shrink-0 items-center gap-2 lg:fixed lg:bottom-4 lg:right-4 lg:z-50">
       {/* Visual Indicator */}
       {hasNewOrder && (
-        <div role="status" className="absolute right-0 top-full mt-2 animate-pulse whitespace-nowrap bg-red-500 text-white px-3 py-1 rounded-full text-sm font-semibold lg:static lg:mt-0">
+        <div role="status" className="absolute right-0 top-full mt-2 animate-pulse whitespace-nowrap bg-primary text-primary-foreground dark:bg-red-500 dark:text-white px-3 py-1 rounded-full text-sm font-semibold lg:static lg:mt-0">
           New Order!
         </div>
       )}

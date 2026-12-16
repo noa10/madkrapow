@@ -53,8 +53,9 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
 
   Future<void> _printKitchenDocket() => _printJob('kitchen_docket');
 
-  static String _printSuccessMessage(String type) =>
-      type == 'kitchen_docket' ? 'Kitchen docket sent to printer' : 'Receipt sent to printer';
+  static String _printSuccessMessage(String type) => type == 'kitchen_docket'
+      ? 'Kitchen docket sent to printer'
+      : 'Receipt sent to printer';
 
   static String _jobNoun(String type) =>
       type == 'kitchen_docket' ? 'kitchen docket' : 'receipt';
@@ -76,9 +77,9 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
         type: type,
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_printSuccessMessage(type))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_printSuccessMessage(type))));
       }
     } on PrinterUnreachableException catch (error) {
       if (mounted) {
@@ -300,10 +301,7 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
         ),
       ),
       body: detail != null
-          ? _OrderDetailContent(
-              detail: detail,
-              showingCached: showingCached,
-            )
+          ? _OrderDetailContent(detail: detail, showingCached: showingCached)
           : AsyncValueWidget<OrderDetail>(
               value: detailAsync,
               data: (d) => _OrderDetailContent(detail: d),
@@ -313,10 +311,7 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
 }
 
 class _OrderDetailContent extends StatelessWidget {
-  const _OrderDetailContent({
-    required this.detail,
-    this.showingCached = false,
-  });
+  const _OrderDetailContent({required this.detail, this.showingCached = false});
 
   final OrderDetail detail;
   final bool showingCached;
@@ -330,15 +325,22 @@ class _OrderDetailContent extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (showingCached)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               children: [
-                Icon(Icons.history, size: 16, color: AppColors.muted),
-                SizedBox(width: 8),
+                Icon(
+                  Icons.history,
+                  size: 16,
+                  color: AppColors.of(context).muted,
+                ),
+                const SizedBox(width: 8),
                 Text(
                   'Showing the last saved copy while refreshing…',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                  style: TextStyle(
+                    color: AppColors.of(context).muted,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
@@ -363,7 +365,10 @@ class _OrderDetailContent extends StatelessWidget {
                         Text(
                           'System ID: ${order.id}',
                           style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: AppColors.muted, fontSize: 12),
+                              ?.copyWith(
+                                color: AppColors.of(context).muted,
+                                fontSize: 12,
+                              ),
                         ),
                       ],
                     ),
@@ -395,9 +400,9 @@ class _OrderDetailContent extends StatelessWidget {
                   Text('Phone: ${order.customerPhone}'),
                 Text(
                   'Total: ${formatPrice(order.totalCents)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w600,
-                    color: AppColors.emberText,
+                    color: AppColors.of(context).emberText,
                   ),
                 ),
                 Text('Type: ${orderTypeLabel(order.deliveryType)}'),
@@ -433,8 +438,8 @@ class _OrderDetailContent extends StatelessWidget {
                       Icons.flatware,
                       size: 16,
                       color: order.includeCutlery
-                          ? AppColors.herbText
-                          : AppColors.muted,
+                          ? AppColors.of(context).herbText
+                          : AppColors.of(context).muted,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -443,8 +448,8 @@ class _OrderDetailContent extends StatelessWidget {
                           : 'Cutlery: No — customer requested no cutlery',
                       style: TextStyle(
                         color: order.includeCutlery
-                            ? AppColors.herbText
-                            : AppColors.muted,
+                            ? AppColors.of(context).herbText
+                            : AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -601,19 +606,21 @@ class _DinerClaimBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card(
-        color: AppColors.warningSoft,
+        color: AppColors.of(context).warningSoft,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
-          side: BorderSide(color: AppColors.warning.withValues(alpha: 0.35)),
+          side: BorderSide(
+            color: AppColors.of(context).warning.withValues(alpha: 0.35),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
+              Icon(
                 Icons.warning_amber_rounded,
-                color: AppColors.warning,
+                color: AppColors.of(context).warning,
                 size: 20,
               ),
               const SizedBox(width: 12),
@@ -654,17 +661,23 @@ class _PendingPaymentBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Card(
-        color: AppColors.warningSoft,
+        color: AppColors.of(context).warningSoft,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
-          side: BorderSide(color: AppColors.warning.withValues(alpha: 0.35)),
+          side: BorderSide(
+            color: AppColors.of(context).warning.withValues(alpha: 0.35),
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.schedule, color: AppColors.warning, size: 20),
+              Icon(
+                Icons.schedule,
+                color: AppColors.of(context).warning,
+                size: 20,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

@@ -36,12 +36,12 @@ export function PasswordChangeForm({ onSuccess }: PasswordChangeFormProps) {
     if (/[^A-Za-z0-9]/.test(password)) score++
 
     switch (score) {
-      case 0: return { label: 'Weak', color: 'text-red-400' }
-      case 1: return { label: 'Fair', color: 'text-amber-400' }
-      case 2: return { label: 'Good', color: 'text-yellow-400' }
-      case 3: return { label: 'Strong', color: 'text-emerald-400' }
-      case 4: return { label: 'Very Strong', color: 'text-green-400' }
-      default: return { label: 'Weak', color: 'text-red-400' }
+      case 0: return { label: 'Weak', color: 'text-feedback-danger dark:text-red-400' }
+      case 1: return { label: 'Fair', color: 'text-feedback-warning dark:text-amber-400' }
+      case 2: return { label: 'Good', color: 'text-feedback-warning dark:text-yellow-400' }
+      case 3: return { label: 'Strong', color: 'text-feedback-success dark:text-emerald-400' }
+      case 4: return { label: 'Very Strong', color: 'text-feedback-success dark:text-green-400' }
+      default: return { label: 'Weak', color: 'text-feedback-danger dark:text-red-400' }
     }
   }
 

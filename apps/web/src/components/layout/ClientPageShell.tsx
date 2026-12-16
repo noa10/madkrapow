@@ -4,13 +4,15 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { LogOut, Menu, ShoppingBag, Store, User, X } from "lucide-react"
+import { LogOut, Menu, Settings, ShoppingBag, Store, User, X } from "lucide-react"
 import { getBrowserClient } from "@/lib/supabase/client"
 import { isAdminUser } from "@/lib/auth/roles"
 import { useClientUser } from "@/lib/auth/client-user"
 import { useCartStore } from "@/stores/cart"
 import { useIsClient } from "@/hooks/useIsClient"
 import { useRealtimeBranding } from "@/hooks/use-realtime-branding"
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog"
+import { AppearanceToggle } from "@/components/appearance/AppearanceToggle"
 import { NoticeBar } from "@/components/home/NoticeBar"
 import { NOTICE_BAR_HEIGHT_PX, type NoticeSettings } from "@/lib/storefront/notice"
 import { ClientFooter } from "./ClientFooter"
@@ -114,6 +116,19 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
           </Link>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <AppearanceToggle />
+            <AppearanceSettingsDialog
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Personal Settings"
+                  title="Personal Settings"
+                  className="hidden h-11 w-11 items-center justify-center rounded-full border border-border text-muted-foreground transition hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:inline-flex"
+                >
+                  <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
+                </button>
+              }
+            />
             {user ? (
               <Link
                 href="/profile"
@@ -221,7 +236,7 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-red-400"
+                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-feedback-danger dark:hover:text-red-400"
                   >
                     <LogOut className="h-4 w-4" />
                     Sign out
@@ -247,6 +262,17 @@ export function ClientPageShell({ children, notice: initialNotice }: ClientPageS
                   </Link>
                 </>
               )}
+              <AppearanceSettingsDialog
+                trigger={
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <Settings className="h-4 w-4" aria-hidden="true" />
+                    Personal Settings
+                  </button>
+                }
+              />
             </nav>
           </div>
         )}

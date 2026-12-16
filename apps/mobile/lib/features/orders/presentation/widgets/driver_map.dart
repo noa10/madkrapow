@@ -3,6 +3,8 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../../../config/theme.dart';
+
 /// Displays a live tracking map with driver and destination markers,
 /// connected by a polyline. Falls back to a placeholder when coordinates
 /// are not yet available.
@@ -46,9 +48,7 @@ class DriverMap extends StatelessWidget {
                 child: Text(
                   'Driver location not available yet',
                   style: TextStyle(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: Theme.of(context).supportingText(darkAlpha: 0.5),
                   ),
                 ),
               ),
@@ -85,7 +85,7 @@ class DriverMap extends StatelessWidget {
               polylines: [
                 Polyline(
                   points: [driverLatLng, destinationLatLng],
-                  color: AppColors.emberText,
+                  color: AppColors.of(context).emberText,
                   strokeWidth: 4,
                 ),
               ],
@@ -99,9 +99,12 @@ class DriverMap extends StatelessWidget {
                   height: 40,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppColors.info,
+                      color: AppColors.of(context).info,
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.onAccent, width: 2),
+                      border: Border.all(
+                        color: AppColors.of(context).onAccent,
+                        width: 2,
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.2),
@@ -110,9 +113,9 @@ class DriverMap extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.local_shipping,
-                      color: AppColors.onAccent,
+                      color: AppColors.of(context).onAccent,
                       size: 20,
                     ),
                   ),
@@ -124,9 +127,12 @@ class DriverMap extends StatelessWidget {
                   height: 40,
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppColors.danger,
+                      color: AppColors.of(context).danger,
                       shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.onAccent, width: 2),
+                      border: Border.all(
+                        color: AppColors.of(context).onAccent,
+                        width: 2,
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: 0.2),
@@ -135,9 +141,9 @@ class DriverMap extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.location_pin,
-                      color: AppColors.onAccent,
+                      color: AppColors.of(context).onAccent,
                       size: 20,
                     ),
                   ),

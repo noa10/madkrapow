@@ -64,7 +64,8 @@ class RichMenuCard extends ConsumerWidget {
     // Gate on cart-line eligibility so the card never advertises a discount
     // the quick view, CTA, and cart line will not show (order-scoped/fixed
     // promos surface at checkout on the subtotal instead).
-    final showDiscount = !unavailable && promo != null && promo.discountsCartItem;
+    final showDiscount =
+        !unavailable && promo != null && promo.discountsCartItem;
 
     final quantity = ref.watch(
       cartProvider.select((cart) {
@@ -79,7 +80,7 @@ class RichMenuCard extends ConsumerWidget {
     return Opacity(
       opacity: unavailable ? 0.60 : 1,
       child: Material(
-        color: AppColors.surface,
+        color: AppColors.of(context).surface,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.lgRadius,
           side: BorderSide(color: brand.border),
@@ -127,7 +128,7 @@ class RichMenuCard extends ConsumerWidget {
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontSize: 13,
                                 height: 1.45,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                             ),
                           ],
@@ -136,10 +137,10 @@ class RichMenuCard extends ConsumerWidget {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.local_fire_department,
                                   size: 13,
-                                  color: AppColors.emberText,
+                                  color: AppColors.of(context).emberText,
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
@@ -148,7 +149,7 @@ class RichMenuCard extends ConsumerWidget {
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                     letterSpacing: 0,
-                                    color: AppColors.emberText,
+                                    color: AppColors.of(context).emberText,
                                   ),
                                 ),
                               ],
@@ -213,16 +214,16 @@ class _PriceRow extends StatelessWidget {
               fontSize: 17,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.2,
-              color: AppColors.emberText,
+              color: AppColors.of(context).emberText,
             ),
           ),
           Text(
             formatPrice(item.priceCents),
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 12,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
               decoration: TextDecoration.lineThrough,
-              decorationColor: AppColors.muted,
+              decorationColor: AppColors.of(context).muted,
             ),
           ),
         ],
@@ -235,7 +236,9 @@ class _PriceRow extends StatelessWidget {
         fontSize: 17,
         fontWeight: FontWeight.w800,
         letterSpacing: -0.2,
-        color: unavailable ? AppColors.muted : AppColors.emberText,
+        color: unavailable
+            ? AppColors.of(context).muted
+            : AppColors.of(context).emberText,
       ),
     );
   }
@@ -263,16 +266,20 @@ class _CardImage extends StatelessWidget {
             imageUrl: imageUrl,
             fit: BoxFit.cover,
             placeholder: (context, url) =>
-                const ColoredBox(color: AppColors.surfaceSunk),
-            errorWidget: (context, url, error) => const ColoredBox(
-              color: AppColors.surface2,
+                ColoredBox(color: AppColors.of(context).surfaceSunk),
+            errorWidget: (context, url, error) => ColoredBox(
+              color: AppColors.of(context).surface2,
               child: Center(
-                child: Icon(Icons.restaurant, size: 28, color: AppColors.muted),
+                child: Icon(
+                  Icons.restaurant,
+                  size: 28,
+                  color: AppColors.of(context).muted,
+                ),
               ),
             ),
           )
-        : const ColoredBox(
-            color: AppColors.surface2,
+        : ColoredBox(
+            color: AppColors.of(context).surface2,
             child: Center(
               child: Text(
                 'NO IMAGE',
@@ -280,7 +287,7 @@ class _CardImage extends StatelessWidget {
                   fontSize: 10,
                   letterSpacing: 2,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
             ),
@@ -303,9 +310,11 @@ class _CardImage extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.surfaceSunk.withValues(alpha: 0.85),
+                color: AppColors.of(
+                  context,
+                ).surfaceSunk.withValues(alpha: 0.85),
                 borderRadius: AppRadii.pillRadius,
-                border: Border.all(color: AppColors.borderStrong),
+                border: Border.all(color: AppColors.of(context).borderStrong),
               ),
               child: Text(
                 'UNAVAILABLE',
@@ -313,7 +322,7 @@ class _CardImage extends StatelessWidget {
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 2,
-                  color: AppColors.foreground,
+                  color: AppColors.of(context).foreground,
                 ),
               ),
             ),
@@ -328,7 +337,9 @@ class _CardImage extends StatelessWidget {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: quantity > 0 ? AppColors.accent : AppColors.foreground,
+                  color: quantity > 0
+                      ? AppColors.of(context).accent
+                      : AppColors.of(context).foreground,
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: Colors.black.withValues(alpha: 0.10),
@@ -348,13 +359,13 @@ class _CardImage extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0,
-                          color: AppColors.onAccent,
+                          color: AppColors.of(context).onAccent,
                         ),
                       )
-                    : const Icon(
+                    : Icon(
                         Icons.add,
                         size: 18,
-                        color: AppColors.background,
+                        color: AppColors.of(context).background,
                       ),
               ),
             ),

@@ -37,10 +37,10 @@ export function PaymentMethodSelector({
           <label
             key={option.id}
             className={cn(
-              'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors',
+              'flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring dark:has-[:focus-visible]:outline-none',
               checked
                 ? 'border-primary bg-primary/5'
-                : 'border-border hover:bg-muted/50',
+                : 'border-input bg-card hover:bg-muted/50 dark:border-border dark:bg-transparent',
               disabled && 'cursor-not-allowed opacity-60',
             )}
           >

@@ -21,7 +21,7 @@ interface MetricCardProps {
 
 function MetricCard({ label, value, valueClassName }: MetricCardProps) {
   return (
-    <div className="rounded-xl border border-white/8 bg-card/60 p-4 backdrop-blur-sm">
+    <div className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-4 backdrop-blur-sm">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className={cn("mt-1 text-xl font-bold tabular-nums", valueClassName)}>{value}</p>
     </div>
@@ -46,7 +46,7 @@ export function OrdersMetricCards({
       <MetricCard
         label="Unpaid"
         value={formatCount(unpaidOrders)}
-        valueClassName={unpaidHighlighted ? "text-amber-400" : undefined}
+        valueClassName={unpaidHighlighted ? "text-feedback-warning dark:text-amber-400" : undefined}
       />
     </div>
   )

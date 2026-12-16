@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/roles.dart';
 import '../../data/employee_repository.dart';
 import '../../providers/employee_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class EmployeeFormScreen extends ConsumerStatefulWidget {
   const EmployeeFormScreen({super.key, this.employee});
@@ -65,9 +66,9 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
       final state = ref.read(updateEmployeeProvider);
       if (state.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to update: ${state.error}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       } else {
@@ -86,9 +87,9 @@ class _EmployeeFormScreenState extends ConsumerState<EmployeeFormScreen> {
       final state = ref.read(createEmployeeProvider);
       if (state.hasError) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text('Failed to create: ${state.error}'),
-            backgroundColor: Theme.of(context).colorScheme.error,
           ),
         );
       } else {

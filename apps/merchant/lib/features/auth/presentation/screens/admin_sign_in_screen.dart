@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/admin_auth_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class AdminSignInScreen extends ConsumerStatefulWidget {
   const AdminSignInScreen({super.key});
@@ -68,10 +69,7 @@ class _AdminSignInScreenState extends ConsumerState<AdminSignInScreen> {
     final state = ref.read(adminSignInProvider);
     if (state.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(state.error.toString()),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+        merchantErrorSnackBar(context, content: Text(state.error.toString())),
       );
     } else {
       await _persistEmail(_emailController.text.trim());
@@ -84,10 +82,7 @@ class _AdminSignInScreenState extends ConsumerState<AdminSignInScreen> {
     final state = ref.read(adminSignInProvider);
     if (state.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(state.error.toString()),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
+        merchantErrorSnackBar(context, content: Text(state.error.toString())),
       );
     }
   }

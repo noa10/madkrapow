@@ -1182,8 +1182,8 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
               <h1 className="text-xl font-semibold font-display">Checkout</h1>
             </div>
             <div className="flex flex-col items-center justify-center py-12 animate-fade-in-up">
-              <div className="h-16 w-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-4">
-                <Mail className="h-8 w-8 text-amber-500" />
+              <div className="h-16 w-16 rounded-full bg-feedback-warning-soft dark:bg-amber-500/10 flex items-center justify-center mb-4">
+                <Mail className="h-8 w-8 text-feedback-warning dark:text-amber-500" />
               </div>
               <h2 className="text-xl font-semibold mb-2 text-center font-display">Verify your email to continue</h2>
               <p className="text-muted-foreground text-center mb-6 max-w-md">
@@ -1245,13 +1245,13 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
               <h1 className="text-xl font-semibold font-display">Order Submitted</h1>
             </div>
             <div className="flex flex-col items-center justify-center py-12 animate-fade-in-up">
-              <div className="h-16 w-16 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
-                <span className="text-2xl text-green-500">&#10003;</span>
+              <div className="h-16 w-16 rounded-full bg-feedback-success-soft dark:bg-green-500/10 flex items-center justify-center mb-4">
+                <span className="text-2xl text-feedback-success dark:text-green-500">&#10003;</span>
               </div>
               <h2 className="text-xl font-semibold mb-2 text-center font-display">Bulk Order Submitted!</h2>
               <p className="text-muted-foreground text-center mb-6">{successMessage}</p>
               <Link href="/orders">
-                <Button className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110">View My Orders</Button>
+                <Button className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110">View My Orders</Button>
               </Link>
             </div>
           </div>
@@ -1300,7 +1300,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                 Your cart is empty. Add some items first.
               </p>
               <Link href="/">
-                <Button className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110">Browse Menu</Button>
+                <Button className="min-h-12 rounded-full bg-[image:var(--grad-cta)] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110">Browse Menu</Button>
               </Link>
             </div>
           </div>
@@ -1518,7 +1518,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                           type="checkbox"
                           checked={includeCutlery}
                           onChange={(e) => setIncludeCutlery(e.target.checked)}
-                          className="h-5 w-5 rounded border-gray-300 text-primary focus:ring-primary"
+                          className="h-5 w-5 rounded border-input dark:border-gray-300 text-primary focus:ring-primary"
                         />
                       </label>
                     </section>
@@ -1600,11 +1600,11 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                       </div>
                     )}
                     {quoteExpired && (
-                      <div className="p-2 bg-amber-500/10 rounded-lg text-sm flex items-center justify-between">
-                        <span className="text-amber-600">Quote expired</span>
+                      <div className="p-2 bg-feedback-warning-soft dark:bg-amber-500/10 rounded-lg text-sm flex items-center justify-between">
+                        <span className="text-feedback-warning dark:text-amber-600">Quote expired</span>
                         <button
                           onClick={handleRefreshQuote}
-                          className="text-amber-600 hover:text-amber-700 font-medium underline"
+                          className="text-feedback-warning dark:text-amber-600 hover:text-feedback-warning dark:hover:text-amber-700 font-medium underline"
                         >
                           Refresh
                         </button>
@@ -1649,7 +1649,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                 </section>
 
                 {storeClosed && (
-                  <div className="p-3 bg-amber-500/10 text-amber-600 text-sm rounded-lg">
+                  <div className="p-3 bg-feedback-warning-soft dark:bg-amber-500/10 text-feedback-warning dark:text-amber-600 text-sm rounded-lg">
                     <p className="font-semibold">We are currently closed</p>
                     <p>
                       {storeStatus.nextOpen
@@ -1668,7 +1668,7 @@ const setIncludeCutlery = useCartStore((state) => state.setIncludeCutlery)
                 )}
 
                 <Button
-                  className="w-full min-h-[54px] rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-110"
+                  className="w-full min-h-[54px] rounded-full bg-[image:var(--grad-cta)] text-[15px] font-bold text-white shadow-[0_14px_32px_-12px_var(--accent)] hover:brightness-95 dark:hover:brightness-110"
                   size="lg"
                   onClick={handlePayNow}
                   disabled={!canCheckout || isProcessing}

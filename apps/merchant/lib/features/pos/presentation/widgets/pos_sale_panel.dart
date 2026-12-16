@@ -88,10 +88,10 @@ class PosSalePanel extends ConsumerWidget {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.shopping_bag_outlined,
                         size: 16,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -105,7 +105,7 @@ class PosSalePanel extends ConsumerWidget {
                         TextButton(
                           onPressed: onClear,
                           style: TextButton.styleFrom(
-                            foregroundColor: AppColors.muted,
+                            foregroundColor: AppColors.of(context).muted,
                             visualDensity: VisualDensity.compact,
                           ),
                           child: const Text(
@@ -147,14 +147,14 @@ class PosSalePanel extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(vertical: 20),
                       decoration: BoxDecoration(
                         borderRadius: AppRadii.mdRadius,
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: AppColors.of(context).border),
                       ),
                       child: Text(
                         'Tap dishes to add them.',
                         textAlign: TextAlign.center,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.of(context).muted,
+                        ),
                       ),
                     )
                   else
@@ -237,10 +237,16 @@ class _ToggleButton extends StatelessWidget {
       button: true,
       selected: active,
       child: Material(
-        color: active ? AppColors.accent : AppColors.surface2,
+        color: active
+            ? AppColors.of(context).accent
+            : AppColors.of(context).surface2,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
-          side: BorderSide(color: active ? AppColors.accent : AppColors.border),
+          side: BorderSide(
+            color: active
+                ? AppColors.of(context).accent
+                : AppColors.of(context).border,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -253,7 +259,9 @@ class _ToggleButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 16,
-                  color: active ? AppColors.onAccent : AppColors.muted,
+                  color: active
+                      ? AppColors.of(context).onAccent
+                      : AppColors.of(context).muted,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -261,7 +269,9 @@ class _ToggleButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: active ? AppColors.onAccent : AppColors.muted,
+                    color: active
+                        ? AppColors.of(context).onAccent
+                        : AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -317,7 +327,7 @@ class _DineInControls extends StatelessWidget {
                 ].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(
                   fontWeight: FontWeight.w600,
-                  color: AppColors.foreground,
+                  color: AppColors.of(context).foreground,
                 ),
               ),
           ],
@@ -327,14 +337,14 @@ class _DineInControls extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surface2,
+              color: AppColors.of(context).surface2,
               borderRadius: AppRadii.mdRadius,
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AppColors.of(context).border),
             ),
             child: Text(
               'No active tables yet. Add them under Manage tables.',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.muted,
+                color: AppColors.of(context).muted,
               ),
             ),
           )
@@ -366,9 +376,9 @@ class _DineInControls extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: AppColors.surface2,
+            color: AppColors.of(context).surface2,
             borderRadius: AppRadii.mdRadius,
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AppColors.of(context).border),
           ),
           child: Row(
             children: [
@@ -404,10 +414,10 @@ class _DineInControls extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.warningSoft,
+              color: AppColors.of(context).warningSoft,
               borderRadius: AppRadii.mdRadius,
               border: Border.all(
-                color: AppColors.warning.withValues(alpha: 0.35),
+                color: AppColors.of(context).warning.withValues(alpha: 0.35),
               ),
             ),
             child: Row(
@@ -416,9 +426,9 @@ class _DineInControls extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const PosLabel(
+                      PosLabel(
                         'Unpaid at this table',
-                        color: AppColors.sesame,
+                        color: AppColors.of(context).sesame,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -428,7 +438,7 @@ class _DineInControls extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           fontSize: 11,
-                          color: AppColors.sesame,
+                          color: AppColors.of(context).sesame,
                         ),
                       ),
                     ],
@@ -438,9 +448,11 @@ class _DineInControls extends StatelessWidget {
                 OutlinedButton(
                   onPressed: () => onCollectUnpaid(pendingTarget!),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.sesame,
+                    foregroundColor: AppColors.of(context).sesame,
                     side: BorderSide(
-                      color: AppColors.warning.withValues(alpha: 0.45),
+                      color: AppColors.of(
+                        context,
+                      ).warning.withValues(alpha: 0.45),
                     ),
                     visualDensity: VisualDensity.compact,
                     minimumSize: const Size(0, 32),
@@ -475,10 +487,16 @@ class _TableChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.accentSoft : AppColors.surface2,
+      color: selected
+          ? AppColors.of(context).accentSoft
+          : AppColors.of(context).surface2,
       shape: RoundedRectangleBorder(
         borderRadius: AppRadii.mdRadius,
-        side: BorderSide(color: selected ? AppColors.accent : AppColors.border),
+        side: BorderSide(
+          color: selected
+              ? AppColors.of(context).accent
+              : AppColors.of(context).border,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -499,17 +517,17 @@ class _TableChip extends StatelessWidget {
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: selected
-                            ? AppColors.foreground
-                            : AppColors.muted,
+                            ? AppColors.of(context).foreground
+                            : AppColors.of(context).muted,
                       ),
                     ),
                     Text(
                       occupied ? 'Occupied' : '${table.seats} seats',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -517,7 +535,7 @@ class _TableChip extends StatelessWidget {
               ),
             ),
             if (occupied)
-              const Positioned(
+              Positioned(
                 top: 4,
                 right: 4,
                 child: SizedBox(
@@ -525,7 +543,7 @@ class _TableChip extends StatelessWidget {
                   height: 6,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.sesame,
+                      color: AppColors.of(context).sesame,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -556,20 +574,23 @@ class _TakeAwayNameField extends StatelessWidget {
           onChanged: onChanged,
           maxLength: 120,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Name for the order',
             counterText: '',
             isDense: true,
             filled: true,
-            fillColor: AppColors.surface2,
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            fillColor: AppColors.of(context).surface2,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 12,
+            ),
             border: OutlineInputBorder(
               borderRadius: AppRadii.mdRadius,
-              borderSide: BorderSide(color: AppColors.border),
+              borderSide: BorderSide(color: AppColors.of(context).border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: AppRadii.mdRadius,
-              borderSide: BorderSide(color: AppColors.border),
+              borderSide: BorderSide(color: AppColors.of(context).border),
             ),
           ),
         ),
@@ -588,10 +609,10 @@ class _CutleryToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surface2,
-      shape: const RoundedRectangleBorder(
+      color: AppColors.of(context).surface2,
+      shape: RoundedRectangleBorder(
         borderRadius: AppRadii.mdRadius,
-        side: BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.of(context).border),
       ),
       clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
@@ -600,18 +621,18 @@ class _CutleryToggle extends StatelessWidget {
         dense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         visualDensity: VisualDensity.compact,
-        secondary: const Icon(
+        secondary: Icon(
           Icons.restaurant_menu,
           size: 16,
-          color: AppColors.muted,
+          color: AppColors.of(context).muted,
         ),
         title: const Text(
           'Cutlery',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
         ),
-        subtitle: const Text(
+        subtitle: Text(
           'Include cutlery in the bag',
-          style: TextStyle(fontSize: 11, color: AppColors.muted),
+          style: TextStyle(fontSize: 11, color: AppColors.of(context).muted),
         ),
       ),
     );
@@ -635,8 +656,8 @@ class _CartLineTile extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: const BoxDecoration(
-        color: AppColors.surface2,
+      decoration: BoxDecoration(
+        color: AppColors.of(context).surface2,
         borderRadius: AppRadii.smRadius,
       ),
       child: Row(
@@ -652,7 +673,7 @@ class _CartLineTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: AppColors.foreground,
+                    color: AppColors.of(context).foreground,
                   ),
                 ),
                 for (final modifier in line.modifiers)
@@ -661,10 +682,10 @@ class _CartLineTile extends StatelessWidget {
                     child: Text(
                       '+ ${modifier.name}'
                       '${modifier.priceDeltaCents > 0 ? ' (+${formatPrice(modifier.priceDeltaCents)})' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         height: 1.3,
-                        color: AppColors.sesame,
+                        color: AppColors.of(context).sesame,
                       ),
                     ),
                   ),
@@ -673,11 +694,11 @@ class _CartLineTile extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       '“${line.notes}”',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         height: 1.3,
                         fontStyle: FontStyle.italic,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ),
@@ -692,7 +713,7 @@ class _CartLineTile extends StatelessWidget {
                   ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontSize: 11,
-                    color: AppColors.muted,
+                    color: AppColors.of(context).muted,
                   ),
                 ),
               ],
@@ -712,10 +733,10 @@ class _CartLineTile extends StatelessWidget {
                 child: Text(
                   '${line.quantity}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.foreground,
+                    color: AppColors.of(context).foreground,
                   ),
                 ),
               ),
@@ -730,7 +751,7 @@ class _CartLineTile extends StatelessWidget {
               _MiniIconButton(
                 icon: Icons.delete_outline,
                 tooltip: 'Remove ${line.item.name}',
-                color: AppColors.dangerText,
+                color: AppColors.of(context).dangerText,
                 onTap: onRemove,
               ),
             ],
@@ -760,7 +781,7 @@ class _MiniIconButton extends StatelessWidget {
       onPressed: onTap,
       icon: Icon(icon, size: 17),
       tooltip: tooltip,
-      color: color ?? AppColors.foreground,
+      color: color ?? AppColors.of(context).foreground,
       visualDensity: VisualDensity.compact,
       // 40dp is the practical minimum for a counter tablet thumb; the row's
       // quantity stepper is the most-tapped control on the screen.
@@ -787,8 +808,8 @@ class _PaymentSection extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.of(context).border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -832,7 +853,7 @@ class _PaymentSection extends StatelessWidget {
               Text(
                 'Total',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
               const Spacer(),
@@ -840,7 +861,7 @@ class _PaymentSection extends StatelessWidget {
                 formatPrice(sale.totalCents),
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: AppColors.foreground,
+                  color: AppColors.of(context).foreground,
                 ),
               ),
             ],
@@ -858,10 +879,10 @@ class _PaymentSection extends StatelessWidget {
             onPressed: sale.canSubmit ? onSubmit : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
-              backgroundColor: AppColors.accent,
-              foregroundColor: AppColors.onAccent,
-              disabledBackgroundColor: AppColors.surface3,
-              disabledForegroundColor: AppColors.muted,
+              backgroundColor: AppColors.of(context).accent,
+              foregroundColor: AppColors.of(context).onAccent,
+              disabledBackgroundColor: AppColors.of(context).surface3,
+              disabledForegroundColor: AppColors.of(context).muted,
             ),
             child: sale.submitting
                 ? const PosBusy(size: 18)
@@ -898,10 +919,16 @@ class _MethodButton extends StatelessWidget {
       button: true,
       selected: active,
       child: Material(
-        color: active ? AppColors.accent : AppColors.surface2,
+        color: active
+            ? AppColors.of(context).accent
+            : AppColors.of(context).surface2,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadii.smRadius,
-          side: BorderSide(color: active ? AppColors.accent : AppColors.border),
+          side: BorderSide(
+            color: active
+                ? AppColors.of(context).accent
+                : AppColors.of(context).border,
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -914,7 +941,9 @@ class _MethodButton extends StatelessWidget {
                 Icon(
                   icon,
                   size: 15,
-                  color: active ? AppColors.onAccent : AppColors.muted,
+                  color: active
+                      ? AppColors.of(context).onAccent
+                      : AppColors.of(context).muted,
                 ),
                 const SizedBox(width: 5),
                 Text(
@@ -922,7 +951,9 @@ class _MethodButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: active ? AppColors.onAccent : AppColors.muted,
+                    color: active
+                        ? AppColors.of(context).onAccent
+                        : AppColors.of(context).muted,
                   ),
                 ),
               ],

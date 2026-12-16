@@ -102,7 +102,7 @@ export function PosSettleModal({
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-white/5 hover:text-foreground"
+            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
@@ -119,7 +119,7 @@ export function PosSettleModal({
             {error && (
               <p
                 role="alert"
-                className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300"
+                className="mt-3 rounded-lg border border-red-900/20 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs leading-5 text-destructive dark:text-red-300"
               >
                 {error}
               </p>
@@ -162,7 +162,7 @@ export function PosSettleModal({
             {error && (
               <p
                 role="alert"
-                className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300"
+                className="mt-3 rounded-lg border border-red-900/20 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs leading-5 text-destructive dark:text-red-300"
               >
                 {error}
               </p>

@@ -98,14 +98,14 @@ export function GrabReadyStatus({
   const needsAttention = payload.needsReview || payload.state === "none";
 
   return (
-    <Card className={needsAttention ? "border-amber-400 bg-amber-50/60" : undefined}>
+    <Card className={needsAttention ? "border-amber-400 bg-feedback-warning-soft dark:bg-amber-50/60" : undefined}>
       <CardContent className="flex flex-wrap items-center gap-3 py-4">
         {sent ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+          <CheckCircle2 className="h-5 w-5 text-feedback-success dark:text-emerald-600" />
         ) : pending ? (
-          <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
+          <Loader2 className="h-5 w-5 animate-spin text-feedback-warning dark:text-amber-600" />
         ) : (
-          <AlertTriangle className="h-5 w-5 text-amber-600" />
+          <AlertTriangle className="h-5 w-5 text-feedback-warning dark:text-amber-600" />
         )}
 
         <div className="min-w-0 flex-1">

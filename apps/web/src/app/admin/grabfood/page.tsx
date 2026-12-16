@@ -408,8 +408,8 @@ export default function GrabFoodAdminPage() {
       </section>
 
       {unmapped.length > 0 && (
-        <section className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4">
-          <h2 className="font-semibold text-amber-600 mb-2">
+        <section className="rounded-lg border border-feedback-warning-border dark:border-amber-500/50 bg-feedback-warning-soft dark:bg-amber-500/10 p-4">
+          <h2 className="font-semibold text-feedback-warning dark:text-amber-600 mb-2">
             {unmapped.length} item(s) not mapped to GrabFood
           </h2>
           <div className="space-y-2">
@@ -468,7 +468,7 @@ export default function GrabFoodAdminPage() {
                     {row.external_item_id ?? 'unmapped'}
                   </code>
                   {snoozed ? (
-                    <Badge className="bg-orange-500 text-white">Sold out</Badge>
+                    <Badge className="bg-feedback-warning-soft text-feedback-warning dark:bg-orange-500 dark:text-white">Sold out</Badge>
                   ) : (
                     <Badge variant="outline">Available</Badge>
                   )}

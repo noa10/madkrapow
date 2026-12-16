@@ -51,7 +51,7 @@ export function PosMenu({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-2 border-b border-white/10 p-3">
+      <div className="space-y-2 border-b border-border dark:border-white/10 bg-card/70 p-3 dark:bg-transparent">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -59,7 +59,7 @@ export function PosMenu({
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search the menu"
             aria-label="Search the menu"
-            className="h-10 bg-white/5 pl-9"
+            className="h-10 bg-muted/45 dark:bg-white/5 pl-9"
           />
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1">
@@ -72,7 +72,7 @@ export function PosMenu({
                 'shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition',
                 activeCategory === category.id
                   ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-white/10 bg-white/5 text-muted-foreground hover:bg-white/10'
+                  : 'border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 text-muted-foreground hover:bg-muted dark:hover:bg-white/10'
               )}
             >
               {category.name}

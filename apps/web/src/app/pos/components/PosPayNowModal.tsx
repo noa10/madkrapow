@@ -86,7 +86,7 @@ export function PosPayNowModal({
               className="flex items-center gap-2 text-base font-semibold text-foreground"
             >
               {isCash ? (
-                <Banknote className="h-4 w-4 text-emerald-400" />
+                <Banknote className="h-4 w-4 text-emerald-800 dark:text-emerald-400" />
               ) : (
                 <QrCode className="h-4 w-4 text-primary" />
               )}
@@ -99,14 +99,14 @@ export function PosPayNowModal({
             onClick={onClose}
             disabled={busy}
             aria-label="Close"
-            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-white/5 hover:text-foreground"
+            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted dark:hover:bg-white/5 hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {orderNotes && (
-          <p className="mt-3 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-amber-500/10 px-3 py-2 text-sm">
+          <p className="mt-3 max-h-24 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-sm">
             <strong>Special instructions: </strong>{orderNotes}
           </p>
         )}
@@ -116,7 +116,7 @@ export function PosPayNowModal({
             <p className="text-center text-3xl font-extrabold tabular-nums text-foreground">
               {formatPrice(amountCents)}
             </p>
-            <p className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-xs leading-5 text-muted-foreground">
+            <p className="rounded-lg border border-border dark:border-white/10 bg-muted/45 dark:bg-white/5 px-3 py-2 text-center text-xs leading-5 text-muted-foreground">
               Take the cash, then confirm once. The order is saved on this
               device. Check Reconciliation to see when it syncs or print it locally.
             </p>
@@ -130,7 +130,7 @@ export function PosPayNowModal({
         {error && (
           <p
             role="alert"
-            className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs leading-5 text-red-300"
+            className="mt-3 rounded-lg border border-red-900/20 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs leading-5 text-destructive dark:text-red-300"
           >
             {error}
           </p>

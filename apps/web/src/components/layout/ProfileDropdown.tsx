@@ -42,7 +42,7 @@ export function ProfileDropdown({ userName, userEmail, userAvatarUrl, isAdmin }:
     <div className="relative hidden sm:block" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs uppercase tracking-[0.28em] text-white/90 transition hover:border-[var(--line-strong)] hover:text-gold"
+        className="flex items-center gap-2 rounded-full border border-border dark:border-white/10 px-3 py-2 text-xs uppercase tracking-[0.28em] text-white/90 transition hover:border-[var(--line-strong)] hover:text-gold"
       >
         {userAvatarUrl ? (
           <div className="relative h-6 w-6 rounded-full overflow-hidden">
@@ -136,7 +136,7 @@ export function ProfileButton() {
   return (
     <Link
       href="/profile"
-      className="flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs uppercase tracking-[0.28em] text-white/90 transition hover:border-[var(--line-strong)] hover:text-gold sm:hidden"
+      className="flex items-center gap-2 rounded-full border border-border dark:border-white/10 px-3 py-2 text-xs uppercase tracking-[0.28em] text-white/90 transition hover:border-[var(--line-strong)] hover:text-gold sm:hidden"
     >
       <User className="h-3.5 w-3.5" />
     </Link>

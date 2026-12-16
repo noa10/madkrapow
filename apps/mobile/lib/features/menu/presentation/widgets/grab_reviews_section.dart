@@ -46,11 +46,7 @@ class GrabReviewsSection extends StatelessWidget {
                   }
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      header,
-                      const SizedBox(height: 12),
-                      cta,
-                    ],
+                    children: [header, const SizedBox(height: 12), cta],
                   );
                 },
               ),
@@ -82,7 +78,7 @@ class _Header extends StatelessWidget {
             fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.1,
-            color: AppColors.emberText,
+            color: AppColors.of(context).emberText,
           ),
         ),
         const SizedBox(height: 4),
@@ -105,7 +101,7 @@ class _Header extends StatelessWidget {
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.foreground,
+                color: AppColors.of(context).foreground,
               ),
             ),
             const SizedBox(width: 6),
@@ -114,7 +110,7 @@ class _Header extends StatelessWidget {
                 'from $count GrabFood ${count == 1 ? 'review' : 'reviews'}',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontSize: 13,
-                  color: AppColors.muted,
+                  color: AppColors.of(context).muted,
                 ),
               ),
             ),
@@ -159,8 +155,8 @@ class _LeaveReviewCta extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: AppColors.grabGreen,
+        decoration: BoxDecoration(
+          color: AppColors.of(context).grabGreen,
           borderRadius: AppRadii.pillRadius,
         ),
         child: label,
@@ -168,7 +164,7 @@ class _LeaveReviewCta extends StatelessWidget {
     }
 
     return Material(
-      color: AppColors.grabGreen,
+      color: AppColors.of(context).grabGreen,
       shape: const StadiumBorder(),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -261,7 +257,7 @@ class _QuoteCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium?.copyWith(
               fontSize: 13,
               height: 1.55,
-              color: AppColors.muted,
+              color: AppColors.of(context).muted,
             ),
           ),
           const SizedBox(height: 10),
@@ -273,7 +269,9 @@ class _QuoteCard extends StatelessWidget {
                 height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.grabGreen.withValues(alpha: 0.15),
+                  color: AppColors.of(
+                    context,
+                  ).grabGreen.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -281,7 +279,7 @@ class _QuoteCard extends StatelessWidget {
                   style: theme.textTheme.labelSmall?.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.grabGreen,
+                    color: AppColors.of(context).grabGreen,
                   ),
                 ),
               ),
@@ -300,14 +298,14 @@ class _QuoteCard extends StatelessWidget {
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.foreground,
+                        color: AppColors.of(context).foreground,
                       ),
                     ),
                     Text(
                       'Verified GrabFood order',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 11,
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -338,8 +336,8 @@ class _Stars extends StatelessWidget {
             Icons.star,
             size: 14,
             color: index <= filled
-                ? AppColors.grabStar
-                : AppColors.muted.withValues(alpha: 0.4),
+                ? AppColors.of(context).grabStar
+                : AppColors.of(context).muted.withValues(alpha: 0.4),
           ),
         ],
       ],

@@ -128,15 +128,15 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.dangerSoft,
+                            color: AppColors.of(context).dangerSoft,
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Inactive',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.dangerText,
+                              color: AppColors.of(context).dangerText,
                             ),
                           ),
                         ),
@@ -214,14 +214,14 @@ class _CategorySectionState extends ConsumerState<CategorySection> {
                         children: [
                           ReorderableDragStartListener(
                             index: index,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
                                 vertical: 12,
                                 horizontal: 4,
                               ),
                               child: Icon(
                                 Icons.drag_handle,
-                                color: AppColors.muted,
+                                color: AppColors.of(context).muted,
                               ),
                             ),
                           ),

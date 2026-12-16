@@ -25,9 +25,9 @@ function formatAge(seconds: number): string {
 function Metric({ label, value, tone }: { label: string; value: number; tone?: 'warning' | 'danger' }) {
   const color =
     tone === 'danger' && value > 0
-      ? 'text-red-600'
+      ? 'text-feedback-danger dark:text-red-600'
       : tone === 'warning' && value > 0
-        ? 'text-amber-600'
+        ? 'text-feedback-warning dark:text-amber-600'
         : 'text-foreground'
   return (
     <div className="rounded-lg border p-4">
@@ -71,7 +71,7 @@ export default function PrintingPage() {
   if (error && !data) {
     return (
       <div className="space-y-4 p-6">
-        <p className="text-sm text-red-600">{error}</p>
+        <p className="text-sm text-feedback-danger dark:text-red-600">{error}</p>
         <Button variant="outline" onClick={() => void load()}>
           <RefreshCw className="mr-2 h-4 w-4" /> Retry
         </Button>
@@ -107,7 +107,7 @@ export default function PrintingPage() {
         <div className="flex items-center gap-3">
           <Badge
             variant={healthy ? 'secondary' : 'destructive'}
-            className={healthy ? 'bg-emerald-600 text-white' : undefined}
+            className={healthy ? 'bg-feedback-success-soft text-feedback-success dark:bg-emerald-600 dark:text-white' : undefined}
           >
             {healthy ? 'Healthy' : 'Needs attention'}
           </Badge>
@@ -117,7 +117,7 @@ export default function PrintingPage() {
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-feedback-danger dark:text-red-600">{error}</p>}
 
       {health && !healthy && (
         <Card className="border-red-200 bg-red-50">

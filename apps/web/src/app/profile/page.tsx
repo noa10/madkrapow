@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
-import { LogOut, Loader2 } from "lucide-react"
+import { LogOut, Loader2, Settings } from "lucide-react"
 import { getBrowserClient } from "@/lib/supabase/client"
+import { AppearanceSettingsDialog } from "@/components/appearance/AppearanceSettingsDialog"
 import { ClientPageShell } from "@/components/layout/ClientPageShell"
 import { DashboardStats } from "@/components/dashboard/DashboardStats"
 import { QuickActions } from "@/components/dashboard/QuickActions"
@@ -129,8 +130,8 @@ export default function ProfilePage() {
         <main className="min-h-screen bg-background">
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <div className="flex items-center justify-center min-h-[60vh]">
-              <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-8 text-center max-w-sm">
-                <p className="text-red-400 mb-4 text-sm">{error}</p>
+              <div className="rounded-xl border border-feedback-danger-border dark:border-red-500/20 bg-feedback-danger-soft dark:bg-red-500/5 p-8 text-center max-w-sm">
+                <p className="text-feedback-danger dark:text-red-400 mb-4 text-sm">{error}</p>
                 <Button onClick={fetchData}>Try Again</Button>
               </div>
             </div>
@@ -154,7 +155,7 @@ export default function ProfilePage() {
           <Button
             variant="outline"
             size="sm"
-            className="h-8 text-xs gap-1.5 border-red-500/20 text-red-400 hover:bg-red-500/10 hover:border-red-500/30"
+            className="h-8 text-xs gap-1.5 border-feedback-danger-border dark:border-red-500/20 text-feedback-danger dark:text-red-400 hover:bg-feedback-danger-hover dark:hover:bg-red-500/10 hover:border-feedback-danger-border dark:hover:border-red-500/30"
             onClick={handleSignOut}
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -168,6 +169,19 @@ export default function ProfilePage() {
 
           {/* Quick Actions */}
           <QuickActions />
+
+          <section aria-labelledby="profile-appearance" className="rounded-xl border border-border bg-card p-4 sm:p-5">
+            <h2 id="profile-appearance" className="font-display text-lg font-semibold text-foreground">Appearance</h2>
+            <p className="mb-4 mt-1 text-sm text-muted-foreground">Choose how Mad Krapow looks in this browser.</p>
+            <AppearanceSettingsDialog
+              trigger={
+                <Button type="button" variant="outline">
+                  <Settings aria-hidden="true" />
+                  Personal Settings
+                </Button>
+              }
+            />
+          </section>
 
           {/* Profile & Addresses */}
           <div className="grid gap-4 lg:grid-cols-2">

@@ -51,7 +51,7 @@ export default function EditMenuItemPage() {
   if (error) {
     return (
       <div className="max-w-2xl">
-        <div className="p-4 bg-red-50 border border-red-200 text-red-600 rounded-lg">
+        <div className="p-4 bg-red-50 border border-red-200 text-feedback-danger dark:text-red-600 rounded-lg">
           {error}
         </div>
       </div>

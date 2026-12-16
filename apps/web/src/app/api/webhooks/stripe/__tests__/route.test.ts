@@ -54,6 +54,7 @@ function database(row: OrderRow | null, concurrentRow?: OrderRow) {
         current = { ...current, status: 'cancelled' }
         return { data: { id: 'session-1' }, error: null }
       }
+      if (name === 'clear_telegram_pickup_processor_issue') return { data: null, error: null }
       if (name === 'record_telegram_pickup_issue') return { data: true, error: null }
       return { data: null, error: { message: 'fixture RPC error' } }
     }),
@@ -255,6 +256,36 @@ describe('hosted Telegram payment reconciliation', () => {
   beforeEach(() => {
     deploy.mockReturnValue({ mode: 'staging', livemode: false })
     createClient.mockReturnValue(database(pickup))
+  })
+
+  it('clears only transient processor issues when release may have raced another handler', async () => {
+    const db = database(pickup)
+    createClient.mockReturnValue(db)
+    event('checkout.session.expired', { ...payment, status: 'expired', payment_status: 'unpaid' })
+    expect((await POST(request())).status).toBe(200)
+    expect(db.rpc).toHaveBeenCalledWith('clear_telegram_pickup_processor_issue', {
+      p_order_id: order.id, p_binding: 'test-binding',
+    })
+    expect(db.rpc).not.toHaveBeenCalledWith('record_telegram_pickup_issue', expect.anything())
+  })
+
+  it('keeps unresolved payment warnings on duplicate expiry', async () => {
+    const db = database({ ...pickup, status: 'cancelled' })
+    createClient.mockReturnValue(db)
+    event('checkout.session.expired', { ...payment, status: 'expired', payment_status: 'unpaid' })
+    expect((await POST(request())).status).toBe(200)
+    expect(db.rpc).not.toHaveBeenCalled()
+  })
+
+  it('omits signature exception details from logs', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      verify.mockImplementationOnce(() => { throw new Error('private payload') })
+      expect((await POST(request())).status).toBe(400)
+      expect(log).toHaveBeenCalledWith('[Webhook] Invalid signature')
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('settles a matching signed paid event and ignores repeat after preparation', async () => {

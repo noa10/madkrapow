@@ -157,7 +157,7 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
             curve: Curves.easeOutCubic,
             height: sheetHeight,
             child: Material(
-              color: AppColors.surface,
+              color: AppColors.of(context).surface,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(AppRadii.xl),
               ),
@@ -183,9 +183,9 @@ class _PosSaleSheetState extends State<PosSaleSheet> {
                                   width: 40,
                                   height: _handleBarHeight,
                                   decoration: BoxDecoration(
-                                    color: AppColors.muted.withValues(
-                                      alpha: 0.55,
-                                    ),
+                                    color: AppColors.of(
+                                      context,
+                                    ).muted.withValues(alpha: 0.55),
                                     borderRadius: BorderRadius.circular(2),
                                   ),
                                 ),

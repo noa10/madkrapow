@@ -8,11 +8,7 @@ import 'pos_ui.dart';
 
 /// The sellable menu: search, category rail and photo cards.
 class PosMenuPanel extends StatefulWidget {
-  const PosMenuPanel({
-    super.key,
-    required this.data,
-    required this.onSelect,
-  });
+  const PosMenuPanel({super.key, required this.data, required this.onSelect});
 
   final PosMenuData data;
   final ValueChanged<PosMenuItem> onSelect;
@@ -43,9 +39,9 @@ class _PosMenuPanelState extends State<PosMenuPanel> {
     for (final item in widget.data.menuItems) {
       if (!item.isAvailable) continue;
       if (normalized.isNotEmpty &&
-          !'${item.name} ${item.description ?? ''}'
-              .toLowerCase()
-              .contains(normalized)) {
+          !'${item.name} ${item.description ?? ''}'.toLowerCase().contains(
+            normalized,
+          )) {
         continue;
       }
       byCategory.putIfAbsent(item.categoryId, () => []).add(item);
@@ -85,20 +81,20 @@ class _PosMenuPanelState extends State<PosMenuPanel> {
                 controller: _queryController,
                 onChanged: (value) => setState(() => _query = value),
                 textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Search the menu',
-                  prefixIcon: Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(Icons.search, size: 20),
                   isDense: true,
                   filled: true,
-                  fillColor: AppColors.surface2,
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  fillColor: AppColors.of(context).surface2,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                   border: OutlineInputBorder(
                     borderRadius: AppRadii.mdRadius,
-                    borderSide: BorderSide(color: AppColors.border),
+                    borderSide: BorderSide(color: AppColors.of(context).border),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: AppRadii.mdRadius,
-                    borderSide: BorderSide(color: AppColors.border),
+                    borderSide: BorderSide(color: AppColors.of(context).border),
                   ),
                 ),
               ),
@@ -137,7 +133,7 @@ class _PosMenuPanelState extends State<PosMenuPanel> {
                           : 'No dishes match “${_query.trim()}”.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ),
@@ -222,10 +218,14 @@ class _CategoryChip extends StatelessWidget {
       button: true,
       selected: active,
       child: Material(
-        color: active ? AppColors.accent : AppColors.surface2,
+        color: active
+            ? AppColors.of(context).accent
+            : AppColors.of(context).surface2,
         shape: StadiumBorder(
           side: BorderSide(
-            color: active ? AppColors.accent : AppColors.border,
+            color: active
+                ? AppColors.of(context).accent
+                : AppColors.of(context).border,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -239,7 +239,9 @@ class _CategoryChip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: active ? AppColors.onAccent : AppColors.muted,
+                  color: active
+                      ? AppColors.of(context).onAccent
+                      : AppColors.of(context).muted,
                 ),
               ),
             ),

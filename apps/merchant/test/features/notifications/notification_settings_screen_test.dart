@@ -10,6 +10,8 @@ import 'package:madkrapow_merchant/features/notifications/providers/notification
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../support/appearance_matrix.dart';
+
 class MockNotificationPreferencesRepository extends Mock
     implements NotificationPreferencesRepository {}
 
@@ -44,7 +46,10 @@ void main() {
           ),
           localOrderNotificationsProvider.overrideWithValue(local),
         ],
-        child: const MaterialApp(home: NotificationSettingsScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const NotificationSettingsScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -60,7 +65,7 @@ void main() {
     local = FakeLocalOrderNotifications();
   });
 
-  testWidgets('turns off sound and vibration controls with the master switch', (
+  testUITheme('turns off sound and vibration controls with the master switch', (
     tester,
   ) async {
     const next = NotificationPreferences(orderAlerts: false);
@@ -85,7 +90,7 @@ void main() {
     verify(() => repository.save(next)).called(1);
   });
 
-  testWidgets('saves the repeat-until-viewed preference', (tester) async {
+  testUITheme('saves the repeat-until-viewed preference', (tester) async {
     const next = NotificationPreferences(repeatUntilViewed: false);
     when(() => repository.save(next)).thenAnswer((_) async => true);
     await pumpScreen(tester);
@@ -98,7 +103,7 @@ void main() {
     verify(() => repository.save(next)).called(1);
   });
 
-  testWidgets('saves a sound change and keeps it after the rebuild', (
+  testUITheme('saves a sound change and keeps it after the rebuild', (
     tester,
   ) async {
     const next = NotificationPreferences(sound: false);
@@ -112,7 +117,7 @@ void main() {
     verify(() => repository.save(next)).called(1);
   });
 
-  testWidgets('hides the sound choices while sound is off', (tester) async {
+  testUITheme('hides the sound choices while sound is off', (tester) async {
     const next = NotificationPreferences(sound: false);
     when(() => repository.save(next)).thenAnswer((_) async => true);
     await pumpScreen(tester);
@@ -129,35 +134,35 @@ void main() {
     expect(find.text('Service bell'), findsNothing);
   });
 
-  testWidgets('saves a chosen alert sound and previews it with the test alert', (
-    tester,
-  ) async {
-    const next = NotificationPreferences(alertSound: AlertSound.bell);
-    when(() => repository.save(next)).thenAnswer((_) async => true);
-    await pumpScreen(tester);
+  testUITheme(
+    'saves a chosen alert sound and previews it with the test alert',
+    (tester) async {
+      const next = NotificationPreferences(alertSound: AlertSound.bell);
+      when(() => repository.save(next)).thenAnswer((_) async => true);
+      await pumpScreen(tester);
 
-    RadioGroup<AlertSound> group() =>
-        tester.widget<RadioGroup<AlertSound>>(
-          find.byType(RadioGroup<AlertSound>),
-        );
-    expect(group().groupValue, AlertSound.krapow);
+      RadioGroup<AlertSound> group() => tester.widget<RadioGroup<AlertSound>>(
+        find.byType(RadioGroup<AlertSound>),
+      );
+      expect(group().groupValue, AlertSound.krapow);
 
-    await tester.ensureVisible(find.text('Service bell'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Service bell'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Service bell'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Service bell'));
+      await tester.pumpAndSettle();
 
-    expect(group().groupValue, AlertSound.bell);
-    verify(() => repository.save(next)).called(1);
+      expect(group().groupValue, AlertSound.bell);
+      verify(() => repository.save(next)).called(1);
 
-    await tester.ensureVisible(find.text('Send test alert'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Send test alert'));
-    await tester.pumpAndSettle();
-    expect(local.tested?.alertSound, AlertSound.bell);
-  });
+      await tester.ensureVisible(find.text('Send test alert'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send test alert'));
+      await tester.pumpAndSettle();
+      expect(local.tested?.alertSound, AlertSound.bell);
+    },
+  );
 
-  testWidgets('keeps the old value when the server rejects the save', (
+  testUITheme('keeps the old value when the server rejects the save', (
     tester,
   ) async {
     const next = NotificationPreferences(sound: false);
@@ -176,7 +181,7 @@ void main() {
     );
   });
 
-  testWidgets('sends a test alert with the current preferences', (
+  testUITheme('sends a test alert with the current preferences', (
     tester,
   ) async {
     await pumpScreen(tester);
@@ -194,7 +199,7 @@ void main() {
     expect(find.text('Test alert sent.'), findsOneWidget);
   });
 
-  testWidgets('explains a blocked permission and offers system settings', (
+  testUITheme('explains a blocked permission and offers system settings', (
     tester,
   ) async {
     await pumpScreen(tester, permission: NotificationPermissionState.denied);

@@ -9,8 +9,9 @@ interface InlineSpinnerProps {
 export function InlineSpinner({ className, size = "sm" }: InlineSpinnerProps) {
   return (
     <Loader2
+      aria-hidden
       className={cn(
-        "animate-spin shrink-0",
+        "animate-spin shrink-0 motion-reduce:animate-none",
         size === "sm" ? "h-3 w-3" : "h-4 w-4",
         className
       )}

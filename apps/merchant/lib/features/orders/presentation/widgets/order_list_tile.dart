@@ -11,6 +11,7 @@ import '../../data/orders_row_billplz.dart';
 import '../../providers/admin_order_providers.dart';
 import '../../providers/kitchen_providers.dart';
 import 'provider_badges.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 /// Next kitchen step offered on an order row. Mirrors the web admin list CTA:
 /// a paid ticket starts cooking, a cooking ticket leaves the pass.
@@ -49,10 +50,10 @@ class OrderListTile extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: AppColors.surface.withValues(alpha: 0.72),
-        shape: const RoundedRectangleBorder(
+        color: AppColors.of(context).surface.withValues(alpha: 0.72),
+        shape: RoundedRectangleBorder(
           borderRadius: AppRadii.mdRadius,
-          side: BorderSide(color: AppColors.border),
+          side: BorderSide(color: AppColors.of(context).border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -76,7 +77,7 @@ class OrderListTile extends ConsumerWidget {
                               style: theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.2,
-                                color: AppColors.sesame,
+                                color: AppColors.of(context).sesame,
                               ),
                             ),
                           ),
@@ -90,7 +91,7 @@ class OrderListTile extends ConsumerWidget {
                       formatPrice(order.totalCents),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: AppColors.foreground,
+                        color: AppColors.of(context).foreground,
                       ),
                     ),
                   ],
@@ -101,7 +102,7 @@ class OrderListTile extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: AppColors.foreground,
+                    color: AppColors.of(context).foreground,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -132,35 +133,38 @@ class OrderListTile extends ConsumerWidget {
                         // when known, otherwise read as a plain dine-in party,
                         // and omit the party size only when it is unknown.
                         label: _dineInDetail(order),
-                        color: AppColors.sesame,
+                        color: AppColors.of(context).sesame,
                       ),
                     if (order.orderKind == 'bulk')
-                      const _MetaPill(
+                      _MetaPill(
                         icon: Icons.groups_outlined,
                         label: 'Bulk',
-                        color: Color(0xFFA78BFA),
+                        color: AppStatusColors.of(
+                          'accepted',
+                          brightness: Theme.of(context).brightness,
+                        ).foreground,
                       ),
                     if (order.includeCutlery)
-                      const _MetaPill(
+                      _MetaPill(
                         icon: Icons.flatware,
                         label: 'Cutlery',
-                        color: AppColors.herbText,
+                        color: AppColors.of(context).herbText,
                       ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.schedule,
                       size: 13,
-                      color: AppColors.muted,
+                      color: AppColors.of(context).muted,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       _formatTime(order.createdAt),
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted,
+                        color: AppColors.of(context).muted,
                       ),
                     ),
                   ],
@@ -222,13 +226,13 @@ class OrderListTile extends ConsumerWidget {
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          merchantErrorSnackBar(
+            context,
             content: Text(
               error is AuthRequiredException
                   ? 'Session expired or access denied. Please sign in again or contact an administrator.'
                   : 'Could not update order status. Please retry.',
             ),
-            backgroundColor: AppColors.danger,
           ),
         );
       }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef, useCallback, type FormEvent } from "react"
+import { useState, useEffect, useId, useRef, useCallback, type FormEvent } from "react"
 import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { InlineSpinner } from "./InlineSpinner"
@@ -36,8 +36,13 @@ export function ConfirmModal({
 }: ConfirmModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  const noteId = useId()
+  const noteErrorId = useId()
   const [note, setNote] = useState("")
   const noteValid = !requireNote || note.length >= noteMinLength
+  const noteInvalid = note.length > 0 && !noteValid
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -71,25 +76,27 @@ export function ConfirmModal({
   )
 
   const confirmBtnClass = cn(
-    "rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 flex items-center gap-2",
+    "rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200 flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     variant === "danger" &&
-      "bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25",
+      "border border-feedback-danger-border bg-feedback-danger-soft text-feedback-danger hover:bg-feedback-danger-hover dark:border-red-500/30 dark:bg-red-500/15 dark:text-red-400 dark:hover:bg-red-500/25",
     variant === "warning" &&
-      "bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25",
+      "border border-feedback-warning-border bg-feedback-warning-soft text-feedback-warning hover:bg-feedback-warning-hover dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-400 dark:hover:bg-amber-500/25",
     variant === "default" &&
-      "bg-gold/15 text-gold border border-gold/30 hover:bg-gold/25",
+      "border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 dark:border-gold/30 dark:bg-gold/15 dark:text-gold dark:hover:bg-gold/25",
     (loading || !noteValid) && "opacity-50 cursor-not-allowed"
   )
 
   return (
     <dialog
       ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose()
       }}
       className={cn(
-        "backdrop:bg-black/60 backdrop:backdrop-blur-sm",
+        "backdrop:bg-foreground/40 backdrop:backdrop-blur-sm dark:backdrop:bg-black/60",
         "bg-transparent border-none p-0 m-auto",
         "max-w-md w-[calc(100%-2rem)]",
         "open:animate-fade-in-up"
@@ -97,16 +104,17 @@ export function ConfirmModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-white/10 bg-card p-6 shadow-2xl shadow-black/40"
+        aria-busy={loading || undefined}
+        className="rounded-xl border border-border bg-card p-6 shadow-2xl shadow-foreground/15 dark:border-white/10 dark:shadow-black/40"
       >
         {/* Header */}
         <div className="flex items-start justify-between mb-4">
-          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold text-foreground">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="rounded-lg p-1.5 text-muted-foreground hover:text-foreground hover:bg-white/5 transition-all"
+            className="rounded-lg p-1.5 text-muted-foreground transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/5"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" />
@@ -115,31 +123,36 @@ export function ConfirmModal({
 
         {/* Description */}
         {description && (
-          <p className="text-sm text-muted-foreground mb-4">{description}</p>
+          <p id={descriptionId} className="text-sm text-muted-foreground mb-4">{description}</p>
         )}
 
         {/* Note textarea */}
         {requireNote && (
           <div className="mb-4">
+            <label htmlFor={noteId} className="sr-only">Note</label>
             <textarea
+              id={noteId}
               ref={noteRef}
+              aria-describedby={noteInvalid ? noteErrorId : undefined}
+              aria-invalid={noteInvalid || undefined}
+              aria-required={noteMinLength > 0 || undefined}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder={notePlaceholder}
               rows={3}
               className={cn(
-                "w-full rounded-lg border bg-white/5 px-3 py-2 text-sm text-foreground",
-                "placeholder:text-muted-foreground/50",
-                "focus:outline-none focus:ring-1 focus:ring-gold/40 focus:border-gold/30",
+                "w-full rounded-lg border bg-surface-sunk px-3 py-2 text-sm text-foreground dark:bg-white/5",
+                "placeholder:text-muted-foreground dark:placeholder:text-muted-foreground/50",
+                "focus:outline-none focus:ring-1 focus:ring-ring focus:border-ring dark:focus:ring-gold/40 dark:focus:border-gold/30",
                 "transition-all resize-none",
-                note.length > 0 && note.length < noteMinLength
-                  ? "border-red-500/40"
-                  : "border-white/10"
+                noteInvalid
+                  ? "border-feedback-danger light:focus:border-feedback-danger light:focus:ring-feedback-danger dark:border-red-500/40"
+                  : "border-input dark:border-white/10"
               )}
               disabled={loading}
             />
-            {note.length > 0 && note.length < noteMinLength && (
-              <p className="mt-1 text-[11px] text-red-400">
+            {noteInvalid && (
+              <p id={noteErrorId} className="mt-1 text-[11px] text-feedback-danger dark:text-red-400">
                 {noteMinLength - note.length} more character{noteMinLength - note.length !== 1 ? "s" : ""} required
               </p>
             )}
@@ -152,7 +165,7 @@ export function ConfirmModal({
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-white/5 transition-all"
+            className="rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-all hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/5"
           >
             {cancelLabel}
           </button>

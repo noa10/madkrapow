@@ -156,7 +156,7 @@ export function FulfilmentSettingsCard() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-red-500">
+          <p className="text-sm text-feedback-danger dark:text-red-500">
             {error ?? "Failed to load fulfilment settings"}
           </p>
         </CardContent>
@@ -215,13 +215,13 @@ export function FulfilmentSettingsCard() {
         </div>
 
         {bothOff && (
-          <p className="text-sm text-amber-500">
+          <p className="text-sm text-feedback-warning dark:text-amber-500">
             Keep at least one option on, otherwise customers cannot order.
           </p>
         )}
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        {error && <p className="text-sm text-feedback-danger dark:text-red-500">{error}</p>}
         {success && (
-          <p className="text-sm text-emerald-500">Fulfilment settings saved</p>
+          <p className="text-sm text-feedback-success dark:text-emerald-500">Fulfilment settings saved</p>
         )}
 
         <Button onClick={handleSave} disabled={saving || bothOff || !dirty}>

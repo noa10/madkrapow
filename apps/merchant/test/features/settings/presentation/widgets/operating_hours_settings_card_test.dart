@@ -8,6 +8,8 @@ import 'package:madkrapow_merchant/features/settings/presentation/widgets/operat
 import 'package:madkrapow_merchant/features/settings/providers/settings_providers.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../../../support/appearance_matrix.dart';
+
 class MockSettingsRepository extends Mock implements SettingsRepository {}
 
 const _days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -63,7 +65,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: ThemeData.dark(useMaterial3: true),
+          theme: merchantFixtureTheme,
           home: const Scaffold(
             body: SingleChildScrollView(child: OperatingHoursSettingsCard()),
           ),
@@ -78,7 +80,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('shows grouped 12-hour hours and the edit action', (
+  testUITheme('shows grouped 12-hour hours and the edit action', (
     tester,
   ) async {
     await pumpCard(tester);
@@ -96,7 +98,7 @@ void main() {
     expect(find.byKey(const Key('operating-hours-edit')), findsOneWidget);
   });
 
-  testWidgets('opens the editor and saves a closed day', (tester) async {
+  testUITheme('opens the editor and saves a closed day', (tester) async {
     await pumpCard(tester);
     await openEditor(tester);
 
@@ -129,7 +131,7 @@ void main() {
     expect(find.text('Business hours saved'), findsOneWidget);
   });
 
-  testWidgets('adds a second period from the day sheet', (tester) async {
+  testUITheme('adds a second period from the day sheet', (tester) async {
     await pumpCard(tester);
     await openEditor(tester);
 
@@ -163,7 +165,7 @@ void main() {
     });
   });
 
-  testWidgets('applies a quick preset to the weekdays', (tester) async {
+  testUITheme('applies a quick preset to the weekdays', (tester) async {
     final snapshot = StoreHoursSnapshot(
       hours: {for (final day in _days) day: day == 'mon' ? _split : _plain},
       source: 'store_settings',
@@ -187,7 +189,7 @@ void main() {
     expect(saved['sat'], _plain);
   });
 
-  testWidgets('explains that Grab owns a pending schedule', (tester) async {
+  testUITheme('explains that Grab owns a pending schedule', (tester) async {
     final snapshot = StoreHoursSnapshot(
       hours: _groupedHours(),
       source: 'grabfood',
@@ -208,7 +210,7 @@ void main() {
     );
   });
 
-  testWidgets('keeps Grab live hours while staging a saved schedule', (
+  testUITheme('keeps Grab live hours while staging a saved schedule', (
     tester,
   ) async {
     final initial = StoreHoursSnapshot(
@@ -253,7 +255,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('keeps the saved snapshot visible while refetching', (
+  testUITheme('keeps the saved snapshot visible while refetching', (
     tester,
   ) async {
     final initial = StoreHoursSnapshot(
@@ -290,7 +292,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('falls back to the default weekend preset when closed', (
+  testUITheme('falls back to the default weekend preset when closed', (
     tester,
   ) async {
     final snapshot = StoreHoursSnapshot(
@@ -320,7 +322,7 @@ void main() {
     expect(saved['mon'], _split);
   });
 
-  testWidgets('applies one day sheet edit to multiple selected days', (
+  testUITheme('applies one day sheet edit to multiple selected days', (
     tester,
   ) async {
     await pumpCard(tester);

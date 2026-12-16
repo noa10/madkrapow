@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../../../generated/database.dart';
 import '../../providers/menu_providers.dart';
+import '../../../../core/widgets/merchant_error_snack_bar.dart';
 
 class AvailabilityToggle extends ConsumerStatefulWidget {
   const AvailabilityToggle({
@@ -69,9 +69,9 @@ class _AvailabilityToggleState extends ConsumerState<AvailabilityToggle> {
       });
       widget.onAvailabilityChanged?.call(widget.item.isAvailable);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        merchantErrorSnackBar(
+          context,
           content: Text('Failed to update availability: $e'),
-          backgroundColor: AppColors.danger,
         ),
       );
     }

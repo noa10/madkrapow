@@ -28,14 +28,14 @@ interface Order {
 }
 
 const STATUS_CONFIG: Record<string, { color: string; label: string; icon: typeof Clock }> = {
-  pending: { color: "bg-amber-500/10 text-amber-400", label: "Pending", icon: Clock },
-  paid: { color: "bg-sky-500/10 text-sky-400", label: "Paid", icon: CheckCircle },
-  accepted: { color: "bg-purple-500/10 text-purple-400", label: "Accepted", icon: Package },
-  preparing: { color: "bg-blue-500/10 text-blue-400", label: "Preparing", icon: Clock },
-  ready: { color: "bg-emerald-500/10 text-emerald-400", label: "Ready", icon: CheckCircle },
-  picked_up: { color: "bg-orange-500/10 text-orange-400", label: "On the Way", icon: Truck },
-  delivered: { color: "bg-emerald-500/10 text-emerald-400", label: "Delivered", icon: CheckCircle },
-  cancelled: { color: "bg-red-500/10 text-red-400", label: "Cancelled", icon: Package },
+  pending: { color: "bg-feedback-warning-soft dark:bg-amber-500/10 text-feedback-warning dark:text-amber-400", label: "Pending", icon: Clock },
+  paid: { color: "bg-feedback-info-soft dark:bg-sky-500/10 text-feedback-info dark:text-sky-400", label: "Paid", icon: CheckCircle },
+  accepted: { color: "bg-feedback-info-soft dark:bg-purple-500/10 text-feedback-info dark:text-purple-400", label: "Accepted", icon: Package },
+  preparing: { color: "bg-feedback-info-soft dark:bg-blue-500/10 text-feedback-info dark:text-blue-400", label: "Preparing", icon: Clock },
+  ready: { color: "bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400", label: "Ready", icon: CheckCircle },
+  picked_up: { color: "bg-feedback-warning-soft dark:bg-orange-500/10 text-feedback-warning dark:text-orange-400", label: "On the Way", icon: Truck },
+  delivered: { color: "bg-feedback-success-soft dark:bg-emerald-500/10 text-feedback-success dark:text-emerald-400", label: "Delivered", icon: CheckCircle },
+  cancelled: { color: "bg-feedback-danger-soft dark:bg-red-500/10 text-feedback-danger dark:text-red-400", label: "Cancelled", icon: Package },
 }
 
 function formatPrice(amount: number) {
@@ -104,7 +104,7 @@ export function OrdersCardView({ orders }: OrdersCardViewProps) {
             key={order.id}
             onClick={() => router.push(`/order/${order.id}`)}
             className={cn(
-              "flex items-center justify-between gap-4 rounded-xl border border-white/8 bg-card/60 backdrop-blur-sm p-4 transition-all duration-200 hover:border-gold/20 hover:bg-card cursor-pointer",
+              "flex items-center justify-between gap-4 rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 backdrop-blur-sm p-4 transition-all duration-200 hover:border-gold/20 hover:bg-card cursor-pointer",
               `card-stagger-${Math.min(i + 1, 6)}`,
               "animate-fade-in-up"
             )}

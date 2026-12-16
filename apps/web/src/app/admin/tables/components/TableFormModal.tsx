@@ -141,7 +141,7 @@ export function TableFormModal({ open, table, onClose, onSaved }: TableFormModal
             onClick={onClose}
             disabled={saving}
             aria-label="Close dialog"
-            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-white/5 hover:text-foreground"
+            className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-muted/60 dark:hover:bg-white/5 hover:text-foreground"
           >
             <X className="h-4 w-4" />
           </button>
@@ -221,14 +221,14 @@ export function TableFormModal({ open, table, onClose, onSaved }: TableFormModal
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, is_active: event.target.checked }))
                 }
-                className="h-4 w-4 rounded border-border bg-white/5"
+                className="h-4 w-4 rounded border-border bg-muted/60 dark:bg-white/5"
               />
               Accepting QR orders
             </label>
           </div>
 
           {error && (
-            <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-400">
+            <p className="rounded-lg border border-feedback-danger-border dark:border-red-500/30 bg-feedback-danger-soft dark:bg-red-500/10 px-3 py-2 text-sm text-feedback-danger dark:text-red-400">
               {error}
             </p>
           )}

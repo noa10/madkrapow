@@ -14,6 +14,7 @@ export function FulfillmentSelector() {
       <div className="grid grid-cols-2 gap-3">
         <Button
           variant={fulfillmentType === 'asap' ? 'default' : 'outline'}
+          aria-pressed={fulfillmentType === 'asap'}
           className="h-auto py-4 flex-col gap-2"
           onClick={() => setFulfillmentType('asap')}
         >
@@ -22,6 +23,7 @@ export function FulfillmentSelector() {
         </Button>
         <Button
           variant={fulfillmentType === 'scheduled' ? 'default' : 'outline'}
+          aria-pressed={fulfillmentType === 'scheduled'}
           className="h-auto py-4 flex-col gap-2"
           onClick={() => setFulfillmentType('scheduled')}
         >

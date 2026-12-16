@@ -32,7 +32,7 @@ export function ProfileInfoCard({ customer }: ProfileInfoCardProps) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <div className="rounded-xl border border-white/8 bg-card/60 p-5 backdrop-blur-sm">
+      <div className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-5 backdrop-blur-sm">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold/10">
             <User className="h-4 w-4 text-gold" />
@@ -99,10 +99,10 @@ export function ProfileInfoCard({ customer }: ProfileInfoCardProps) {
         </div>
       </div>
 
-      <div className="rounded-xl border border-white/8 bg-card/60 p-5 backdrop-blur-sm">
+      <div className="rounded-xl border border-border dark:border-white/8 bg-card dark:bg-card/60 p-5 backdrop-blur-sm">
         <div className="flex items-center gap-2.5 mb-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/10">
-            <MapPin className="h-4 w-4 text-sky-400" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-feedback-info-soft dark:bg-sky-500/10">
+            <MapPin className="h-4 w-4 text-feedback-info dark:text-sky-400" />
           </div>
           <h3 className="text-sm font-semibold text-foreground font-heading tracking-wide">
             Saved Addresses
@@ -118,7 +118,7 @@ export function ProfileInfoCard({ customer }: ProfileInfoCardProps) {
             {customer.addresses.map((address) => (
               <div
                 key={address.id}
-                className="rounded-lg border border-white/5 bg-white/[0.02] p-3 transition-colors hover:bg-white/[0.04]"
+                className="rounded-lg border border-border dark:border-white/5 bg-surface-2 dark:bg-white/[0.02] p-3 transition-colors hover:bg-surface-3 dark:hover:bg-white/[0.04]"
               >
                 <div className="flex items-center gap-2 mb-1.5">
                   <span className="text-sm font-medium text-foreground">{address.label || "Address"}</span>

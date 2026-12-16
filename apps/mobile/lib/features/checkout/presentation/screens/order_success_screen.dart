@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:madkrapow_ui/madkrapow_ui.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../config/routes.dart';
 import '../../../../core/utils/order_code.dart';
 import '../../../orders/data/order_repository.dart';
@@ -100,7 +101,7 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
                   _statusMessage,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                    color: theme.supportingText(darkAlpha: 0.7),
                   ),
                 ),
                 if (widget.orderId != null && _displayCode != null) ...[
@@ -191,12 +192,12 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: AppColors.successSoft,
+            color: AppColors.of(context).successSoft,
             shape: BoxShape.circle,
           ),
-          child: const Icon(
+          child: Icon(
             Icons.check_circle,
-            color: AppColors.herbText,
+            color: AppColors.of(context).herbText,
             size: 48,
           ),
         );
@@ -205,10 +206,14 @@ class _OrderSuccessScreenState extends ConsumerState<OrderSuccessScreen> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: AppColors.sesameSoft,
+            color: AppColors.of(context).sesameSoft,
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.schedule, color: AppColors.sesame, size: 48),
+          child: Icon(
+            Icons.schedule,
+            color: AppColors.of(context).sesame,
+            size: 48,
+          ),
         );
     }
   }

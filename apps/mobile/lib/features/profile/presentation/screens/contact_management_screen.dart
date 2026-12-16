@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../config/theme.dart';
 import '../../../../core/widgets/async_value_widget.dart';
 import '../../../../generated/tables/customer_contacts.dart';
 import '../../data/profile_repository.dart';
@@ -30,10 +31,9 @@ class ContactManagementScreen extends ConsumerWidget {
                   Icon(
                     Icons.contact_phone_outlined,
                     size: 64,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.3),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   const SizedBox(height: 16),
                   Text(
@@ -44,11 +44,8 @@ class ContactManagementScreen extends ConsumerWidget {
                   Text(
                     'Tap + to add your first contact',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.6),
-                        ),
+                      color: Theme.of(context).supportingText(darkAlpha: 0.6),
+                    ),
                   ),
                 ],
               ),
@@ -64,9 +61,7 @@ class ContactManagementScreen extends ConsumerWidget {
                 margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
                   leading: Icon(
-                    contact.isDefault
-                        ? Icons.star
-                        : Icons.person_outline,
+                    contact.isDefault ? Icons.star : Icons.person_outline,
                     color: contact.isDefault
                         ? Theme.of(context).colorScheme.primary
                         : null,
@@ -78,17 +73,19 @@ class ContactManagementScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: 0.1),
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
                             'Default',
-                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
                           ),
@@ -102,10 +99,11 @@ class ContactManagementScreen extends ConsumerWidget {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.edit_outlined, size: 20),
-                        onPressed: () => _showEditContactDialog(context, ref, contact),
+                        onPressed: () =>
+                            _showEditContactDialog(context, ref, contact),
                       ),
                       if (!contact.isDefault)
-                      IconButton(
+                        IconButton(
                           icon: const Icon(Icons.star_border, size: 20),
                           onPressed: () async {
                             await ref
@@ -125,7 +123,8 @@ class ContactManagementScreen extends ConsumerWidget {
                             builder: (ctx) => AlertDialog(
                               title: const Text('Delete Contact'),
                               content: const Text(
-                                  'Are you sure you want to delete this contact?'),
+                                'Are you sure you want to delete this contact?',
+                              ),
                               actions: [
                                 TextButton(
                                   onPressed: () => Navigator.pop(ctx, false),
@@ -157,7 +156,11 @@ class ContactManagementScreen extends ConsumerWidget {
     );
   }
 
-  void _showEditContactDialog(BuildContext context, WidgetRef ref, CustomerContactsRow contact) {
+  void _showEditContactDialog(
+    BuildContext context,
+    WidgetRef ref,
+    CustomerContactsRow contact,
+  ) {
     final nameController = TextEditingController(text: contact.name);
     final phoneController = TextEditingController(text: contact.phone);
     final formKey = GlobalKey<FormState>();
@@ -205,13 +208,12 @@ class ContactManagementScreen extends ConsumerWidget {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
 
-              await ref.read(profileRepositoryProvider).updateContact(
-                contact.id,
-                {
-                  'name': nameController.text.trim(),
-                  'phone': phoneController.text.trim(),
-                },
-              );
+              await ref
+                  .read(profileRepositoryProvider)
+                  .updateContact(contact.id, {
+                    'name': nameController.text.trim(),
+                    'phone': phoneController.text.trim(),
+                  });
 
               ref.invalidate(profileProvider);
               if (ctx.mounted) Navigator.pop(ctx);

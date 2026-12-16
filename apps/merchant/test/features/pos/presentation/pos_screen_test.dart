@@ -19,6 +19,8 @@ import 'package:madkrapow_merchant/features/pos/presentation/widgets/pos_sale_pa
 import 'package:madkrapow_merchant/features/pos/providers/pos_providers.dart';
 import 'package:madkrapow_merchant/features/pos/providers/offline_pos_providers.dart';
 
+import '../../../support/appearance_matrix.dart';
+
 class _FixturePosStore extends OfflinePosStore {
   _FixturePosStore() : super('widget-fixture');
   final data = <String, OfflinePosSale>{};
@@ -178,7 +180,7 @@ PosOpenOrder _paidDineIn({bool claimedByDiner = false}) {
 }
 
 void main() {
-  testWidgets(
+  testUITheme(
     'cash pickup is saved and printed in the POS while the WAN is down',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
@@ -223,7 +225,10 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: PosScreen()),
+          child: MaterialApp(
+            theme: merchantFixtureTheme,
+            home: const PosScreen(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -268,7 +273,7 @@ void main() {
   );
 
   for (final edit in ['unchanged', 'edited', 'reverted', 'replaced']) {
-    testWidgets('recovered payment handles a $edit sale draft', (tester) async {
+    testUITheme('recovered payment handles a $edit sale draft', (tester) async {
       final store = _FixturePosStore();
       final service = OfflinePosService(
         store: store,
@@ -334,7 +339,7 @@ void main() {
     });
   }
 
-  testWidgets(
+  testUITheme(
     'starting a table order asks before discarding an existing sale',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 900);
@@ -362,7 +367,10 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: const MaterialApp(home: PosScreen()),
+          child: MaterialApp(
+            theme: merchantFixtureTheme,
+            home: const PosScreen(),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -394,7 +402,7 @@ void main() {
     },
   );
 
-  testWidgets('resume queues a refresh if another refresh is running', (
+  testUITheme('resume queues a refresh if another refresh is running', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -431,7 +439,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -453,7 +464,7 @@ void main() {
     expect(menuCalls, 3);
   });
 
-  testWidgets('a sale error and payment stay reachable above the keyboard', (
+  testUITheme('a sale error and payment stay reachable above the keyboard', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -481,7 +492,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -507,7 +521,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the sale sheet handle resizes between half and full height', (
+  testUITheme('the sale sheet handle resizes between half and full height', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 1200);
@@ -535,7 +549,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -569,7 +586,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a previous cashier response cannot clear the new sale', (
+  testUITheme('a previous cashier response cannot clear the new sale', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -598,7 +615,11 @@ void main() {
     addTearDown(container.dispose);
     Widget app(String session, Widget child) => UncontrolledProviderScope(
       container: container,
-      child: MaterialApp(key: ValueKey(session), home: child),
+      child: MaterialApp(
+        theme: merchantFixtureTheme,
+        key: ValueKey(session),
+        home: child,
+      ),
     );
     await tester.pumpWidget(app('first', const PosScreen()));
     await tester.pumpAndSettle();
@@ -637,7 +658,7 @@ void main() {
     expect(container.read(posSaleProvider).submitting, isTrue);
   });
 
-  testWidgets('a server failure prompts for an order check after reopening', (
+  testUITheme('a server failure prompts for an order check after reopening', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -667,7 +688,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -694,7 +718,7 @@ void main() {
     expect(repository.calls, 1);
   });
 
-  testWidgets('clearing the sale keeps the duplicate-order guard', (
+  testUITheme('clearing the sale keeps the duplicate-order guard', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -724,7 +748,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -757,7 +784,7 @@ void main() {
     expect(repository.calls, 1);
   });
 
-  testWidgets('a menu price change updates the sale and requires review', (
+  testUITheme('a menu price change updates the sale and requires review', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -789,7 +816,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -822,7 +852,7 @@ void main() {
     expect(find.text('Collect cash'), findsOneWidget);
   });
 
-  testWidgets('a deactivated table is cleared from the sale on refresh', (
+  testUITheme('a deactivated table is cleared from the sale on refresh', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -857,7 +887,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -873,7 +906,7 @@ void main() {
     expect(find.textContaining('no longer active'), findsOneWidget);
   });
 
-  testWidgets('closing the selected table clears its unsent sale', (
+  testUITheme('closing the selected table clears its unsent sale', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 900);
@@ -906,7 +939,10 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: PosScreen()),
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -935,7 +971,7 @@ void main() {
     expect(container.read(posSaleProvider).selectedTableId, isNull);
   });
 
-  testWidgets('closing a table warns before clearing a notes-only draft', (
+  testUITheme('closing a table warns before clearing a notes-only draft', (
     tester,
   ) async {
     final container = await _pumpTakeAwaySale(
@@ -975,7 +1011,7 @@ void main() {
     expect(tester.widget<TextField>(notes).controller!.text, isEmpty);
   });
 
-  testWidgets('a take-away completed at payment reads as completed', (
+  testUITheme('a take-away completed at payment reads as completed', (
     tester,
   ) async {
     await _pumpTakeAwaySale(
@@ -989,7 +1025,7 @@ void main() {
     expect(find.textContaining('· completed'), findsOneWidget);
   });
 
-  testWidgets('an ordinary paid take-away keeps the plain paid message', (
+  testUITheme('an ordinary paid take-away keeps the plain paid message', (
     tester,
   ) async {
     await _pumpTakeAwaySale(tester, _SuccessfulOrderRepository());
@@ -1000,7 +1036,7 @@ void main() {
     expect(find.textContaining('· completed'), findsNothing);
   });
 
-  testWidgets('a cutlery opt-in reaches the create request', (tester) async {
+  testUITheme('a cutlery opt-in reaches the create request', (tester) async {
     final repository = _SuccessfulOrderRepository();
     final container = await _pumpTakeAwaySale(tester, repository);
 
@@ -1012,7 +1048,7 @@ void main() {
     expect(repository.lastIncludeCutlery, isTrue);
   });
 
-  testWidgets(
+  testUITheme(
     'dine-in order instructions reach checkout and do not carry over',
     (tester) async {
       final repository = _SuccessfulOrderRepository();
@@ -1042,7 +1078,7 @@ void main() {
     },
   );
 
-  testWidgets('cutlery stays off when the cashier does not opt in', (
+  testUITheme('cutlery stays off when the cashier does not opt in', (
     tester,
   ) async {
     final repository = _SuccessfulOrderRepository();
@@ -1090,7 +1126,7 @@ Future<ProviderContainer> _pumpTakeAwaySale(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: const MaterialApp(home: PosScreen()),
+      child: MaterialApp(theme: merchantFixtureTheme, home: const PosScreen()),
     ),
   );
   await tester.pumpAndSettle();

@@ -120,12 +120,12 @@ export async function reconcileTelegramPayment(
   return 'pending'
 }
 
-export async function recordTelegramPickupIssue(db: Database, orderId: string, reason: Reason | null) {
+export async function recordTelegramPickupIssue(db: Database, orderId: string, reason: Reason) {
   const binding = telegramPickupBinding()
   if (!binding) return
   try {
     const { data, error } = await db.rpc('record_telegram_pickup_issue', {
-      p_order_id: orderId, p_binding: binding, p_code: reason?.replaceAll('-', '_') ?? null,
+      p_order_id: orderId, p_binding: binding, p_code: reason.replaceAll('-', '_'),
     })
     if (error || data !== true) console.warn('[Telegram pickup reconciliation] Issue not recorded', { orderId })
   } catch {
@@ -133,7 +133,8 @@ export async function recordTelegramPickupIssue(db: Database, orderId: string, r
   }
 }
 
-async function clearRecoveredProcessorIssue(db: Database, orderId: string, binding: string) {
+export async function clearRecoveredProcessorIssue(db: Database, orderId: string, binding = telegramPickupBinding()) {
+  if (!binding) return
   try {
     const { error } = await db.rpc('clear_telegram_pickup_processor_issue', {
       p_order_id: orderId, p_binding: binding,
@@ -177,7 +178,7 @@ export async function runTelegramPickupReconciliation(db: Database, now = Date.n
           if (!Number.isFinite(age) || age < UNLINKED_RESERVATION_TTL_MS) { result.pending++; return }
           await releaseTelegramPickup(db, order)
           result.released++
-          await recordTelegramPickupIssue(db, order.id, null)
+          await clearRecoveredProcessorIssue(db, order.id, binding)
           return
         }
         const payment = await stripe.checkout.sessions.retrieve(order.stripe_session_id, { expand: ['payment_intent'] })
@@ -186,9 +187,9 @@ export async function runTelegramPickupReconciliation(db: Database, now = Date.n
         if (outcome === 'pending' && age > PENDING_REVIEW_AGE_MS) {
           result.alerts.push({ orderId: order.id, reason: 'payment-needs-review' })
           await recordTelegramPickupIssue(db, order.id, 'payment-needs-review')
-        } else if (outcome !== 'pending') {
-          await recordTelegramPickupIssue(db, order.id, null)
-        } else if (age >= 0 && age < PENDING_REVIEW_AGE_MS &&
+        } else if (outcome === 'paid' || outcome === 'released') {
+          await clearRecoveredProcessorIssue(db, order.id, binding)
+        } else if (outcome === 'pending' && age >= 0 && age < PENDING_REVIEW_AGE_MS &&
             payment.status === 'open' && payment.payment_status === 'unpaid') {
           await clearRecoveredProcessorIssue(db, order.id, binding)
         }

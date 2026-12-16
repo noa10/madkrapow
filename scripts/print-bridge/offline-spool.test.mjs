@@ -56,6 +56,30 @@ afterEach(async () => {
   for (const dispose of disposables.splice(0).reverse()) await dispose()
 })
 describe('authenticated local offline print bridge', () => {
+  it('prints cutlery only on kitchen dockets and rejects changed selections', async () => {
+    const printed = []
+    const { url } = await bridgeFor(makeDir(), {}, { printer: async bytes => { printed.push(Buffer.from(bytes).toString('ascii')) } })
+    const ticket = { ...order, type: 'kitchen_docket' }
+    expect((await post(url, { ...ticket, include_cutlery: 'false' })).status).toBe(400)
+    expect((await post(url, { ...ticket, include_cutlery: true })).status).toBe(200)
+    expect((await post(url, { ...ticket, include_cutlery: false })).status).toBe(409)
+    expect((await post(url, { ...ticket, transaction_id: 'b8b1922d-9c44-4d64-8a55-fcf928fa070d', include_cutlery: false })).status).toBe(200)
+    expect((await post(url, { ...order, include_cutlery: true })).status).toBe(200)
+    expect(printed).toHaveLength(3)
+    expect(printed[0]).toContain('CUTLERY: YES')
+    expect(printed[1]).toContain('CUTLERY: NO')
+    expect(printed[2]).not.toContain('CUTLERY')
+  })
+
+  it('recognizes a legacy kitchen job when the client retries with cutlery', () => {
+    const dir = makeDir()
+    const ticket = { ...order, type: 'kitchen_docket' }
+    makeOfflineSpool(dir).start(ticket).finish('sent')
+    const spool = makeOfflineSpool(dir)
+    expect(spool.start({ ...ticket, include_cutlery: true }).kind).toBe('existing')
+    expect(spool.start({ ...ticket, include_cutlery: true, total_cents: 1500 }).kind).toBe('conflict')
+  })
+
   it('validates and binds whole-order instructions to the snapshot, keeping note-free tickets compatible', async () => {
     const printed = []
     const { url } = await bridgeFor(makeDir(), {}, { printer: async (bytes) => { printed.push(Buffer.from(bytes).toString('ascii')) } })
@@ -72,6 +96,7 @@ describe('authenticated local offline print bridge', () => {
     expect(printed).toHaveLength(2)
     expect(printed[1]).toContain('Special instructions:\nPack separately\nSauce on side')
     expect(printed[1]).toContain('Note: Less rice')
+    expect(printed[1]).not.toContain('CUTLERY')
   })
 
   it('sends valid offline receipt and kitchen bytes over loopback TCP, without cloud fetch or duplicate sends', async () => {

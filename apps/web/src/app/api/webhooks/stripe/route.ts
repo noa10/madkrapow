@@ -4,7 +4,7 @@ import { createServerClient } from '@supabase/ssr'
 import { finalizePaidOrder } from '@/lib/services/order-payment'
 import type Stripe from 'stripe'
 import { telegramDeployment, telegramRuntimeReady } from '@/lib/bots/telegram-deployment'
-import { reconcileTelegramPayment, recordTelegramPickupIssue, TelegramReconciliationWarning } from '@/lib/bots/reconciliation'
+import { clearRecoveredProcessorIssue, reconcileTelegramPayment, recordTelegramPickupIssue, TelegramReconciliationWarning } from '@/lib/bots/reconciliation'
 
 export const runtime = 'nodejs'
 
@@ -40,8 +40,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       const stripeClient = createStripeClient()
       event = stripeClient.verifyWebhookSignature(body, signature)
       console.log(`[Webhook] Received event: ${event.type} (${event.id})`)
-    } catch (sigError) {
-      console.error('[Webhook] Invalid signature:', sigError)
+    } catch {
+      console.error('[Webhook] Invalid signature')
       return NextResponse.json({ success: false, error: 'Invalid signature' }, { status: 400 })
     }
 
@@ -106,7 +106,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         }
         const result = await reconcileTelegramPayment(supabase, order, event.data.object as Stripe.Checkout.Session, event.type)
         // Late expiry of an already cancelled, unlinked reservation is a no-op.
-        if (result !== 'pending' && order.stripe_session_id) await recordTelegramPickupIssue(supabase, orderId, null)
+        if ((result === 'paid' || result === 'released') && order.stripe_session_id) {
+          await clearRecoveredProcessorIssue(supabase, orderId)
+        }
         return NextResponse.json({ success: true })
       } catch (error) {
         const reason = error instanceof TelegramReconciliationWarning ? error.reason : 'processor-unavailable'

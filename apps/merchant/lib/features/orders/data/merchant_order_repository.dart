@@ -108,6 +108,14 @@ class MerchantOrderRepository {
   final SupabaseClient _supabase;
   final MerchantApiClient _apiClient;
 
+  /// Supabase Realtime identifies channels by topic and `subscribe()` leaves any
+  /// other open channel with the same topic. Two mounted screens (orders and
+  /// kitchen) subscribing to the same topic would evict each other, so every
+  /// subscription gets its own topic suffix.
+  int _channelSequence = 0;
+
+  String _uniqueTopic(String base) => '$base:${++_channelSequence}';
+
   Future<int> countOrders(OrderTab tab) =>
       _filterTab(_supabase.from('orders').count(), tab);
 
@@ -326,7 +334,7 @@ class MerchantOrderRepository {
     void Function(Map<String, dynamic> record)? onOrderRecord,
   }) {
     return _supabase
-        .channel('order:$orderId')
+        .channel(_uniqueTopic('order:$orderId'))
         .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
@@ -362,7 +370,7 @@ class MerchantOrderRepository {
     required void Function() onNewOrder,
   }) {
     return _supabase
-        .channel('admin-orders')
+        .channel(_uniqueTopic('admin-orders'))
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',

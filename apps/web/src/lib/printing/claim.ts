@@ -25,12 +25,12 @@ import type { PrintJobType } from './jobs'
  *
  * The 60-second lease must cover every print plus its ack round-trip. The
  * bridge prints at the 8s printer timeout and acks within 5s (3 × 13s = 39s),
- * while the staff app prints at 15s and its ack can take 10s — or 20s across a
- * token refresh — so it leases two (2 × 25s = 50s worst case).
+ * while the staff app leases a single job: claiming two would spend an attempt
+ * on the second job even when the first one fails before anything is printed.
  */
 export const CLAIM_BATCH_LIMITS: Record<'bridge' | 'staff', number> = {
   bridge: 3,
-  staff: 2,
+  staff: 1,
 }
 
 export interface ClaimedJob {

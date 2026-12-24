@@ -167,9 +167,9 @@ describe('GET /api/print/jobs/claim', () => {
     ])
   })
 
-  it('leases with the staff channel and batch limit for the merchant app', async () => {
+  it('leases one job at a time with the staff channel for the merchant app', async () => {
     requireRoleMock.mockResolvedValue({ role: 'cashier' })
-    const client = buildMockClient({ orderRow: ORDER_ROW, rpcJobs: JOB_ROWS })
+    const client = buildMockClient({ orderRow: ORDER_ROW, rpcJobs: [JOB_ROWS[0]] })
     serviceClientMock.mockReturnValue(client)
 
     const res = await claimStaffGET(
@@ -180,9 +180,9 @@ describe('GET /api/print/jobs/claim', () => {
     const json = await res.json()
 
     expect(res.status).toBe(200)
-    expect(json.jobs).toHaveLength(2)
+    expect(json.jobs).toHaveLength(1)
     expect(client.rpcCalls).toEqual([
-      { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 2 } },
+      { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 1 } },
     ])
   })
 

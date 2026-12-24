@@ -15,10 +15,7 @@ class OrderItemWithModifiers {
   final OrderItemsRow item;
   final List<OrderItemModifiersRow> modifiers;
 
-  OrderItemWithModifiers({
-    required this.item,
-    required this.modifiers,
-  });
+  OrderItemWithModifiers({required this.item, required this.modifiers});
 }
 
 class OrderWithDetails {
@@ -37,10 +34,7 @@ class OrderWithDetails {
 
 /// An order row augmented with its item count for list views.
 class OrderWithItemCount {
-  const OrderWithItemCount({
-    required this.order,
-    required this.itemCount,
-  });
+  const OrderWithItemCount({required this.order, required this.itemCount});
 
   final OrdersRow order;
   final int itemCount;
@@ -90,10 +84,12 @@ class OrderRepository {
     }
 
     final itemsWithModifiers = items
-        .map((item) => OrderItemWithModifiers(
-              item: item,
-              modifiers: modifiersByItemId[item.id] ?? [],
-            ))
+        .map(
+          (item) => OrderItemWithModifiers(
+            item: item,
+            modifiers: modifiersByItemId[item.id] ?? [],
+          ),
+        )
         .toList();
 
     LalamoveShipmentsRow? shipment;
@@ -118,10 +114,11 @@ class OrderRepository {
         .toList();
 
     return OrderWithDetails(
-        order: order,
-        items: itemsWithModifiers,
-        events: events,
-        shipment: shipment);
+      order: order,
+      items: itemsWithModifiers,
+      events: events,
+      shipment: shipment,
+    );
   }
 
   /// Fetch order history for the current user, optionally filtered by date range.
@@ -142,10 +139,7 @@ class OrderRepository {
 
     final customerId = customerRes['id'] as String;
 
-    var query = _supabase
-        .from('orders')
-        .select()
-        .eq('customer_id', customerId);
+    var query = _supabase.from('orders').select().eq('customer_id', customerId);
 
     if (startDate != null) {
       query = query.gte('created_at', startDate.toIso8601String());
@@ -176,10 +170,7 @@ class OrderRepository {
     }
 
     return orders
-        .map((o) => OrderWithItemCount(
-              order: o,
-              itemCount: counts[o.id] ?? 0,
-            ))
+        .map((o) => OrderWithItemCount(order: o, itemCount: counts[o.id] ?? 0))
         .toList();
   }
 
@@ -195,7 +186,8 @@ class OrderRepository {
 
   /// Fetch order items with modifiers for a reorder.
   Future<List<OrderItemWithModifiers>> fetchOrderItemsWithModifiers(
-      String orderId) async {
+    String orderId,
+  ) async {
     final itemsRes = await _supabase
         .from('order_items')
         .select()
@@ -224,10 +216,12 @@ class OrderRepository {
     }
 
     return items
-        .map((item) => OrderItemWithModifiers(
-              item: item,
-              modifiers: modifiersByItemId[item.id] ?? [],
-            ))
+        .map(
+          (item) => OrderItemWithModifiers(
+            item: item,
+            modifiers: modifiersByItemId[item.id] ?? [],
+          ),
+        )
         .toList();
   }
 
@@ -238,7 +232,9 @@ class OrderRepository {
     String orderId, {
     required void Function() onUpdate,
   }) {
-    return _supabase.channel('order:$orderId').onPostgresChanges(
+    return _supabase
+        .channel('order:$orderId')
+        .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'orders',
@@ -248,7 +244,8 @@ class OrderRepository {
             value: orderId,
           ),
           callback: (_) => onUpdate(),
-        ).onPostgresChanges(
+        )
+        .onPostgresChanges(
           event: PostgresChangeEvent.all,
           schema: 'public',
           table: 'lalamove_shipments',
@@ -258,7 +255,8 @@ class OrderRepository {
             value: orderId,
           ),
           callback: (_) => onUpdate(),
-        ).onPostgresChanges(
+        )
+        .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'order_events',
@@ -268,7 +266,8 @@ class OrderRepository {
             value: orderId,
           ),
           callback: (_) => onUpdate(),
-        ).subscribe();
+        )
+        .subscribe();
   }
 
   /// Unsubscribe from realtime updates.
@@ -282,37 +281,88 @@ final orderRepositoryProvider = Provider<OrderRepository>((ref) {
 });
 
 /// Order detail with realtime updates.
-final orderDetailProvider =
-    FutureProvider.family<OrderWithDetails, String>((ref, orderId) async {
+final orderDetailProvider = FutureProvider.family<OrderWithDetails, String>((
+  ref,
+  orderId,
+) async {
   final repo = ref.watch(orderRepositoryProvider);
   return repo.fetchOrderDetails(orderId);
 });
 
 /// Active date filter for order history. Defaults to today.
-final orderDateFilterProvider = StateProvider<DateFilter>((ref) => DateFilter());
+final orderDateFilterProvider = StateProvider<DateFilter>(
+  (ref) => DateFilter(),
+);
 
-/// Order history for the current user, filtered by the selected date.
-final orderHistoryProvider = FutureProvider<List<OrderWithItemCount>>((ref) async {
+/// Identifies one user's order history for one calendar day.
+///
+/// The history provider is keyed by this value so a snapshot loaded for one
+/// user or day can never resurface when a different day (or user) fails to
+/// load — Riverpod keeps the previous value on [AsyncError].
+class OrderHistoryQuery {
+  const OrderHistoryQuery({
+    required this.userId,
+    required this.dayStart,
+    required this.dayEnd,
+  });
+
+  final String userId;
+  final DateTime dayStart;
+  final DateTime dayEnd;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OrderHistoryQuery &&
+          userId == other.userId &&
+          dayStart == other.dayStart &&
+          dayEnd == other.dayEnd;
+
+  @override
+  int get hashCode => Object.hash(userId, dayStart, dayEnd);
+}
+
+/// History query for the signed-in user and selected day, or null when signed
+/// out.
+final orderHistoryQueryProvider = Provider<OrderHistoryQuery?>((ref) {
   final user = ref.watch(currentUserProvider);
-  if (user == null) return [];
-  final repo = ref.watch(orderRepositoryProvider);
+  if (user == null) return null;
   final dateFilter = ref.watch(orderDateFilterProvider);
-  return repo.fetchOrderHistory(
-    user.id,
-    startDate: dateFilter.dayStart,
-    endDate: dateFilter.dayEnd,
+  return OrderHistoryQuery(
+    userId: user.id,
+    dayStart: dateFilter.dayStart,
+    dayEnd: dateFilter.dayEnd,
   );
 });
 
+/// Order history for one user on one day.
+final orderHistoryProvider =
+    FutureProvider.family<List<OrderWithItemCount>, OrderHistoryQuery>((
+      ref,
+      query,
+    ) async {
+      final repo = ref.watch(orderRepositoryProvider);
+      return repo.fetchOrderHistory(
+        query.userId,
+        startDate: query.dayStart,
+        endDate: query.dayEnd,
+      );
+    });
+
 /// Aggregated summary of completed and cancelled orders for the selected date.
 final orderSummaryProvider = Provider<OrderSummary>((ref) {
-  final ordersAsync = ref.watch(orderHistoryProvider);
-  final orders = ordersAsync.valueOrNull ?? <OrderWithItemCount>[];
+  final query = ref.watch(orderHistoryQueryProvider);
+  final orders = query == null
+      ? const <OrderWithItemCount>[]
+      : ref.watch(orderHistoryProvider(query)).valueOrNull ??
+            const <OrderWithItemCount>[];
 
   final completedCount = orders
       .where((o) => OrderStatusFlow.isCompletedWire(o.order.status))
       .length;
-  final cancelledCount = orders.where((o) => o.order.status == 'cancelled').length;
+  final cancelledCount = orders
+      .where((o) => o.order.status == 'cancelled')
+      .length;
 
   return OrderSummary(
     totalOrders: orders.length,

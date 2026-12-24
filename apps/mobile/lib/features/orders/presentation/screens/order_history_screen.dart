@@ -7,7 +7,7 @@ import 'package:madkrapow_ui/madkrapow_ui.dart';
 
 import '../../../../config/theme.dart';
 import '../../../../core/utils/order_code.dart';
-import '../../../../core/widgets/async_value_widget.dart';
+import '../../../../core/widgets/error_banner.dart';
 import '../../../cart/providers/cart_provider.dart';
 import '../../../cart/data/cart_item.dart';
 import '../../data/order_repository.dart';
@@ -23,31 +23,54 @@ class OrderHistoryScreen extends ConsumerStatefulWidget {
   ConsumerState<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
 }
 
-class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
+class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen>
+    with WidgetsBindingObserver {
   Timer? _pollingTimer;
   bool _isReordering = false;
 
   @override
   void initState() {
     super.initState();
-    _startPolling();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle == null || lifecycle == AppLifecycleState.resumed) {
+      _startPolling();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollingTimer?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshHistory());
+      _startPolling();
+    } else {
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
+    }
+  }
+
   void _startPolling() {
+    if (_pollingTimer != null) return;
     // 5-second polling to auto-refresh order list (status changes + new orders)
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      _refreshHistory();
+      unawaited(_refreshHistory());
     });
   }
 
-  void _refreshHistory() {
+  Future<void> _refreshHistory() async {
     ref.invalidate(orderHistoryProvider);
+    try {
+      await ref.read(orderHistoryProvider.future);
+    } catch (_) {
+      // The error is rendered from the provider state.
+    }
   }
 
   Future<void> _reorderOrder(String orderId) async {
@@ -113,14 +136,22 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
     final ordersAsync = ref.watch(orderHistoryProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Food Orders')),
+      appBar: AppBar(
+        title: const Text('Food Orders'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => unawaited(_refreshHistory()),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          _refreshHistory();
-        },
-        child: AsyncValueWidget(
-          value: ordersAsync,
+        onRefresh: _refreshHistory,
+        child: ordersAsync.when(
+          skipError: true,
           data: (orders) => CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               const SliverToBoxAdapter(child: DailyDatePicker()),
               const SliverToBoxAdapter(child: OrderStatsCard()),
@@ -140,8 +171,34 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                 ),
             ],
           ),
+          loading: () =>
+              const _FillScroll(child: Center(child: CircularProgressIndicator())),
+          error: (err, _) => _FillScroll(
+            child: ErrorBanner(
+              message: err.toString(),
+              onRetry: () => unawaited(_refreshHistory()),
+            ),
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Makes a non-scrolling state (loading/error) pullable inside a
+/// [RefreshIndicator].
+class _FillScroll extends StatelessWidget {
+  const _FillScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverFillRemaining(hasScrollBody: false, child: child),
+      ],
     );
   }
 }

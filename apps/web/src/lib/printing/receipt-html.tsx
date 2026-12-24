@@ -1,4 +1,5 @@
 import type { PrintJob } from './jobs'
+import type { PaperWidth } from './store-settings'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({
@@ -9,8 +10,11 @@ function escapeHtml(value: string): string {
 /** Render the thermal receipt line model as a standalone, escaped HTML document. */
 export function renderReceiptHtml(
   job: PrintJob,
-  options: { logoUrl?: string } = {}
+  options: { logoUrl?: string; paperWidth?: PaperWidth } = {}
 ): string {
+  // Match the browser receipt to the configured roll width so 58mm paper does
+  // not get a layout sized for 80mm.
+  const maxWidth = options.paperWidth === '58' ? '58mm' : '80mm'
   // The print popup is opened with window.open('') and filled via
   // document.write, so a relative URL would resolve against about:blank and
   // the logo would silently fail to load. Callers pass an absolute URL.
@@ -41,7 +45,7 @@ export function renderReceiptHtml(
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Receipt</title><style>
     @page { margin: 5mm; }
-    body { color: #000; background: #fff; font: 14px/1.4 monospace; margin: 0 auto; padding: 8px; max-width: 80mm; overflow-wrap: anywhere; white-space: pre-wrap; }
+    body { color: #000; background: #fff; font: 14px/1.4 monospace; margin: 0 auto; padding: 8px; max-width: ${maxWidth}; overflow-wrap: anywhere; white-space: pre-wrap; }
     .columns { display: flex; justify-content: space-between; gap: 1em; }
     .columns > span { min-width: 0; }
     .value { text-align: right; }

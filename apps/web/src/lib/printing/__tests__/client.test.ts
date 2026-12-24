@@ -36,6 +36,62 @@ describe('browser receipt printing', () => {
     expect(popup.print).toHaveBeenCalledTimes(2)
   })
 
+  it('waits for the receipt logo to load before printing', async () => {
+    const listeners: Record<string, () => void> = {}
+    const logo = {
+      complete: false,
+      addEventListener: vi.fn((event: string, handler: () => void) => { listeners[event] = handler }),
+    }
+    const button = { textContent: '', onclick: () => {} }
+    const style = { textContent: '' }
+    const popup = {
+      opener: {}, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn(),
+      document: {
+        title: '', body: { textContent: '', prepend: vi.fn() }, head: { append: vi.fn() },
+        open: vi.fn(), write: vi.fn(), close: vi.fn(), images: [logo],
+        createElement: vi.fn((name: string) => name === 'button' ? button : style),
+      },
+    }
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ html: '<html>receipt</html>' }) })
+    vi.stubGlobal('window', { open: () => popup })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const pending = printReceiptInBrowser('order')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(popup.print).not.toHaveBeenCalled()
+    expect(logo.addEventListener).toHaveBeenCalledWith('load', expect.any(Function), { once: true })
+
+    listeners.load()
+    expect(await pending).toEqual({ ok: true })
+    expect(popup.print).toHaveBeenCalledOnce()
+  })
+
+  it('prints anyway when a logo image fails to load', async () => {
+    const listeners: Record<string, () => void> = {}
+    const logo = {
+      complete: false,
+      addEventListener: vi.fn((event: string, handler: () => void) => { listeners[event] = handler }),
+    }
+    const button = { textContent: '', onclick: () => {} }
+    const style = { textContent: '' }
+    const popup = {
+      opener: {}, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn(),
+      document: {
+        title: '', body: { textContent: '', prepend: vi.fn() }, head: { append: vi.fn() },
+        open: vi.fn(), write: vi.fn(), close: vi.fn(), images: [logo],
+        createElement: vi.fn((name: string) => name === 'button' ? button : style),
+      },
+    }
+    vi.stubGlobal('window', { open: () => popup })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ html: '<html>receipt</html>' }) }))
+
+    const pending = printReceiptInBrowser('order')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    listeners.error()
+    expect(await pending).toEqual({ ok: true })
+    expect(popup.print).toHaveBeenCalledOnce()
+  })
+
   it('closes the popup and reports an authorization failure', async () => {
     const popup = { opener: {}, document: { title: '', body: { textContent: '' } }, close: vi.fn() }
     vi.stubGlobal('window', { open: () => popup })

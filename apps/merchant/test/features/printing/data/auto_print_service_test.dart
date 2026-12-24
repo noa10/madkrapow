@@ -145,46 +145,113 @@ void main() {
     verifyNever(() => api.post('/print/jobs/claim-staff'));
   });
 
-  test('a printer failure acks the job as failed and stops the loop', () async {
-    printer = RecordingPrinter(failOnCall: 2);
-    when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
-      (_) async => {
-        'ok': true,
-        'jobs': [
-          job('kitchen_docket', [0x1B, 0x40, 0x01]),
-          job('receipt', [0x1B, 0x40, 0x02]),
-          job('grabfood_ticket', [0x1B, 0x40, 0x03]),
-        ],
-      },
-    );
-    for (final id in jobIds.values) {
-      stubAck(id);
-    }
+  test(
+    'a printer failure after bytes may have been sent is acked uncertain and '
+    'stops the loop, releasing the remaining batch as retryable',
+    () async {
+      printer = RecordingPrinter(failOnCall: 2);
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
+        (_) async => {
+          'ok': true,
+          'jobs': [
+            job('kitchen_docket', [0x1B, 0x40, 0x01]),
+            job('receipt', [0x1B, 0x40, 0x02]),
+            job('grabfood_ticket', [0x1B, 0x40, 0x03]),
+          ],
+        },
+      );
+      for (final id in jobIds.values) {
+        stubAck(id);
+      }
 
-    final printed = await buildService().printPendingJobs();
+      final printed = await buildService().printPendingJobs();
 
-    expect(printed, 1);
-    expect(printer.calls, 2);
-    expect(printer.printed.single, [0x1B, 0x40, 0x01]);
+      expect(printed, 1);
+      expect(printer.calls, 2);
+      expect(printer.printed.single, [0x1B, 0x40, 0x01]);
 
-    final first = verify(
-      () =>
-          api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', captureAny()),
-    ).captured;
-    expect(first.single, {'success': true, 'claim_token': claimToken});
+      final first = verify(
+        () => api.post(
+          '/print/jobs/${jobIds['kitchen_docket']}/ack',
+          captureAny(),
+        ),
+      ).captured;
+      expect(first.single, {'success': true, 'claim_token': claimToken});
 
-    final failed = verify(
-      () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
-    ).captured;
-    expect(failed.single, {
-      'success': false,
-      'error': 'PRINT_OUTCOME_UNCERTAIN: printer is offline',
-      'claim_token': claimToken,
-    });
-    verifyNever(
-      () => api.post('/print/jobs/${jobIds['grabfood_ticket']}/ack', any()),
-    );
-  });
+      final failed = verify(
+        () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
+      ).captured;
+      expect(failed.single, {
+        'success': false,
+        'error': 'PRINT_OUTCOME_UNCERTAIN: printer is offline',
+        'claim_token': claimToken,
+      });
+
+      // The third job was claimed but never sent to the printer: release it
+      // as a plain retryable failure instead of letting the lease expire into
+      // an uncertain state.
+      final released = verify(
+        () => api.post(
+          '/print/jobs/${jobIds['grabfood_ticket']}/ack',
+          captureAny(),
+        ),
+      ).captured;
+      expect(released.single, {
+        'success': false,
+        'error': 'Not printed: the printer could not be reached.',
+        'claim_token': claimToken,
+      });
+    },
+  );
+
+  test(
+    'a printer that could not be reached is acked as retryable, not uncertain',
+    () async {
+      printer = RecordingPrinter(
+        failOnCall: 1,
+        error: const PrinterUnreachableException(
+          'Could not reach the printer.',
+          mayHavePrinted: false,
+        ),
+      );
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
+        (_) async => {
+          'ok': true,
+          'jobs': [
+            job('kitchen_docket', [0x1B, 0x40, 0x01]),
+            job('receipt', [0x1B, 0x40, 0x02]),
+          ],
+        },
+      );
+      for (final id in jobIds.values) {
+        stubAck(id);
+      }
+
+      final printed = await buildService().printPendingJobs();
+
+      expect(printed, 0);
+      expect(printer.calls, 1);
+      final failed = verify(
+        () => api.post(
+          '/print/jobs/${jobIds['kitchen_docket']}/ack',
+          captureAny(),
+        ),
+      ).captured;
+      expect(failed.single, {
+        'success': false,
+        'error': 'Could not reach the printer.',
+        'claim_token': claimToken,
+      });
+      final released = verify(
+        () => api.post('/print/jobs/${jobIds['receipt']}/ack', captureAny()),
+      ).captured;
+      expect(released.single, {
+        'success': false,
+        'error': 'Not printed: the printer could not be reached.',
+        'claim_token': claimToken,
+      });
+    },
+  );
 
   test(
     'an ack failure after a successful print is logged, not thrown',
@@ -218,7 +285,7 @@ void main() {
   });
 
   test(
-    'a job without usable bytes is skipped without failing the batch',
+    'a job without usable bytes is acked as a retryable failure and skipped',
     () async {
       var claimCalls = 0;
       when(() => api.post('/print/jobs/claim-staff')).thenAnswer((_) async {
@@ -228,21 +295,34 @@ void main() {
           'jobs': claimCalls == 1
               ? [
                   {
-                    'job_id': jobIds['receipt'],
+                    'job_id': '44444444-4444-4444-8444-444444444444',
                     'order_id': orderId,
                     'bytes': '',
+                    'claim_token': claimToken,
                   },
                   job('receipt', [0x1B, 0x40, 0x09]),
                 ]
               : <Map<String, dynamic>>[],
         };
       });
+      stubAck('44444444-4444-4444-8444-444444444444');
       stubAck(jobIds['receipt']!);
 
       final printed = await buildService().printPendingJobs();
 
       expect(printed, 1);
       expect(printer.printed.single, [0x1B, 0x40, 0x09]);
+      final released = verify(
+        () => api.post(
+          '/print/jobs/44444444-4444-4444-8444-444444444444/ack',
+          captureAny(),
+        ),
+      ).captured;
+      expect(released.single, {
+        'success': false,
+        'error': 'Print job had no usable bytes.',
+        'claim_token': claimToken,
+      });
     },
   );
 

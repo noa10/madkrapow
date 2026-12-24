@@ -22,6 +22,7 @@ export interface PrintMetrics {
     ack_failed: number
     lease_expired: number
     retried: number
+    expired?: number
   }
   oldest_pending_age_seconds: number
   stuck_leases: number
@@ -37,6 +38,9 @@ export const PRINT_HEALTH_THRESHOLDS = {
   leaseExpiries: 3,
   oldestPendingSeconds: 15 * 60,
 } as const
+
+/** An ongoing incident emails at most once per window instead of every run. */
+export const PRINT_ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
 export function evaluatePrintHealth(metrics: PrintMetrics): PrintHealth {
   const alerts: string[] = []

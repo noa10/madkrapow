@@ -139,6 +139,33 @@ void main() {
       ),
     );
   });
+  test('a connection that opens after the timeout writes nothing', () async {
+    final socket = FakePrintSocket();
+    final connector = Completer<PrintSocket>();
+    final printer = EscPosPrinter(
+      connect: (host, port, {timeout}) => connector.future,
+      overallTimeout: const Duration(milliseconds: 20),
+    );
+
+    await expectLater(
+      printer.printBytes(settings, [0x1B, 0x40]),
+      throwsA(
+        isA<PrinterUnreachableException>().having(
+          (error) => error.mayHavePrinted,
+          'mayHavePrinted',
+          isFalse,
+        ),
+      ),
+    );
+
+    // The late connection arrives after the caller already reported failure.
+    connector.complete(socket);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(socket.written, isEmpty);
+    expect(socket.flushed, isFalse);
+    expect(socket.closed, isTrue);
+  });
 }
 
 class _HangingFlushSocket implements PrintSocket {

@@ -83,12 +83,24 @@ class EscPosPrinter {
     // Set as soon as the TCP connection is open: from then on bytes may reach
     // the printer even if the write, flush or close fails.
     var mayHavePrinted = false;
+    // Once the overall timeout fires, a connection that completes afterwards
+    // must be closed without writing, or the retry would print a second copy.
+    var expired = false;
     try {
       await _send(
         settings,
         bytes,
-        onConnected: () => mayHavePrinted = true,
-      ).timeout(overallTimeout);
+        onConnected: () {
+          if (!expired) mayHavePrinted = true;
+        },
+        isExpired: () => expired,
+      ).timeout(
+        overallTimeout,
+        onTimeout: () {
+          expired = true;
+          throw TimeoutException('print timed out', overallTimeout);
+        },
+      );
     } on TimeoutException {
       throw PrinterUnreachableException(
         mayHavePrinted
@@ -114,6 +126,7 @@ class EscPosPrinter {
     PrinterSettings settings,
     List<int> bytes, {
     required void Function() onConnected,
+    required bool Function() isExpired,
   }) async {
     PrintSocket? socket;
     try {
@@ -122,6 +135,9 @@ class EscPosPrinter {
         settings.port,
         timeout: connectTimeout,
       );
+      // The caller already gave up waiting: drop this late connection instead
+      // of printing behind its back. The finally block closes it.
+      if (isExpired()) return;
       onConnected();
       socket.add(bytes);
       await socket.flush();

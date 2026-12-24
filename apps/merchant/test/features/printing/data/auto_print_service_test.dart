@@ -444,4 +444,47 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'five consecutive failures of the first job never touch the queued second job',
+    () async {
+      printer = RecordingPrinter(
+        failOnCall: 1,
+        error: const PrinterUnreachableException(
+          'printer is offline',
+          mayHavePrinted: false,
+        ),
+      );
+      when(() => api.post('/print/jobs/claim-staff')).thenAnswer(
+        (_) async => {
+          'ok': true,
+          // The staff channel leases one job at a time, so the first job is
+          // retried alone until it succeeds and the second stays unclaimed.
+          'jobs': [
+            job('kitchen_docket', [0x01]),
+          ],
+        },
+      );
+      stubAck(jobIds['kitchen_docket']!);
+      stubAck(jobIds['receipt']!);
+
+      final service = buildService();
+      for (var attempt = 0; attempt < 5; attempt++) {
+        expect(await service.printPendingJobs(), 0);
+      }
+
+      expect(printer.calls, 5);
+      expect(printer.printed, isEmpty);
+      verify(
+        () => api.post('/print/jobs/${jobIds['kitchen_docket']}/ack', {
+          'success': false,
+          'error': 'printer is offline',
+          'claim_token': claimToken,
+        }),
+      ).called(5);
+      verifyNever(
+        () => api.post('/print/jobs/${jobIds['receipt']}/ack', any()),
+      );
+    },
+  );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_mobile/config/theme.dart';
 import 'package:madkrapow_mobile/core/providers/supabase_provider.dart';
 import 'package:madkrapow_mobile/features/orders/data/order_repository.dart';
+import 'package:madkrapow_mobile/features/orders/models/date_filter.dart';
 import 'package:madkrapow_mobile/features/orders/presentation/screens/order_detail_screen.dart';
 import 'package:madkrapow_mobile/features/orders/presentation/screens/order_history_screen.dart';
 import 'package:madkrapow_mobile/features/orders/presentation/widgets/provider_badges.dart';
@@ -53,6 +54,16 @@ Future<void> _show(
   );
 }
 
+/// Query derived from the date filter without touching Supabase auth.
+Override _testQuery() => orderHistoryQueryProvider.overrideWith((ref) {
+  final filter = ref.watch(orderDateFilterProvider);
+  return OrderHistoryQuery(
+    userId: 'test-user',
+    dayStart: filter.dayStart,
+    dayEnd: filter.dayEnd,
+  );
+});
+
 Future<void> _dispose(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pumpAndSettle();
@@ -67,10 +78,8 @@ void main() {
     channel = _MockChannel();
     when(() => channel.unsubscribe()).thenAnswer((_) async => 'ok');
     when(
-      () => repository.subscribeToOrder(
-        any(),
-        onUpdate: any(named: 'onUpdate'),
-      ),
+      () =>
+          repository.subscribeToOrder(any(), onUpdate: any(named: 'onUpdate')),
     ).thenReturn(channel);
   });
 
@@ -81,7 +90,8 @@ void main() {
         tester,
         const OrderHistoryScreen(),
         overrides: [
-          orderHistoryProvider.overrideWith((ref) async {
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) async {
             if (fail) throw StateError('rpc unavailable');
             return [OrderWithItemCount(order: _order(), itemCount: 1)];
           }),
@@ -104,7 +114,8 @@ void main() {
         tester,
         const OrderHistoryScreen(),
         overrides: [
-          orderHistoryProvider.overrideWith((ref) async {
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) async {
             if (fail) throw StateError('rpc unavailable');
             return [OrderWithItemCount(order: _order(), itemCount: 1)];
           }),
@@ -133,7 +144,8 @@ void main() {
         tester,
         const OrderHistoryScreen(),
         overrides: [
-          orderHistoryProvider.overrideWith((ref) {
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) {
             fetches++;
             return fetches == 1
                 ? Future.value([
@@ -168,7 +180,8 @@ void main() {
         tester,
         const OrderHistoryScreen(),
         overrides: [
-          orderHistoryProvider.overrideWith((ref) async {
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) async {
             fetches++;
             return [OrderWithItemCount(order: _order(), itemCount: 1)];
           }),
@@ -191,7 +204,8 @@ void main() {
         tester,
         const OrderHistoryScreen(),
         overrides: [
-          orderHistoryProvider.overrideWith((ref) async {
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) async {
             fetches++;
             return [OrderWithItemCount(order: _order(), itemCount: 1)];
           }),
@@ -208,6 +222,123 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(fetches, 2);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fetches, 3);
+      await _dispose(tester);
+    });
+
+    testWidgets('a failed date switch never shows the previous day\'s orders', (
+      tester,
+    ) async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final tomorrow = today.add(const Duration(days: 1));
+      when(
+        () => repository.fetchOrderHistory(
+          any(),
+          startDate: any(named: 'startDate'),
+          endDate: any(named: 'endDate'),
+        ),
+      ).thenAnswer((invocation) async {
+        final start = invocation.namedArguments[#startDate] as DateTime;
+        if (start == today) {
+          return [OrderWithItemCount(order: _order(), itemCount: 1)];
+        }
+        throw StateError('day B failed');
+      });
+
+      await _show(
+        tester,
+        const OrderHistoryScreen(),
+        overrides: [
+          orderRepositoryProvider.overrideWithValue(repository),
+          _testQuery(),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reorder'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(OrderHistoryScreen)),
+      );
+      container.read(orderDateFilterProvider.notifier).state = DateFilter(
+        date: tomorrow,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('day B failed'), findsOneWidget);
+      expect(find.text('Reorder'), findsNothing);
+      await _dispose(tester);
+    });
+
+    testWidgets('a failed same-day poll keeps the loaded orders on screen', (
+      tester,
+    ) async {
+      var fail = false;
+      await _show(
+        tester,
+        const OrderHistoryScreen(),
+        overrides: [
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) async {
+            if (fail) throw StateError('rpc unavailable');
+            return [OrderWithItemCount(order: _order(), itemCount: 1)];
+          }),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reorder'), findsOneWidget);
+
+      fail = true;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Reorder'), findsOneWidget);
+      expect(find.textContaining('rpc unavailable'), findsNothing);
+      await _dispose(tester);
+    });
+
+    testWidgets('polling waits for a slow pull-to-refresh to finish', (
+      tester,
+    ) async {
+      var fetches = 0;
+      final slow = Completer<List<OrderWithItemCount>>();
+      await _show(
+        tester,
+        const OrderHistoryScreen(),
+        overrides: [
+          _testQuery(),
+          orderHistoryProvider.overrideWith((ref, query) {
+            fetches++;
+            return fetches == 1
+                ? Future.value([
+                    OrderWithItemCount(order: _order(), itemCount: 1),
+                  ])
+                : slow.future;
+          }),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(fetches, 1);
+
+      await tester.fling(
+        find.byType(CustomScrollView),
+        const Offset(0, 400),
+        1200,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fetches, 2);
+
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fetches, 2);
+
+      slow.complete([OrderWithItemCount(order: _order(), itemCount: 1)]);
+      await tester.pumpAndSettle();
+      expect(fetches, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pump(const Duration(milliseconds: 100));
@@ -318,6 +449,45 @@ void main() {
       await tester.tap(find.byTooltip('Refresh'));
       await tester.pumpAndSettle();
       expect(fetches, 2);
+      await _dispose(tester);
+    });
+
+    testWidgets('polling waits for a slow pull-to-refresh to finish', (
+      tester,
+    ) async {
+      var fetches = 0;
+      final slow = Completer<OrderWithDetails>();
+      await _show(
+        tester,
+        const OrderDetailScreen(orderId: _orderId),
+        overrides: [
+          orderRepositoryProvider.overrideWithValue(repository),
+          orderDetailProvider(_orderId).overrideWith((ref) {
+            fetches++;
+            return fetches == 1 ? Future.value(_details()) : slow.future;
+          }),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(fetches, 1);
+
+      await tester.fling(find.byType(ListView), const Offset(0, 400), 1200);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fetches, 2);
+
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fetches, 2);
+
+      slow.complete(_details());
+      await tester.pumpAndSettle();
+      expect(fetches, 2);
+      expect(find.byType(RefreshProgressIndicator), findsNothing);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(fetches, 3);
       await _dispose(tester);
     });
   });

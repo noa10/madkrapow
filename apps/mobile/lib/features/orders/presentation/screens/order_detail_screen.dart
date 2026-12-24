@@ -32,6 +32,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
   RealtimeChannel? _channel;
   Timer? _pollingTimer;
   bool _isTerminal = false;
+  Future<void>? _refreshInFlight;
 
   @override
   void initState() {
@@ -72,14 +73,33 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
     if (_pollingTimer != null) return;
     // 5-second polling fallback — mirrors web's setInterval
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      // Skip ticks while a fetch is still running so a slow request can
+      // finish instead of being restarted every 5 seconds.
+      if (_refreshInFlight != null) return;
       unawaited(_refreshOrder());
     });
   }
 
-  Future<void> _refreshOrder() async {
-    ref.invalidate(orderDetailProvider(widget.orderId));
+  Future<void> _refreshOrder() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _runRefresh();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+    });
+    return future;
+  }
+
+  Future<void> _runRefresh() async {
+    final provider = orderDetailProvider(widget.orderId);
+    // A fetch already running for this order (initial load, poll or pull) is
+    // shared rather than invalidated again.
+    if (!ref.read(provider).isLoading) {
+      ref.invalidate(provider);
+    }
     try {
-      await ref.read(orderDetailProvider(widget.orderId).future);
+      await ref.read(provider.future);
     } catch (_) {
       // The error is rendered from the provider state.
     }
@@ -354,9 +374,7 @@ class _FillScroll extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(hasScrollBody: false, child: child),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
   }
 }

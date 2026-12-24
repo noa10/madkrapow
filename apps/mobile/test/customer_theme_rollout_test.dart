@@ -205,8 +205,17 @@ void main() {
             theme,
             const OrderHistoryScreen(),
             overrides: [
+              orderHistoryQueryProvider.overrideWithValue(
+                OrderHistoryQuery(
+                  userId: 'test-user',
+                  dayStart: DateTime(2026, 1, 15),
+                  dayEnd: DateTime(2026, 1, 15, 23, 59, 59),
+                ),
+              ),
               orderHistoryProvider.overrideWith(
-                (ref) async => [OrderWithItemCount(order: order, itemCount: 1)],
+                (ref, query) async => [
+                  OrderWithItemCount(order: order, itemCount: 1),
+                ],
               ),
             ],
           );

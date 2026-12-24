@@ -27,6 +27,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen>
     with WidgetsBindingObserver {
   Timer? _pollingTimer;
   bool _isReordering = false;
+  Future<void>? _refreshInFlight;
+  OrderHistoryQuery? _refreshQuery;
 
   @override
   void initState() {
@@ -60,14 +62,39 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen>
     if (_pollingTimer != null) return;
     // 5-second polling to auto-refresh order list (status changes + new orders)
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      // Skip ticks while a fetch is still running so a slow request can
+      // finish instead of being restarted every 5 seconds.
+      if (_refreshInFlight != null) return;
       unawaited(_refreshHistory());
     });
   }
 
-  Future<void> _refreshHistory() async {
-    ref.invalidate(orderHistoryProvider);
+  Future<void> _refreshHistory() {
+    final query = ref.read(orderHistoryQueryProvider);
+    if (query == null) return Future<void>.value();
+    final inFlight = _refreshInFlight;
+    if (inFlight != null && _refreshQuery == query) return inFlight;
+    final future = _runRefresh(query);
+    _refreshQuery = query;
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) {
+        _refreshInFlight = null;
+        _refreshQuery = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _runRefresh(OrderHistoryQuery query) async {
+    final provider = orderHistoryProvider(query);
+    // A fetch already running for this query (initial load, poll or pull) is
+    // shared rather than invalidated again.
+    if (!ref.read(provider).isLoading) {
+      ref.invalidate(provider);
+    }
     try {
-      await ref.read(orderHistoryProvider.future);
+      await ref.read(provider.future);
     } catch (_) {
       // The error is rendered from the provider state.
     }
@@ -133,7 +160,10 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen>
 
   @override
   Widget build(BuildContext context) {
-    final ordersAsync = ref.watch(orderHistoryProvider);
+    final query = ref.watch(orderHistoryQueryProvider);
+    final ordersAsync = query == null
+        ? null
+        : ref.watch(orderHistoryProvider(query));
 
     return Scaffold(
       appBar: AppBar(
@@ -148,39 +178,56 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen>
       ),
       body: RefreshIndicator(
         onRefresh: _refreshHistory,
-        child: ordersAsync.when(
-          skipError: true,
-          data: (orders) => CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              const SliverToBoxAdapter(child: DailyDatePicker()),
-              const SliverToBoxAdapter(child: OrderStatsCard()),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              if (orders.isEmpty)
-                SliverFillRemaining(child: _EmptyOrdersState())
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.all(16),
-                  sliver: SliverList.builder(
-                    itemCount: orders.length,
-                    itemBuilder: (context, index) => _OrderCard(
-                      orderWithCount: orders[index],
-                      onReorder: () => _reorderOrder(orders[index].order.id),
-                    ),
+        child: ordersAsync == null
+            ? _HistoryScroll(orders: const [], onReorder: _reorderOrder)
+            : ordersAsync.when(
+                skipError: true,
+                data: (orders) =>
+                    _HistoryScroll(orders: orders, onReorder: _reorderOrder),
+                loading: () => const _FillScroll(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => _FillScroll(
+                  child: ErrorBanner(
+                    message: err.toString(),
+                    onRetry: () => unawaited(_refreshHistory()),
                   ),
                 ),
-            ],
-          ),
-          loading: () =>
-              const _FillScroll(child: Center(child: CircularProgressIndicator())),
-          error: (err, _) => _FillScroll(
-            child: ErrorBanner(
-              message: err.toString(),
-              onRetry: () => unawaited(_refreshHistory()),
+              ),
+      ),
+    );
+  }
+}
+
+/// Date picker, summary and order list for the selected day.
+class _HistoryScroll extends StatelessWidget {
+  const _HistoryScroll({required this.orders, required this.onReorder});
+
+  final List<OrderWithItemCount> orders;
+  final ValueChanged<String> onReorder;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        const SliverToBoxAdapter(child: DailyDatePicker()),
+        const SliverToBoxAdapter(child: OrderStatsCard()),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        if (orders.isEmpty)
+          SliverFillRemaining(child: _EmptyOrdersState())
+        else
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverList.builder(
+              itemCount: orders.length,
+              itemBuilder: (context, index) => _OrderCard(
+                orderWithCount: orders[index],
+                onReorder: () => onReorder(orders[index].order.id),
+              ),
             ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }
@@ -196,9 +243,7 @@ class _FillScroll extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverFillRemaining(hasScrollBody: false, child: child),
-      ],
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
   }
 }

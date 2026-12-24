@@ -149,8 +149,8 @@ export default function PrintingPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Metric label="Pending" value={metrics.jobs.pending} tone="warning" />
           <Metric label="Printing" value={metrics.jobs.printing} />
-          <Metric label="Printed" value={metrics.jobs.printed} />
-          <Metric label="Failed" value={metrics.jobs.failed} tone="danger" />
+          <Metric label="Printed (24h)" value={metrics.jobs.printed} />
+          <Metric label="Failed (24h)" value={metrics.jobs.failed} tone="danger" />
         </div>
       </section>
 
@@ -158,11 +158,12 @@ export default function PrintingPage() {
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
           Last 24 hours
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <Metric label="Claimed" value={metrics.events.claimed} />
           <Metric label="Printed" value={metrics.events.printed} />
           <Metric label="Ack failed" value={metrics.events.ack_failed} tone="danger" />
           <Metric label="Lease expiries" value={metrics.events.lease_expired} tone="warning" />
+          <Metric label="Expired" value={metrics.events.expired ?? 0} tone="warning" />
           <Metric label="Retried" value={metrics.events.retried} />
         </div>
       </section>

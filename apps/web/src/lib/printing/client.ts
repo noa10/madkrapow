@@ -22,6 +22,39 @@ const JOB_LABELS: Record<PrintJobType, string> = {
   grabfood_ticket: 'GrabFood ticket',
 }
 
+/** How long the print dialog waits for the receipt logo before opening anyway. */
+export const PRINT_ASSET_TIMEOUT_MS = 2000
+
+/**
+ * Resolve once every image in the popup has loaded or failed, or after
+ * `timeoutMs` so a slow asset never blocks the print dialog.
+ */
+function waitForImages(doc: Document, timeoutMs: number): Promise<void> {
+  const images = doc.images ? Array.from(doc.images) : []
+  const pending = images.filter((image) => !image.complete)
+  if (pending.length === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    let remaining = pending.length
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = () => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      resolve()
+    }
+    timer = setTimeout(finish, timeoutMs)
+    for (const image of pending) {
+      const done = () => {
+        remaining -= 1
+        if (remaining === 0) finish()
+      }
+      image.addEventListener('load', done, { once: true })
+      image.addEventListener('error', done, { once: true })
+    }
+  })
+}
+
 /**
  * Render a print job as HTML in a popup and hand it to the browser's print
  * dialog. The popup must be opened synchronously inside the click handler
@@ -55,12 +88,25 @@ export async function printJobInBrowser(
 
     const button = popup.document.createElement('button')
     button.textContent = `Print ${label}`
-    button.onclick = () => popup.print()
+    // The button is live while the logo is still loading. If staff already
+    // opened the print dialog themselves, don't open a second one afterwards.
+    let printedManually = false
+    button.onclick = () => {
+      printedManually = true
+      popup.print()
+    }
     popup.document.body.prepend(button)
     const style = popup.document.createElement('style')
     style.textContent = '@media print { button { display: none; } }'
     popup.document.head.append(style)
     popup.focus()
+    // document.write starts the logo load asynchronously; printing before it
+    // finishes produces a logo-less receipt.
+    await waitForImages(popup.document, PRINT_ASSET_TIMEOUT_MS)
+    if (printedManually) return { ok: true }
+    if (popup.closed) {
+      return { ok: false, error: `${label.charAt(0).toUpperCase()}${label.slice(1)} window was closed.` }
+    }
     popup.print()
     return { ok: true }
   } catch (err) {

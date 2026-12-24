@@ -46,7 +46,12 @@ export async function POST(req: NextRequest) {
       : buildReceipt(order, store, { reprint: true })
   return NextResponse.json(
     // The popup is about:blank, so the logo needs an absolute URL.
-    { html: renderReceiptHtml(job, { logoUrl: new URL('/madkrapow-logo.png', req.nextUrl.origin).toString() }) },
+    {
+      html: renderReceiptHtml(job, {
+        logoUrl: new URL('/madkrapow-logo.png', req.nextUrl.origin).toString(),
+        paperWidth: store.paperWidth,
+      }),
+    },
     { headers: { 'Cache-Control': 'no-store' } }
   )
 }

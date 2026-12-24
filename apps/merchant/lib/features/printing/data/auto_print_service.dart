@@ -56,8 +56,10 @@ class AutoPrintService {
   /// (up to [_maxClaimRounds] rounds).
   ///
   /// Returns the number of jobs printed. Stops at the first printer failure
-  /// and reports how many were printed before it; the failed job is acked so
-  /// staff can review an uncertain physical outcome without a blind retry.
+  /// and reports how many were printed before it. The failed job is acked as
+  /// retryable when no connection was opened, or for staff review when bytes
+  /// may already have reached the printer. Jobs claimed in the same batch that
+  /// were never attempted are released as retryable failures too.
   Future<int> printPendingJobs() async {
     if (_claimInFlight) return 0;
 
@@ -85,20 +87,38 @@ class AutoPrintService {
         if (jobs is! List || jobs.isEmpty) return printed;
 
         var failed = false;
-        for (final job in jobs) {
+        for (var index = 0; index < jobs.length; index++) {
+          final job = jobs[index];
           final bytes = _decodeJobBytes(job);
           if (bytes == null) {
-            debugPrint('AutoPrint: skipping a job without usable bytes');
+            // Release the lease as a retryable failure instead of leaving it
+            // to expire as an uncertain print. After five attempts the server
+            // parks it as failed so staff can see it.
+            debugPrint('AutoPrint: job has no usable bytes; releasing it');
+            await _ackJob(
+              job,
+              success: false,
+              error: 'Print job had no usable bytes.',
+            );
             continue;
           }
           try {
             await _printer.printBytes(settings, bytes);
           } on PrinterUnreachableException catch (error) {
             debugPrint('AutoPrint: printer unreachable — $error');
+            // A connection that never opened produced no paper: report a plain
+            // failure so the server retries with backoff. Only a failure after
+            // bytes were sent needs an operator to check the printer.
             await _ackJob(
               job,
               success: false,
-              error: 'PRINT_OUTCOME_UNCERTAIN: $error',
+              error: error.mayHavePrinted
+                  ? 'PRINT_OUTCOME_UNCERTAIN: $error'
+                  : error.message,
+            );
+            await _releaseUnprinted(
+              jobs.skip(index + 1),
+              'Not printed: the printer could not be reached.',
             );
             failed = true;
             break;
@@ -109,13 +129,23 @@ class AutoPrintService {
               success: false,
               error: 'PRINT_OUTCOME_UNCERTAIN: $error',
             );
+            await _releaseUnprinted(
+              jobs.skip(index + 1),
+              'Not printed: an earlier job failed on the printer.',
+            );
             failed = true;
             break;
           }
           printed++;
           // A lost acknowledgement does not establish that no paper was
           // produced. The server parks an expired lease for staff review.
-          if (!await _ackJob(job, success: true)) return printed;
+          if (!await _ackJob(job, success: true)) {
+            await _releaseUnprinted(
+              jobs.skip(index + 1),
+              'Not printed: the previous job could not be acknowledged.',
+            );
+            return printed;
+          }
         }
         if (failed) return printed;
       }
@@ -156,6 +186,18 @@ class AutoPrintService {
     } catch (ackError) {
       debugPrint('AutoPrint: ack failed for $jobId — $ackError');
       return false;
+    }
+  }
+
+  /// Releases jobs from the current batch that were never sent to the printer.
+  ///
+  /// A claimed job left unacknowledged keeps its 60-second lease and is then
+  /// parked as `PRINT_OUTCOME_UNCERTAIN` by the server, even though this device
+  /// knows nothing was printed. Acknowledging each as a plain failure returns
+  /// it to the pending queue with the server's retry backoff instead.
+  Future<void> _releaseUnprinted(Iterable<Object?> jobs, String reason) async {
+    for (final job in jobs) {
+      await _ackJob(job, success: false, error: reason);
     }
   }
 

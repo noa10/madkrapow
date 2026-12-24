@@ -107,17 +107,16 @@ final orderDetailCacheProvider = Provider<OrderDetailCache>((ref) {
 /// Order detail provider — fetches a single order with items and events.
 ///
 /// Success is cached so reopening the order paints the last snapshot while the
-/// RPC refreshes, and a failed RPC can fall back to that snapshot instead of
-/// blanking the screen.
+/// RPC refreshes, and a failed refresh keeps the previous snapshot on screen
+/// (flagged as stale) instead of blanking it. Failures are rethrown so the
+/// screen can tell a fresh fetch from a stale snapshot.
 final adminOrderDetailProvider =
     FutureProvider.family<OrderDetail, String>((ref, orderId) async {
   final repo = ref.watch(merchantOrderRepositoryProvider);
   final cache = ref.watch(orderDetailCacheProvider);
-  return loadOrderDetail(
-    orderId: orderId,
-    fetch: () => repo.fetchOrderDetail(orderId),
-    cache: cache,
-  );
+  final detail = await repo.fetchOrderDetail(orderId);
+  cache.write(orderId, detail);
+  return detail;
 });
 
 /// Immutable summary of history order totals and counts.

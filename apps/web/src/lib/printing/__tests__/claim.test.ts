@@ -142,10 +142,10 @@ describe('claimPendingJobs (PRINT_JOBS_V2)', () => {
 
       expect(jobs).toEqual([])
       expect(state.ackCalls).toEqual([['job-1', false, 'render exploded', 'token-1']])
-      // The staff app leases two: its 15s prints plus 10–20s acks must fit
-      // inside the 60-second lease.
+      // The staff app leases one job at a time so a failed print never spends
+      // the retry budget of another queued job.
       expect(state.rpcCalls).toEqual([
-        { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 2 } },
+        { fn: 'claim_print_jobs', args: { p_channel: 'staff', p_limit: 1 } },
       ])
     } finally {
       errorSpy.mockRestore()

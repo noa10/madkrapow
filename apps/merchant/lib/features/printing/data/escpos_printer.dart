@@ -20,9 +20,14 @@ typedef PrintSocketConnector =
 /// Thrown when the printer cannot be reached, so the UI can offer the system
 /// print dialog as a fallback.
 class PrinterUnreachableException implements Exception {
-  const PrinterUnreachableException(this.message);
+  const PrinterUnreachableException(this.message, {this.mayHavePrinted = true});
 
   final String message;
+
+  /// Whether bytes were already handed to the printer connection before the
+  /// failure. When false, nothing reached the printer and the job can be
+  /// retried automatically without risking a duplicate receipt.
+  final bool mayHavePrinted;
 
   @override
   String toString() => message;
@@ -75,22 +80,54 @@ class EscPosPrinter {
   final Duration overallTimeout;
 
   Future<void> printBytes(PrinterSettings settings, List<int> bytes) async {
+    // Set as soon as the TCP connection is open: from then on bytes may reach
+    // the printer even if the write, flush or close fails.
+    var mayHavePrinted = false;
+    // Once the overall timeout fires, a connection that completes afterwards
+    // must be closed without writing, or the retry would print a second copy.
+    var expired = false;
     try {
-      await _send(settings, bytes).timeout(overallTimeout);
+      await _send(
+        settings,
+        bytes,
+        onConnected: () {
+          if (!expired) mayHavePrinted = true;
+        },
+        isExpired: () => expired,
+      ).timeout(
+        overallTimeout,
+        onTimeout: () {
+          expired = true;
+          throw TimeoutException('print timed out', overallTimeout);
+        },
+      );
     } on TimeoutException {
-      throw const PrinterUnreachableException(
-        'The printer did not respond in time. The receipt may still print — '
-        'check the printer before retrying.',
+      throw PrinterUnreachableException(
+        mayHavePrinted
+            ? 'The printer did not respond in time. The receipt may still print — '
+                  'check the printer before retrying.'
+            : 'Could not reach the printer in time. Check that it is powered on '
+                  'and on the same network.',
+        mayHavePrinted: mayHavePrinted,
       );
     } on SocketException {
-      throw const PrinterUnreachableException(
-        'Could not reach the printer. Check that it is powered on and on the '
-        'same network.',
+      throw PrinterUnreachableException(
+        mayHavePrinted
+            ? 'The connection to the printer dropped while sending. The receipt '
+                  'may still print — check the printer before retrying.'
+            : 'Could not reach the printer. Check that it is powered on and on '
+                  'the same network.',
+        mayHavePrinted: mayHavePrinted,
       );
     }
   }
 
-  Future<void> _send(PrinterSettings settings, List<int> bytes) async {
+  Future<void> _send(
+    PrinterSettings settings,
+    List<int> bytes, {
+    required void Function() onConnected,
+    required bool Function() isExpired,
+  }) async {
     PrintSocket? socket;
     try {
       socket = await _connect(
@@ -98,6 +135,10 @@ class EscPosPrinter {
         settings.port,
         timeout: connectTimeout,
       );
+      // The caller already gave up waiting: drop this late connection instead
+      // of printing behind its back. The finally block closes it.
+      if (isExpired()) return;
+      onConnected();
       socket.add(bytes);
       await socket.flush();
     } finally {

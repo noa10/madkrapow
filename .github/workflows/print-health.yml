@@ -27,6 +27,11 @@ jobs:
           fi
           healthy=$(printf '%s' "${response}" | jq -r '.healthy // false')
           if [ "${healthy}" != "true" ]; then
+            suppressed=$(printf '%s' "${response}" | jq -r '.suppressed // false')
+            if [ "${suppressed}" = "true" ]; then
+              echo "::warning::Print queue is unhealthy; alert already sent within the cooldown window"
+              exit 0
+            fi
             echo "::error::Print queue is unhealthy"
             exit 1
           fi

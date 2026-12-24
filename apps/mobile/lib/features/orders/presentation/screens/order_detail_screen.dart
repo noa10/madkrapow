@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../config/theme.dart';
 import '../../../../core/utils/order_code.dart';
+import '../../../../core/widgets/error_banner.dart';
 import '../../data/order_repository.dart';
 import '../../data/orders_row_billplz.dart';
 import '../widgets/customer_order_timeline.dart';
@@ -30,6 +31,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
     with WidgetsBindingObserver {
   RealtimeChannel? _channel;
   Timer? _pollingTimer;
+  bool _isTerminal = false;
+  Future<void>? _refreshInFlight;
 
   @override
   void initState() {
@@ -50,24 +53,56 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshOrder();
+      unawaited(_refreshOrder());
+      if (!_isTerminal) _startPolling();
+    } else {
+      _pollingTimer?.cancel();
+      _pollingTimer = null;
     }
   }
 
   void _setupRealtime() {
     final repo = ref.read(orderRepositoryProvider);
-    _channel = repo.subscribeToOrder(widget.orderId, onUpdate: _refreshOrder);
+    _channel = repo.subscribeToOrder(
+      widget.orderId,
+      onUpdate: () => unawaited(_refreshOrder()),
+    );
   }
 
   void _startPolling() {
+    if (_pollingTimer != null) return;
     // 5-second polling fallback — mirrors web's setInterval
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      _refreshOrder();
+      // Skip ticks while a fetch is still running so a slow request can
+      // finish instead of being restarted every 5 seconds.
+      if (_refreshInFlight != null) return;
+      unawaited(_refreshOrder());
     });
   }
 
-  void _refreshOrder() {
-    ref.invalidate(orderDetailProvider(widget.orderId));
+  Future<void> _refreshOrder() {
+    final inFlight = _refreshInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _runRefresh();
+    _refreshInFlight = future;
+    future.whenComplete(() {
+      if (identical(_refreshInFlight, future)) _refreshInFlight = null;
+    });
+    return future;
+  }
+
+  Future<void> _runRefresh() async {
+    final provider = orderDetailProvider(widget.orderId);
+    // A fetch already running for this order (initial load, poll or pull) is
+    // shared rather than invalidated again.
+    if (!ref.read(provider).isLoading) {
+      ref.invalidate(provider);
+    }
+    try {
+      await ref.read(provider.future);
+    } catch (_) {
+      // The error is rendered from the provider state.
+    }
   }
 
   @override
@@ -84,6 +119,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
           ),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => unawaited(_refreshOrder()),
+            icon: const Icon(Icons.refresh),
+          ),
           Text(
             widget.orderId,
             style: theme.textTheme.bodySmall?.copyWith(
@@ -94,23 +134,23 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
           const SizedBox(width: 12),
         ],
       ),
-      body: orderAsync.when(
-        data: (details) {
-          final order = details.order;
-          final isTerminal =
-              order.status == 'delivered' || order.status == 'cancelled';
+      body: RefreshIndicator(
+        onRefresh: _refreshOrder,
+        child: orderAsync.when(
+          skipError: true,
+          data: (details) {
+            final order = details.order;
+            _isTerminal =
+                order.status == 'delivered' || order.status == 'cancelled';
 
-          // Stop polling when order is terminal
-          if (isTerminal && _pollingTimer != null) {
-            _pollingTimer!.cancel();
-            _pollingTimer = null;
-          }
+            // Stop polling when order is terminal
+            if (_isTerminal && _pollingTimer != null) {
+              _pollingTimer!.cancel();
+              _pollingTimer = null;
+            }
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(orderDetailProvider(widget.orderId));
-            },
-            child: ListView(
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
                 // Order number & status
@@ -299,11 +339,18 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
                   ),
                 ),
               ],
+            );
+          },
+          loading: () => const _FillScroll(
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (err, _) => _FillScroll(
+            child: ErrorBanner(
+              message: err.toString(),
+              onRetry: () => unawaited(_refreshOrder()),
             ),
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Error: $err')),
+          ),
+        ),
       ),
     );
   }
@@ -313,6 +360,22 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen>
     final dt = date is DateTime ? date : DateTime.tryParse(date.toString());
     if (dt == null) return date.toString();
     return '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Makes a non-scrolling state (loading/error) pullable inside a
+/// [RefreshIndicator].
+class _FillScroll extends StatelessWidget {
+  const _FillScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+    );
   }
 }
 

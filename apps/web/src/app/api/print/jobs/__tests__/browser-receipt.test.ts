@@ -11,13 +11,14 @@ vi.mock('@/lib/validators/env', () => ({ env: { STORE_ADDRESS: 'Store address', 
 
 vi.mock('@/lib/printing/jobs', () => import('../../../../../lib/printing/jobs'))
 vi.mock('@/lib/printing/receipt-html', () => import('../../../../../lib/printing/receipt-html'))
+const settingsState = vi.hoisted(() => ({ paperWidth: '80' as '58' | '80' }))
 // Plain function (not vi.fn) so beforeEach's resetAllMocks cannot strip the value.
 vi.mock('@/lib/printing/store-settings', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/printing/store-settings')>(),
   loadPrintStoreSettings: async () => ({
     storeName: 'Mad Krapow', address: 'Store address', phone: '0123',
     companyName: '', companyRegistration: '', footer: '', taxRatePercent: 0,
-    paperWidth: '80', autoPrintEnabled: true,
+    paperWidth: settingsState.paperWidth, autoPrintEnabled: true,
   }),
 }))
 
@@ -30,6 +31,7 @@ const request = (orderId: string, type?: 'kitchen_docket' | 'receipt' | 'grabfoo
 
 beforeEach(() => {
   vi.resetAllMocks()
+  settingsState.paperWidth = '80'
   requireRole.mockResolvedValue({ user: { app_metadata: { role: 'admin' } } })
 })
 
@@ -163,6 +165,21 @@ describe('browser receipt', () => {
     expect(html).toContain('<div class="" style="padding-left:3ch">* Extra &amp; spicy</div>')
     expect(html).toContain('<div class="" style="padding-left:3ch">* Less rice</div>')
     expect(html).toContain('<div class="" style="padding-left:3ch">* No egg</div>')
+  })
+
+  it('sizes the printed document to the configured paper width', async () => {
+    loadPrintOrder.mockResolvedValue({
+      orderNumber: 'MK123', source: 'web', createdAt: '2026-11-26T10:00:00Z',
+      items: [{ name: 'Meal', quantity: 1, priceCents: 1200 }],
+      subtotalCents: 1200, totalCents: 1200,
+    })
+    const defaultHtml = (await (await POST(request(id))).json()).html
+    expect(defaultHtml).toContain('max-width: 80mm')
+
+    settingsState.paperWidth = '58'
+    const narrowHtml = (await (await POST(request(id))).json()).html
+    expect(narrowHtml).toContain('max-width: 58mm')
+    expect(narrowHtml).not.toContain('80mm')
   })
 
   it('rejects an unknown print job type', async () => {

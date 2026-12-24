@@ -29,18 +29,20 @@ class KitchenDisplayScreen extends ConsumerStatefulWidget {
       _KitchenDisplayScreenState();
 }
 
-class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
+class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen>
+    with WidgetsBindingObserver {
   RealtimeChannel? _realtimeChannel;
   Timer? _refreshTimer;
+  AppLifecycleState? _lifecycleState;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _lifecycleState = WidgetsBinding.instance.lifecycleState;
     _subscribeToNewOrders();
     // Kitchen RLS hides completed rows, so their update events may be missed.
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      ref.invalidate(kitchenOrderCardsProvider);
-    });
+    _startRefreshTimerIfResumed();
 
     // Anything that arrived while the app was closed or asleep never fired an
     // event, so claim once the first frame is up. The server only hands out
@@ -51,8 +53,47 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     });
   }
 
+  /// Realtime can drop without telling the client; the visible board polls
+  /// every 30 seconds while the app is resumed, and each tick also retries any
+  /// print jobs a previous claim missed.
+  void _startRefreshTimerIfResumed() {
+    final state = _lifecycleState;
+    if (state != null && state != AppLifecycleState.resumed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted) return;
+      unawaited(_refresh());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _lifecycleState = state;
+    if (state == AppLifecycleState.resumed) {
+      if (!mounted) return;
+      unawaited(_refresh());
+      _startRefreshTimerIfResumed();
+      return;
+    }
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
+
+  /// Refetches the board, retries pending print jobs, and completes once the
+  /// refetch lands so pull-to-refresh keeps its spinner up until then.
+  Future<void> _refresh() async {
+    ref.invalidate(kitchenOrderCardsProvider);
+    unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
+    try {
+      await ref.read(kitchenOrderCardsProvider.future);
+    } catch (_) {
+      // The board renders its own error state with a Retry button.
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     if (_realtimeChannel != null) {
       _realtimeChannel!.unsubscribe();
@@ -136,29 +177,38 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kitchen Display'),
-        actions: const [RealtimeStatusPill()],
+        actions: [
+          const RealtimeStatusPill(),
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => unawaited(_refresh()),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
-      body: ordersAsync.when(
-        data: (orders) {
-          final visible = visibleKitchenCards(orders);
-          if (visible.isEmpty) {
-            return _EmptyState();
-          }
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ordersAsync.when(
+          data: (orders) {
+            final visible = visibleKitchenCards(orders);
+            if (visible.isEmpty) {
+              return _FillScroll(child: _EmptyState());
+            }
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              ref.invalidate(kitchenOrderCardsProvider);
-            },
-            child: LayoutBuilder(
+            return LayoutBuilder(
               builder: (context, constraints) =>
                   _ticketBoard(context, visible, constraints.maxWidth),
+            );
+          },
+          loading: () => const _FillScroll(
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (err, _) => _FillScroll(
+            child: _ErrorState(
+              message: err.toString(),
+              onRetry: () => unawaited(_refresh()),
             ),
-          );
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => _ErrorState(
-          message: err.toString(),
-          onRetry: () => ref.invalidate(kitchenOrderCardsProvider),
+          ),
         ),
       ),
     );
@@ -187,6 +237,7 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
         crossAxisCount;
 
     return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.only(top: 8),
@@ -234,6 +285,22 @@ class _KitchenDisplayScreenState extends ConsumerState<KitchenDisplayScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Makes a centred state (empty, loading, error) pull-to-refreshable even
+/// though its content is shorter than the viewport.
+class _FillScroll extends StatelessWidget {
+  const _FillScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
     );
   }
 }

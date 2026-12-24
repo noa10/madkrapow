@@ -11,7 +11,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/utils/auth_exceptions.dart';
 import '../../../../core/utils/order_code.dart';
 import '../../../../core/utils/order_fields.dart';
-import '../../../../core/widgets/async_value_widget.dart';
 import '../../../../generated/tables/orders.dart';
 import '../../../notifications/providers/notification_providers.dart';
 import '../../../printing/data/escpos_printer.dart';
@@ -185,6 +184,18 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
     );
   }
 
+  /// Refetches the detail, retries pending print jobs, and completes once the
+  /// refetch lands so pull-to-refresh keeps its spinner up until then.
+  Future<void> _refresh() async {
+    ref.invalidate(adminOrderDetailProvider(widget.orderId));
+    unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
+    try {
+      await ref.read(adminOrderDetailProvider(widget.orderId).future);
+    } catch (_) {
+      // The screen falls back to the cached snapshot or shows the error state.
+    }
+  }
+
   void _startPolling() {
     // 20-second polling fallback. The detail read is one RPC now, and realtime
     // remains the fast path; this only reconciles a missed event. Auto-stops
@@ -203,6 +214,7 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
         _pollingTimer = null;
         return;
       }
+      unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
       ref.invalidate(adminOrderDetailProvider(widget.orderId));
     });
   }
@@ -211,6 +223,7 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.invalidate(adminOrderDetailProvider(widget.orderId));
+      unawaited(ref.read(autoPrintServiceProvider).printPendingJobs());
       _startPolling();
       unawaited(_tryAcknowledgeView());
     } else {
@@ -268,11 +281,22 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
     final detailAsync = ref.watch(adminOrderDetailProvider(widget.orderId));
     final cached = ref.watch(orderDetailCacheProvider).read(widget.orderId);
     final detail = detailAsync.valueOrNull ?? cached?.detail;
-    final showingCached = detailAsync.valueOrNull == null && cached != null;
+    // The provider rethrows on failure, so an error (or the initial paint
+    // before the first fetch lands) means whatever is on screen is the last
+    // saved copy, not a fresh read.
+    final showingCached =
+        detail != null &&
+        (detailAsync.hasError ||
+            (detailAsync.valueOrNull == null && cached != null));
 
     return Scaffold(
       appBar: AppBar(
         actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: () => unawaited(_refresh()),
+            icon: const Icon(Icons.refresh),
+          ),
           if (!kIsWeb &&
               defaultTargetPlatform == TargetPlatform.android &&
               detail != null) ...[
@@ -300,21 +324,102 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
               : generateOrderDisplayCode(widget.orderId),
         ),
       ),
-      body: detail != null
-          ? _OrderDetailContent(detail: detail, showingCached: showingCached)
-          : AsyncValueWidget<OrderDetail>(
-              value: detailAsync,
-              data: (d) => _OrderDetailContent(detail: d),
-            ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: detail != null
+            ? _OrderDetailContent(
+                detail: detail,
+                showingCached: showingCached,
+                refreshFailed: detailAsync.hasError,
+                onRetry: () => unawaited(_refresh()),
+              )
+            : detailAsync.when(
+                data: (d) => _OrderDetailContent(detail: d),
+                loading: () => const _FillScroll(
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => _FillScroll(
+                  child: _DetailErrorState(
+                    message: err.toString(),
+                    onRetry: () => unawaited(_refresh()),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// Makes a centred state (loading, error) pull-to-refreshable even though its
+/// content is shorter than the viewport.
+class _FillScroll extends StatelessWidget {
+  const _FillScroll({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+    );
+  }
+}
+
+class _DetailErrorState extends StatelessWidget {
+  const _DetailErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Card(
+        margin: const EdgeInsets.all(32),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 48,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
 class _OrderDetailContent extends StatelessWidget {
-  const _OrderDetailContent({required this.detail, this.showingCached = false});
+  const _OrderDetailContent({
+    required this.detail,
+    this.showingCached = false,
+    this.refreshFailed = false,
+    this.onRetry,
+  });
 
   final OrderDetail detail;
   final bool showingCached;
+
+  /// True once the latest fetch has finished with an error, so the banner
+  /// stops claiming a refresh is still running.
+  final bool refreshFailed;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -322,28 +427,54 @@ class _OrderDetailContent extends StatelessWidget {
     final pendingNotice = pendingPaymentNoticeFor(order);
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
         if (showingCached)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.history,
-                  size: 16,
-                  color: AppColors.of(context).muted,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Showing the last saved copy while refreshing…',
-                  style: TextStyle(
-                    color: AppColors.of(context).muted,
-                    fontSize: 12,
+            child: refreshFailed
+                ? Row(
+                    children: [
+                      Icon(
+                        Icons.cloud_off,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Refresh failed. Showing the last saved copy',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      if (onRetry != null)
+                        TextButton(
+                          onPressed: onRetry,
+                          child: const Text('Retry'),
+                        ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Icon(
+                        Icons.history,
+                        size: 16,
+                        color: AppColors.of(context).muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Showing the last saved copy while refreshing…',
+                        style: TextStyle(
+                          color: AppColors.of(context).muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         // Order header
         Card(

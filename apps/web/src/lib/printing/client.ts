@@ -88,7 +88,13 @@ export async function printJobInBrowser(
 
     const button = popup.document.createElement('button')
     button.textContent = `Print ${label}`
-    button.onclick = () => popup.print()
+    // The button is live while the logo is still loading. If staff already
+    // opened the print dialog themselves, don't open a second one afterwards.
+    let printedManually = false
+    button.onclick = () => {
+      printedManually = true
+      popup.print()
+    }
     popup.document.body.prepend(button)
     const style = popup.document.createElement('style')
     style.textContent = '@media print { button { display: none; } }'
@@ -97,6 +103,7 @@ export async function printJobInBrowser(
     // document.write starts the logo load asynchronously; printing before it
     // finishes produces a logo-less receipt.
     await waitForImages(popup.document, PRINT_ASSET_TIMEOUT_MS)
+    if (printedManually) return { ok: true }
     if (popup.closed) {
       return { ok: false, error: `${label.charAt(0).toUpperCase()}${label.slice(1)} window was closed.` }
     }

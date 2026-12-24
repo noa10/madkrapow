@@ -42,6 +42,13 @@ export const PRINT_HEALTH_THRESHOLDS = {
 /** An ongoing incident emails at most once per window instead of every run. */
 export const PRINT_ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000
 
+/**
+ * How long a run owns the alert slot while sending. Short enough that a run
+ * that dies mid-send cannot silence alerts for long; long enough to cover the
+ * Resend request. Finalize or release clears it immediately.
+ */
+export const PRINT_ALERT_RESERVATION_MS = 5 * 60 * 1000
+
 export function evaluatePrintHealth(metrics: PrintMetrics): PrintHealth {
   const alerts: string[] = []
 

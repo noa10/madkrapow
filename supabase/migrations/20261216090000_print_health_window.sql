@@ -12,7 +12,10 @@
 --      path now parks those jobs as failed with an 'expired' event so staff
 --      can retry or resolve them.
 --   3. The health cron emailed on every run while unhealthy. A one-row state
---      table lets the cron suppress repeat alerts for a cooldown window.
+--      table lets the cron suppress repeat alerts for a cooldown window. The
+--      alert slot is reserved atomically with a short expiry so overlapping
+--      runs (cron + workflow_dispatch) cannot both send before either records
+--      the cooldown; a failed delivery releases the reservation for retry.
 
 BEGIN;
 
@@ -24,14 +27,100 @@ ALTER TABLE public.print_job_events
 
 CREATE TABLE public.print_alert_state (
   id text PRIMARY KEY CHECK (id = 'health'),
-  last_sent_at timestamptz NOT NULL,
+  last_sent_at timestamptz,
   last_alerts jsonb,
+  reserved_until timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.print_alert_state ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.print_alert_state FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.print_alert_state TO service_role;
+
+-- Atomically claim the alert slot: succeeds only when no live reservation is
+-- held and the last delivered alert is older than the cooldown. Concurrent
+-- callers serialize on the row lock, so exactly one receives true.
+CREATE OR REPLACE FUNCTION public.reserve_print_alert(
+  p_cooldown_seconds integer,
+  p_reservation_seconds integer
+)
+RETURNS boolean
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  WITH claim AS (
+    INSERT INTO public.print_alert_state AS state (id, last_sent_at, reserved_until, updated_at)
+    VALUES (
+      'health',
+      NULL,
+      now() + make_interval(secs => GREATEST(p_reservation_seconds, 1)),
+      now()
+    )
+    ON CONFLICT (id) DO UPDATE
+    SET reserved_until = now() + make_interval(secs => GREATEST(p_reservation_seconds, 1)),
+        updated_at = now()
+    WHERE (state.reserved_until IS NULL OR state.reserved_until <= now())
+      AND (
+        state.last_sent_at IS NULL
+        OR state.last_sent_at <= now() - make_interval(secs => GREATEST(p_cooldown_seconds, 0))
+      )
+    RETURNING 1
+  )
+  SELECT EXISTS (SELECT 1 FROM claim);
+$$;
+
+-- The email was delivered: start the cooldown and drop the reservation.
+CREATE OR REPLACE FUNCTION public.finalize_print_alert(p_alerts jsonb)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  UPDATE public.print_alert_state
+  SET last_sent_at = now(),
+      last_alerts = p_alerts,
+      reserved_until = NULL,
+      updated_at = now()
+  WHERE id = 'health';
+$$;
+
+-- The email was not delivered: free the slot so the next run can retry.
+CREATE OR REPLACE FUNCTION public.release_print_alert()
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  UPDATE public.print_alert_state
+  SET reserved_until = NULL,
+      updated_at = now()
+  WHERE id = 'health' AND reserved_until IS NOT NULL;
+$$;
+
+-- Queue is healthy again: forget the incident, unless a run is mid-send.
+CREATE OR REPLACE FUNCTION public.clear_print_alert()
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  DELETE FROM public.print_alert_state
+  WHERE id = 'health' AND (reserved_until IS NULL OR reserved_until <= now());
+$$;
+
+REVOKE ALL ON FUNCTION public.reserve_print_alert(integer, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_print_alert(integer, integer) TO service_role;
+REVOKE ALL ON FUNCTION public.finalize_print_alert(jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.finalize_print_alert(jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.release_print_alert() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.release_print_alert() TO service_role;
+REVOKE ALL ON FUNCTION public.clear_print_alert() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.clear_print_alert() TO service_role;
 
 -- Claim path: park leases that expired without an ack, park pending jobs that
 -- outlived every claim window, then lease due jobs. Return shape unchanged.

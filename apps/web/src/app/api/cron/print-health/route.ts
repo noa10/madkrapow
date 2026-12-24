@@ -1,39 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServiceClient } from '@/lib/supabase/server'
 import { env } from '@/lib/validators/env'
-import { evaluatePrintHealth, PRINT_ALERT_COOLDOWN_MS, type PrintMetrics } from '@/lib/printing/health'
+import {
+  evaluatePrintHealth,
+  PRINT_ALERT_COOLDOWN_MS,
+  PRINT_ALERT_RESERVATION_MS,
+  type PrintMetrics,
+} from '@/lib/printing/health'
 import { sendPrintHealthAlert } from '@/lib/notifications/print-alerts'
 
 export const dynamic = 'force-dynamic'
 
-const ALERT_STATE_ID = 'health'
-
 type ServiceClient = ReturnType<typeof getServiceClient>
 
-/** Last time an alert email actually went out, or null when none is recorded. */
-async function lastAlertSentAt(supabase: ServiceClient): Promise<string | null> {
-  const { data, error } = await supabase
-    .from('print_alert_state')
-    .select('last_sent_at')
-    .eq('id', ALERT_STATE_ID)
-    .maybeSingle()
-  if (error) {
-    console.warn('[Print] could not read alert cooldown state:', error.message)
-    return null
-  }
-  return (data as { last_sent_at?: string } | null)?.last_sent_at ?? null
+/**
+ * Atomically claim the right to send an alert email. Returns false when the
+ * cooldown has not elapsed or another run currently holds the reservation.
+ */
+async function reserveAlert(supabase: ServiceClient): Promise<boolean> {
+  const { data, error } = await supabase.rpc('reserve_print_alert', {
+    p_cooldown_seconds: Math.round(PRINT_ALERT_COOLDOWN_MS / 1000),
+    p_reservation_seconds: Math.round(PRINT_ALERT_RESERVATION_MS / 1000),
+  })
+  if (error) throw new Error(error.message)
+  return data === true
+}
+
+/** The email was delivered: start the cooldown and drop the reservation. */
+async function finalizeAlert(supabase: ServiceClient, alerts: string[]) {
+  const { error } = await supabase.rpc('finalize_print_alert', { p_alerts: alerts })
+  if (error) console.warn('[Print] could not record alert cooldown state:', error.message)
+}
+
+/** The email was not delivered: free the slot so the next run can retry. */
+async function releaseAlert(supabase: ServiceClient) {
+  const { error } = await supabase.rpc('release_print_alert')
+  if (error) console.warn('[Print] could not release alert reservation:', error.message)
 }
 
 async function clearAlertState(supabase: ServiceClient) {
-  const { error } = await supabase.from('print_alert_state').delete().eq('id', ALERT_STATE_ID)
+  const { error } = await supabase.rpc('clear_print_alert')
   if (error) console.warn('[Print] could not clear alert cooldown state:', error.message)
-}
-
-async function recordAlertSent(supabase: ServiceClient, sentAt: string, alerts: string[]) {
-  const { error } = await supabase
-    .from('print_alert_state')
-    .upsert({ id: ALERT_STATE_ID, last_sent_at: sentAt, last_alerts: alerts, updated_at: sentAt })
-  if (error) console.warn('[Print] could not record alert cooldown state:', error.message)
 }
 
 /**
@@ -71,17 +78,21 @@ async function handle(req: NextRequest) {
     if (health.healthy) {
       // The incident is over: the next one should alert immediately.
       await clearAlertState(supabase)
+    } else if (!(await reserveAlert(supabase))) {
+      // Inside the cooldown window, or another run is sending right now.
+      suppressed = true
     } else {
-      const lastSentAt = await lastAlertSentAt(supabase)
-      const lastSentMs = lastSentAt ? Date.parse(lastSentAt) : NaN
-      if (Number.isFinite(lastSentMs) && Date.now() - lastSentMs < PRINT_ALERT_COOLDOWN_MS) {
-        suppressed = true
-      } else {
+      let delivered = false
+      try {
         email = await sendPrintHealthAlert(metrics, health)
-        // Only a delivered email starts the cooldown; a failed send retries on the next run.
+        // Only a delivered email starts the cooldown.
         if (email === 'sent') {
-          await recordAlertSent(supabase, new Date().toISOString(), health.alerts)
+          await finalizeAlert(supabase, health.alerts)
+          delivered = true
         }
+      } finally {
+        // A failed or thrown send frees the slot so the next run retries.
+        if (!delivered) await releaseAlert(supabase)
       }
     }
 

@@ -327,7 +327,12 @@ class _AdminOrderDetailScreenState extends ConsumerState<AdminOrderDetailScreen>
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: detail != null
-            ? _OrderDetailContent(detail: detail, showingCached: showingCached)
+            ? _OrderDetailContent(
+                detail: detail,
+                showingCached: showingCached,
+                refreshFailed: detailAsync.hasError,
+                onRetry: () => unawaited(_refresh()),
+              )
             : detailAsync.when(
                 data: (d) => _OrderDetailContent(detail: d),
                 loading: () => const _FillScroll(
@@ -401,10 +406,20 @@ class _DetailErrorState extends StatelessWidget {
 }
 
 class _OrderDetailContent extends StatelessWidget {
-  const _OrderDetailContent({required this.detail, this.showingCached = false});
+  const _OrderDetailContent({
+    required this.detail,
+    this.showingCached = false,
+    this.refreshFailed = false,
+    this.onRetry,
+  });
 
   final OrderDetail detail;
   final bool showingCached;
+
+  /// True once the latest fetch has finished with an error, so the banner
+  /// stops claiming a refresh is still running.
+  final bool refreshFailed;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -418,23 +433,48 @@ class _OrderDetailContent extends StatelessWidget {
         if (showingCached)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.history,
-                  size: 16,
-                  color: AppColors.of(context).muted,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'Showing the last saved copy while refreshing…',
-                  style: TextStyle(
-                    color: AppColors.of(context).muted,
-                    fontSize: 12,
+            child: refreshFailed
+                ? Row(
+                    children: [
+                      Icon(
+                        Icons.cloud_off,
+                        size: 16,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Refresh failed. Showing the last saved copy',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      if (onRetry != null)
+                        TextButton(
+                          onPressed: onRetry,
+                          child: const Text('Retry'),
+                        ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Icon(
+                        Icons.history,
+                        size: 16,
+                        color: AppColors.of(context).muted,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Showing the last saved copy while refreshing…',
+                        style: TextStyle(
+                          color: AppColors.of(context).muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         // Order header
         Card(

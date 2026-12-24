@@ -51,9 +51,8 @@ class _FakeMerchantOrderRepository extends MerchantOrderRepository {
   }) => channel;
 
   @override
-  RealtimeChannel subscribeToNewOrders({
-    required void Function() onNewOrder,
-  }) => channel;
+  RealtimeChannel subscribeToNewOrders({required void Function() onNewOrder}) =>
+      channel;
 }
 
 class _FakeLocalOrderNotifications extends LocalOrderNotifications {
@@ -94,11 +93,8 @@ OrdersRow _order() => OrdersRow(
   createdAt: DateTime.now(),
 );
 
-OrderDetail _detail() => OrderDetail(
-  order: _order(),
-  items: const [],
-  events: const [],
-);
+OrderDetail _detail() =>
+    OrderDetail(order: _order(), items: const [], events: const []);
 
 Future<void> _pullToRefresh(WidgetTester tester, Finder scrollable) async {
   await tester.fling(scrollable, const Offset(0, 400), 1200);
@@ -149,8 +145,7 @@ void main() {
       ProviderScope(
         overrides: [
           adminOrderDetailProvider(_orderId).overrideWith((ref) => load()),
-          if (cache != null)
-            orderDetailCacheProvider.overrideWithValue(cache),
+          if (cache != null) orderDetailCacheProvider.overrideWithValue(cache),
           merchantOrderRepositoryProvider.overrideWithValue(
             _FakeMerchantOrderRepository(channel),
           ),
@@ -190,9 +185,7 @@ void main() {
     expect(find.text('No Active Orders'), findsOneWidget);
     expect(fetches, 1);
 
-    orders = [
-      KitchenOrderCardData(order: _order(), items: const []),
-    ];
+    orders = [KitchenOrderCardData(order: _order(), items: const [])];
     await _pullToRefresh(tester, find.text('No Active Orders'));
 
     expect(fetches, 2);
@@ -200,9 +193,7 @@ void main() {
     verify(() => printer.printPendingJobs()).called(2);
   });
 
-  testWidgets('kitchen error state retries on pull and button', (
-    tester,
-  ) async {
+  testWidgets('kitchen error state retries on pull and button', (tester) async {
     var fail = true;
     await pumpKitchen(tester, () async {
       if (fail) throw StateError('rpc unavailable');
@@ -248,9 +239,22 @@ void main() {
     await _pullToRefresh(tester, find.byType(ListView));
     expect(find.text(_code), findsWidgets);
     expect(
-      find.text('Showing the last saved copy while refreshing…'),
+      find.text('Refresh failed. Showing the last saved copy'),
       findsOneWidget,
     );
+    expect(
+      find.text('Showing the last saved copy while refreshing…'),
+      findsNothing,
+    );
+
+    fail = false;
+    await tester.tap(find.widgetWithText(TextButton, 'Retry'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Refresh failed. Showing the last saved copy'),
+      findsNothing,
+    );
+    expect(find.text(_code), findsWidgets);
   });
 
   testWidgets('order detail pull-to-refresh refetches and claims prints', (

@@ -34,7 +34,7 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
     "playwright": "^1.65.2",
-    "supabase": "^3.6.0",
+    "supabase": "^3.8.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },

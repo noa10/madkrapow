@@ -23,7 +23,7 @@
     "prepare": "[ -z \"$CI\" ] && husky || true"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",

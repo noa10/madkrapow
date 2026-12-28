@@ -12,6 +12,7 @@ import '../../../auth/providers/admin_auth_providers.dart';
 import '../../../printing/providers/printer_providers.dart';
 import '../../data/offline_pos_service.dart';
 import '../../data/offline_pos_store.dart';
+import '../../data/pos_offline_access.dart';
 import '../../providers/offline_pos_providers.dart';
 import '../../data/pos_api_client.dart';
 import '../../data/pos_repository.dart';
@@ -21,6 +22,8 @@ import '../../models/pos_tables.dart';
 import '../../providers/pos_providers.dart';
 import '../widgets/pos_item_options_sheet.dart';
 import '../widgets/pos_menu_panel.dart';
+import '../widgets/pos_offline_lock_panel.dart';
+import '../widgets/pos_offline_pin_dialog.dart';
 import '../widgets/pos_pay_now_sheet.dart';
 import '../widgets/pos_sale_panel.dart';
 import '../widgets/pos_sale_sheet.dart';
@@ -98,6 +101,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
       if (journal != null) {
         unawaited(journal.syncPending());
         unawaited(journal.runPendingPrints());
+        if (journal.requiresOfflineLease) {
+          final lease = ref.read(posOfflineLeaseProvider);
+          if (lease != null) unawaited(lease.verifyIfNeeded(force: true));
+        }
       }
     }
   }
@@ -398,6 +405,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
             id: reserved.id,
             revision: saleRevision,
           );
+        } on StateError catch (error) {
+          if (mounted) {
+            showPosSnackBar(
+              context,
+              '${error.message} Do not take payment.',
+              error: true,
+            );
+          }
+          return false;
         } catch (_) {
           if (mounted) {
             showPosSnackBar(
@@ -505,11 +521,31 @@ class _PosScreenState extends ConsumerState<PosScreen>
         unawaited(journal.runPendingPrints().catchError((Object _) {}));
       }
       return null;
+    } on StateError catch (error) {
+      final message = error.message;
+      final isLeaseLock =
+          message.startsWith('Checking offline POS access.') ||
+          message.startsWith('Offline session expired.');
+      if (isLeaseLock) return message;
+      // Other StateErrors can follow a customer-confirmed payment; keep the
+      // money-safety guidance alongside the specific reason.
+      return '$message Do not collect payment again. '
+          'Check Pending sales and retry this same draft.';
     } catch (_) {
       return 'Could not confirm the payment record. Do not collect payment again. '
           'Check Pending sales and retry this same draft.';
     } finally {
       _submitLock = false;
+    }
+  }
+
+  Future<void> _openOfflinePinDialog(PosOfflineLeaseController lease) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => PosOfflinePinDialog(controller: lease),
+    );
+    if (saved == true && mounted) {
+      showPosSnackBar(context, 'Offline PIN saved.');
     }
   }
 
@@ -616,6 +652,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
     Future<void> reportError(Future<void> Function() action) async {
       try {
         await action();
+      } on StateError catch (error) {
+        if (mounted) {
+          showPosSnackBar(context, error.message, error: true);
+        }
       } catch (_) {
         if (mounted) {
           showPosSnackBar(
@@ -741,6 +781,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   if (confirmed) {
                     try {
                       await journal.printJob(sale.id, job.key, reprint: true);
+                    } on StateError catch (error) {
+                      if (mounted) {
+                        showPosSnackBar(context, error.message, error: true);
+                      }
                     } catch (_) {
                       if (mounted) {
                         showPosSnackBar(
@@ -1204,16 +1248,34 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final menuAsync = ref.watch(posMenuProvider);
     final role = ref.watch(staffRoleProvider);
     final journal = ref.watch(offlinePosServiceProvider);
+    // Only touch the lease provider when the service is actually gated by it;
+    // direct service constructions (e.g. tests) have no lease controller.
+    final lease = journal != null && journal.requiresOfflineLease
+        ? ref.watch(posOfflineLeaseProvider)
+        : null;
     if (journal != null) {
       ref.watch(offlinePosConnectivityProvider);
       ref.listen(offlinePosConnectivityProvider, (previous, next) {
         if (previous?.valueOrNull == true && next.valueOrNull == false) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) unawaited(_refresh());
+            if (!mounted) return;
+            unawaited(_refresh());
+            final current = ref.read(offlinePosServiceProvider);
+            if (current != null && current.requiresOfflineLease) {
+              final controller = ref.read(posOfflineLeaseProvider);
+              if (controller != null) {
+                unawaited(controller.verifyIfNeeded(force: true));
+              }
+            }
           });
         }
       });
     }
+    final leaseBlocked =
+        journal != null &&
+        journal.requiresOfflineLease &&
+        lease != null &&
+        (journal.isCheckingOfflineLease || journal.isOfflineLocked);
     final offline = _isOffline(journal);
     final canManageTables = role?.canManageTables ?? false;
     final board = boardAsync.valueOrNull;
@@ -1246,6 +1308,18 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ],
         ),
         actions: [
+          if (journal != null && journal.requiresOfflineLease && lease != null)
+            IconButton(
+              icon: Icon(
+                lease.pinConfigured ? Icons.pin_outlined : Icons.lock_outline,
+              ),
+              tooltip: lease.pinConfigured
+                  ? 'Change offline PIN'
+                  : 'Set offline PIN',
+              onPressed: leaseBlocked
+                  ? null
+                  : () => unawaited(_openOfflinePinDialog(lease)),
+            ),
           if (journal != null)
             IconButton(
               icon: const Icon(Icons.sync_problem_outlined),
@@ -1267,68 +1341,72 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _ViewHeader(
-            view: _view,
-            unpaidCount: unpaidCount,
-            onChanged: (view) => setState(() => _view = view),
-          ),
-          if (journal != null &&
-              (offline ||
-                  journal.pendingCount > 0 ||
-                  journal.hasUnresolvedPrint ||
-                  journal.storageError != null))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: PosErrorBanner(
-                journal.storageError ??
-                    '${offline ? 'Offline / using last available menu. New cash sales only. Check tables in person. ' : ''}'
-                        '${journal.pendingCount} pending or needs review.'
-                        '${journal.hasUnresolvedPrint ? ' Check printing under Pending sales.' : ''}',
-              ),
-            ),
-          if (boardAsync.hasError && (_view == _PosView.sale || board != null))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: PosErrorBanner(
-                board == null
-                    ? 'Could not load the floor: ${boardAsync.error} '
-                          'You can still record a take-away sale.'
-                    : 'Could not refresh the floor: ${boardAsync.error}',
-              ),
-            ),
-          Expanded(
-            child: offline && _view == _PosView.tables
-                ? _ErrorState(
-                    message:
-                        'The live table board is offline. Use New Sale with a '
-                        'cached table; verify the table in person before charging.',
-                    onRetry: _refresh,
-                  )
-                : boardLoading
-                ? const Center(child: PosBusy(size: 28))
-                : board == null && _view == _PosView.tables
-                ? _ErrorState(
-                    message: '${boardAsync.error ?? 'Failed to load POS'}',
-                    onRetry: _refresh,
-                  )
-                : _view == _PosView.sale
-                ? _buildSaleView(effectiveBoard, menuAsync)
-                : PosTableBoard(
-                    summaries: summaries,
-                    unpaidTakeaway: effectiveBoard.unpaidTakeaway,
-                    busyId: _busyId,
-                    refreshing: _refreshing,
-                    onNewOrder: _startTableOrder,
-                    onSettle: _openSettle,
-                    onVoid: _voidOrder,
-                    onCloseTable: _closeTable,
-                    onRefresh: _refresh,
+      body: leaseBlocked
+          ? PosOfflineLockPanel(controller: lease)
+          : Column(
+              children: [
+                _ViewHeader(
+                  view: _view,
+                  unpaidCount: unpaidCount,
+                  onChanged: (view) => setState(() => _view = view),
+                ),
+                if (journal != null &&
+                    (offline ||
+                        journal.pendingCount > 0 ||
+                        journal.hasUnresolvedPrint ||
+                        journal.storageError != null))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: PosErrorBanner(
+                      journal.storageError ??
+                          '${offline ? 'Offline / using last available menu. New cash sales only. Check tables in person. ' : ''}'
+                              '${journal.pendingCount} pending or needs review.'
+                              '${journal.hasUnresolvedPrint ? ' Check printing under Pending sales.' : ''}',
+                    ),
                   ),
-          ),
-        ],
-      ),
+                if (boardAsync.hasError &&
+                    (_view == _PosView.sale || board != null))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: PosErrorBanner(
+                      board == null
+                          ? 'Could not load the floor: ${boardAsync.error} '
+                                'You can still record a take-away sale.'
+                          : 'Could not refresh the floor: ${boardAsync.error}',
+                    ),
+                  ),
+                Expanded(
+                  child: offline && _view == _PosView.tables
+                      ? _ErrorState(
+                          message:
+                              'The live table board is offline. Use New Sale with a '
+                              'cached table; verify the table in person before charging.',
+                          onRetry: _refresh,
+                        )
+                      : boardLoading
+                      ? const Center(child: PosBusy(size: 28))
+                      : board == null && _view == _PosView.tables
+                      ? _ErrorState(
+                          message:
+                              '${boardAsync.error ?? 'Failed to load POS'}',
+                          onRetry: _refresh,
+                        )
+                      : _view == _PosView.sale
+                      ? _buildSaleView(effectiveBoard, menuAsync)
+                      : PosTableBoard(
+                          summaries: summaries,
+                          unpaidTakeaway: effectiveBoard.unpaidTakeaway,
+                          busyId: _busyId,
+                          refreshing: _refreshing,
+                          onNewOrder: _startTableOrder,
+                          onSettle: _openSettle,
+                          onVoid: _voidOrder,
+                          onCloseTable: _closeTable,
+                          onRefresh: _refresh,
+                        ),
+                ),
+              ],
+            ),
     );
   }
 

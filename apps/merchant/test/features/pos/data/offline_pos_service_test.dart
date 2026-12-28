@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:madkrapow_merchant/features/pos/data/offline_pos_service.dart';
@@ -298,6 +299,153 @@ void main() {
       expect((await store.get(id))!.body['payment_method'], 'qr_pay');
     },
   );
+  test(
+    'lease gate blocks new actions but keeps syncing, automatic prints and print review working',
+    () async {
+      var allowed = true;
+      var checking = false;
+      var seq = 0;
+      final sent = <String>[];
+      final gate = ValueNotifier<bool>(false);
+      final service = OfflinePosService(
+        store: store,
+        staffId: staff,
+        sendSale: (sale) async {
+          sent.add(sale.id);
+          return 'MK-9';
+        },
+        sendPrint: (bytes) async => printed.add(bytes),
+        isCurrentSession: () => true,
+        clock: () => clock,
+        createId: () =>
+            '${(++seq).toString().padLeft(8, '0')}-0000-4000-8000-000000000000',
+        canRecordOfflineSale: () => allowed,
+        offlineLeaseChecking: () => checking,
+        offlineLeaseListenable: gate,
+      );
+      services.add(service);
+      expect(service.requiresOfflineLease, isTrue);
+      expect(service.isOfflineLocked, isFalse);
+
+      final sale = await prepare(service);
+      final confirmed = await service.confirmTender(sale.id);
+      final draft = await prepare(service);
+      expect(service.sales, hasLength(2));
+
+      allowed = false;
+      expect(service.isOfflineLocked, isTrue);
+      await expectLater(
+        prepare(service),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('Offline session expired'),
+          ),
+        ),
+      );
+      await expectLater(service.confirmTender(draft.id), throwsStateError);
+      await expectLater(service.discardUnpaidDraft(draft), throwsStateError);
+      await expectLater(
+        service.printJob(sale.id, 'receipt', reprint: true),
+        throwsStateError,
+      );
+      expect((await store.get(draft.id))?.state, OfflineSaleState.awaitingCash);
+      expect(printed, isEmpty);
+
+      var notifications = 0;
+      service.addListener(() => notifications++);
+      gate.value = true;
+      expect(notifications, 1);
+
+      checking = true;
+      expect(service.isCheckingOfflineLease, isTrue);
+      expect(service.isOfflineLocked, isFalse);
+      await expectLater(
+        prepare(service),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('Checking offline POS access'),
+          ),
+        ),
+      );
+      checking = false;
+
+      // Syncing and automatic printing stay available while locked.
+      await service.syncPending();
+      expect(sent, [sale.id]);
+      expect((await store.get(sale.id))?.state, OfflineSaleState.synced);
+      await service.runPendingPrints();
+      expect(printed, hasLength(2));
+      var latest = (await store.get(sale.id))!;
+      expect(
+        latest.printJobs.values.every(
+          (state) => state == OfflinePrintState.sent,
+        ),
+        isTrue,
+      );
+
+      // An automatic (non-reprint) pending job can still drain.
+      await store.put(
+        latest.progress(
+          printJobs: {
+            ...latest.printJobs,
+            'receipt': OfflinePrintState.pending,
+          },
+        ),
+      );
+      await service.printJob(sale.id, 'receipt');
+      expect(printed, hasLength(3));
+      latest = (await store.get(sale.id))!;
+      expect(latest.printJobs['receipt'], OfflinePrintState.sent);
+
+      // A print review is not gated, but retrying a rejected sale is.
+      await store.put(
+        latest.progress(
+          state: OfflineSaleState.review,
+          message: 'Price differs from the recorded cash payment.',
+          printJobs: {
+            'receipt': OfflinePrintState.uncertain,
+            'kitchen_docket': OfflinePrintState.sent,
+          },
+        ),
+      );
+      await service.resolvePrint(sale.id, 'receipt');
+      latest = (await store.get(sale.id))!;
+      expect(latest.printJobs['receipt'], OfflinePrintState.resolved);
+      expect(latest.state, OfflineSaleState.review);
+
+      await expectLater(service.retryReview(sale.id), throwsStateError);
+      expect((await store.get(sale.id))?.state, OfflineSaleState.review);
+
+      allowed = true;
+      await service.retryReview(sale.id);
+      expect((await store.get(sale.id))?.state, OfflineSaleState.synced);
+      expect(sent, [sale.id, sale.id]);
+      await service.discardUnpaidDraft(draft);
+      expect(await store.get(draft.id), isNull);
+
+      await store.put(
+        latest.progress(
+          state: OfflineSaleState.pending,
+          printJobs: {
+            'receipt': OfflinePrintState.uncertain,
+            'kitchen_docket': OfflinePrintState.sent,
+          },
+        ),
+      );
+      await service.printJob(sale.id, 'receipt', reprint: true);
+      expect(printed, hasLength(4));
+      expect(utf8.decode(printed.last), contains('REPRINT - CHECK ORIGINAL'));
+      expect(
+        confirmed.printJobs.keys,
+        containsAll(['receipt', 'kitchen_docket']),
+      );
+    },
+  );
+
   test(
     'prints a receipt and docket over local TCP with WAN unreachable',
     () async {

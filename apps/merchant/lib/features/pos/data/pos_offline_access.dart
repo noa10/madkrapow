@@ -14,6 +14,14 @@ typedef CanRecordOfflineSale = bool Function();
 /// Whether offline access is still being restored/verified.
 typedef OfflineLeaseChecking = bool Function();
 
+/// Derives the PIN verifier. Production runs PBKDF2 off the UI isolate.
+typedef PosOfflinePinHasher =
+    Future<List<int>> Function({
+      required String pin,
+      required List<int> salt,
+      required int iterations,
+    });
+
 /// Owns the offline POS lease and local PIN for one staff member on this
 /// device.
 ///
@@ -39,24 +47,28 @@ class PosOfflineLeaseController extends ChangeNotifier {
     required Future<SharedPreferences> Function() prefsLoader,
     Stream<AuthState>? authEvents,
     DateTime Function()? clock,
+    PosOfflinePinHasher? hashPin,
     this.autoRefreshInterval = const Duration(hours: 2),
     this.verifyRetryInterval = const Duration(minutes: 5),
     this.heartbeatInterval = const Duration(minutes: 1),
   }) : _prefsLoader = prefsLoader,
        _authEvents = authEvents,
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now,
+       _hashPin = hashPin ?? derivePosPinHashAsync;
 
   static const leaseDuration = Duration(hours: 12);
   static const maxPinAttempts = 5;
   static const pinLockout = Duration(minutes: 1);
-  static const pinIterations = 60000;
-  static const minPinLength = 4;
-  static const maxPinLength = 6;
+  static const pinIterations = kPosOfflinePinIterations;
+  static const minPinLength = kPosOfflinePinMinLength;
+  static const maxPinLength = kPosOfflinePinMaxLength;
 
   static String leaseStorageKey(String scope) =>
       'merchant_pos_offline_lease_v1:$scope';
   static String pinStorageKey(String scope) =>
       'merchant_pos_offline_pin_v1:$scope';
+  static String signInRequiredStorageKey(String scope) =>
+      'merchant_pos_offline_sign_in_required_v1:$scope';
 
   final String scope;
   final String staffId;
@@ -66,6 +78,7 @@ class PosOfflineLeaseController extends ChangeNotifier {
   final Future<SharedPreferences> Function() _prefsLoader;
   final Stream<AuthState>? _authEvents;
   final DateTime Function() _clock;
+  final PosOfflinePinHasher _hashPin;
   final Duration autoRefreshInterval;
   final Duration verifyRetryInterval;
   final Duration heartbeatInterval;
@@ -118,8 +131,16 @@ class PosOfflineLeaseController extends ChangeNotifier {
 
   bool get _pinLockRemainingActive => pinLockRemaining != null;
 
-  bool _leaseIsCurrent(DateTime now) =>
-      _lease?.isValidFor(staffId: staffId, role: role, now: now) ?? false;
+  bool _leaseIsCurrent(DateTime now) {
+    final lease = _lease;
+    if (lease == null ||
+        !lease.isValidFor(staffId: staffId, role: role, now: now)) {
+      return false;
+    }
+    // Never accept a stored expiry beyond one full lease window; this also
+    // neutralises clock rollback or a tampered expiry timestamp.
+    return lease.expiresAt.difference(now) <= leaseDuration;
+  }
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -150,10 +171,14 @@ class PosOfflineLeaseController extends ChangeNotifier {
     if (_disposed) return;
     _authSub = _authEvents?.listen(_onAuthEvent, onError: (Object _) {});
     _heartbeat = Timer.periodic(heartbeatInterval, (_) => _heartbeatTick());
-    _checking = false;
-    _notify();
-    if (_disposed) return;
-    await _attemptVerify(force: false);
+    try {
+      await _attemptVerify(force: false);
+    } finally {
+      if (!_disposed) {
+        _checking = false;
+        _notify();
+      }
+    }
   }
 
   void _loadStoredState(SharedPreferences prefs) {
@@ -164,12 +189,24 @@ class PosOfflineLeaseController extends ChangeNotifier {
       prefs.getString(pinStorageKey(scope)),
     );
     _pinFailures = _pin?.failures ?? 0;
+    final now = _clock();
     final lockedUntilMs = _pin?.lockedUntilMs;
-    _pinLockedUntil = lockedUntilMs == null
+    final storedLockedUntil = lockedUntilMs == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(lockedUntilMs, isUtc: true);
-    _signInRequired = false;
-    final now = _clock();
+    // Never let a tampered future timestamp lock the cashier out indefinitely.
+    _pinLockedUntil =
+        storedLockedUntil != null &&
+            storedLockedUntil.isAfter(now) &&
+            !storedLockedUntil.isAfter(now.add(pinLockout))
+        ? storedLockedUntil
+        : null;
+    _signInRequired =
+        prefs.getBool(signInRequiredStorageKey(scope)) ?? false;
+    if (_signInRequired) {
+      _granted = false;
+      return;
+    }
     if (!_leaseIsCurrent(now)) {
       // Expired, another cashier's, or another role's lease. Never trusted.
       _granted = false;
@@ -228,6 +265,7 @@ class PosOfflineLeaseController extends ChangeNotifier {
     _signInRequired = true;
     _lease = null;
     _notify();
+    await _persistSignInRequired(true);
     await _removeLease();
   }
 
@@ -242,7 +280,22 @@ class PosOfflineLeaseController extends ChangeNotifier {
     _granted = true;
     _signInRequired = false;
     _notify();
+    await _persistSignInRequired(false);
     await _persistLease(lease);
+  }
+
+  Future<void> _persistSignInRequired(bool required) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    try {
+      if (required) {
+        await prefs.setBool(signInRequiredStorageKey(scope), true);
+      } else {
+        await prefs.remove(signInRequiredStorageKey(scope));
+      }
+    } catch (_) {
+      // Storage failure leaves the in-memory refusal in force this process.
+    }
   }
 
   Future<void> _persistLease(PosOfflineLease lease) async {
@@ -323,29 +376,32 @@ class PosOfflineLeaseController extends ChangeNotifier {
     if (_disposed) return PosOfflineVerifyResult.unreachable;
     _verifying = true;
     _notify();
-    PosOfflineVerifyResult result;
     try {
-      result = await verify();
-    } catch (_) {
-      result = PosOfflineVerifyResult.unreachable;
+      PosOfflineVerifyResult result;
+      try {
+        result = await verify();
+      } catch (_) {
+        result = PosOfflineVerifyResult.unreachable;
+      }
+      if (_disposed) return result;
+      switch (result) {
+        case PosOfflineVerifyResult.verified:
+          await _grant(_clock());
+        case PosOfflineVerifyResult.rejected:
+          _granted = false;
+          _signInRequired = true;
+          _lease = null;
+          _notify();
+          await _persistSignInRequired(true);
+          await _removeLease();
+        case PosOfflineVerifyResult.unreachable:
+          break;
+      }
+      return result;
+    } finally {
+      _verifying = false;
+      _notify();
     }
-    if (_disposed) return result;
-    switch (result) {
-      case PosOfflineVerifyResult.verified:
-        await _grant(_clock());
-      case PosOfflineVerifyResult.rejected:
-        _granted = false;
-        _signInRequired = true;
-        _lease = null;
-        _notify();
-        await _removeLease();
-      case PosOfflineVerifyResult.unreachable:
-        break;
-    }
-    if (_disposed) return result;
-    _verifying = false;
-    _notify();
-    return result;
   }
 
   void _heartbeatTick() {
@@ -397,7 +453,9 @@ class PosOfflineLeaseController extends ChangeNotifier {
       _notify();
       return PosOfflinePinUnlockResult.lockedOut;
     }
-    if (!_matchesPin(credential, pin)) {
+    final matches = await _matchesPin(credential, pin);
+    if (_disposed) return PosOfflinePinUnlockResult.notConfigured;
+    if (!matches) {
       await _recordPinFailure();
       return _pinLockedUntil != null
           ? PosOfflinePinUnlockResult.lockedOut
@@ -429,14 +487,18 @@ class PosOfflineLeaseController extends ChangeNotifier {
     if (_signInRequired) return PosOfflinePinChangeResult.notVerified;
     _refreshPinLockout();
     if (_pinLockedUntil != null) return PosOfflinePinChangeResult.lockedOut;
-    if (!_matchesPin(credential, currentPin)) {
+    final matches = await _matchesPin(credential, currentPin);
+    if (_disposed) return PosOfflinePinChangeResult.notVerified;
+    if (!matches) {
       await _recordPinFailure();
       return _pinLockedUntil != null
           ? PosOfflinePinChangeResult.lockedOut
           : PosOfflinePinChangeResult.wrongCurrentPin;
     }
     await _storeNewPin(newPin);
-    return PosOfflinePinChangeResult.changed;
+    return _disposed
+        ? PosOfflinePinChangeResult.notVerified
+        : PosOfflinePinChangeResult.changed;
   }
 
   /// Resets a forgotten PIN after a real server verification.
@@ -451,11 +513,14 @@ class PosOfflineLeaseController extends ChangeNotifier {
     return PosOfflinePinChangeResult.changed;
   }
 
-  bool _matchesPin(PosOfflinePinCredential credential, String pin) {
+  Future<bool> _matchesPin(
+    PosOfflinePinCredential credential,
+    String pin,
+  ) async {
     try {
       final salt = base64Decode(credential.salt);
       final expected = base64Decode(credential.hash);
-      final actual = derivePosPinHash(
+      final actual = await _hashPin(
         pin: pin,
         salt: salt,
         iterations: credential.iterations,
@@ -491,11 +556,15 @@ class PosOfflineLeaseController extends ChangeNotifier {
 
   Future<void> _storeNewPin(String pin) async {
     final salt = generatePosPinSalt();
+    final hash = await _hashPin(
+      pin: pin,
+      salt: salt,
+      iterations: pinIterations,
+    );
+    if (_disposed) return;
     final credential = PosOfflinePinCredential(
       salt: base64Encode(salt),
-      hash: base64Encode(
-        derivePosPinHash(pin: pin, salt: salt, iterations: pinIterations),
-      ),
+      hash: base64Encode(hash),
       iterations: pinIterations,
     );
     _pin = credential;

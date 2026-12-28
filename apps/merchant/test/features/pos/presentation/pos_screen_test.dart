@@ -24,6 +24,12 @@ import 'package:madkrapow_merchant/features/pos/providers/offline_pos_providers.
 
 import '../../../support/appearance_matrix.dart';
 
+Future<List<int>> _hashPosPin({
+  required String pin,
+  required List<int> salt,
+  required int iterations,
+}) async => derivePosPinHash(pin: pin, salt: salt, iterations: iterations);
+
 class _FixturePosStore extends OfflinePosStore {
   _FixturePosStore() : super('widget-fixture');
   final data = <String, OfflinePosSale>{};
@@ -1110,6 +1116,7 @@ void main() {
         isOnline: () async => true,
         prefsLoader: SharedPreferences.getInstance,
         clock: () => clock,
+        hashPin: _hashPosPin,
       );
       await online.initialize();
       expect(await online.setPin('1234'), PosOfflinePinSetupResult.saved);
@@ -1122,6 +1129,7 @@ void main() {
         isOnline: () async => false,
         prefsLoader: SharedPreferences.getInstance,
         clock: () => clock,
+        hashPin: _hashPosPin,
       );
       await offline.initialize();
       expect(offline.locked, isTrue);
@@ -1237,6 +1245,7 @@ void main() {
       isOnline: () async => true,
       prefsLoader: SharedPreferences.getInstance,
       clock: () => clock,
+      hashPin: _hashPosPin,
     );
     await controller.initialize();
     expect(controller.canOperate, isTrue);

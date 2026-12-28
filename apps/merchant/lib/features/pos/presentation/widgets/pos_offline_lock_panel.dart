@@ -42,29 +42,38 @@ class _PosOfflineLockPanelState extends State<PosOfflineLockPanel> {
       _busy = true;
       _error = null;
     });
-    // Let the busy state paint before the synchronous PBKDF2 derivation runs.
+    // Let the busy state paint before the PBKDF2 derivation starts.
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    if (!mounted) return;
-    final result = await widget.controller.unlockWithPin(pin);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      switch (result) {
-        case PosOfflinePinUnlockResult.unlocked:
-          _pinController.clear();
-          _error = null;
-        case PosOfflinePinUnlockResult.wrongPin:
-          final left = widget.controller.pinAttemptsRemaining;
-          _error =
-              'Incorrect PIN. $left ${left == 1 ? 'attempt' : 'attempts'} remaining.';
-        case PosOfflinePinUnlockResult.lockedOut:
-          _error = 'Too many attempts. Wait a minute before trying again.';
-        case PosOfflinePinUnlockResult.notConfigured:
-          _error = 'No offline PIN is set for this device.';
-        case PosOfflinePinUnlockResult.signInRequired:
-          _error = 'Sign in online again to continue.';
+    try {
+      if (!mounted) return;
+      final result = await widget.controller.unlockWithPin(pin);
+      if (!mounted) return;
+      setState(() {
+        switch (result) {
+          case PosOfflinePinUnlockResult.unlocked:
+            _pinController.clear();
+            _error = null;
+          case PosOfflinePinUnlockResult.wrongPin:
+            final left = widget.controller.pinAttemptsRemaining;
+            _error =
+                'Incorrect PIN. $left ${left == 1 ? 'attempt' : 'attempts'} remaining.';
+          case PosOfflinePinUnlockResult.lockedOut:
+            _error = 'Too many attempts. Wait a minute before trying again.';
+          case PosOfflinePinUnlockResult.notConfigured:
+            _error = 'No offline PIN is set for this device.';
+          case PosOfflinePinUnlockResult.signInRequired:
+            _error = 'Sign in online again to continue.';
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not unlock the POS. Try again.');
       }
-    });
+    } finally {
+      if (mounted && _busy) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   Future<void> _verifyOnline() async {
@@ -73,19 +82,31 @@ class _PosOfflineLockPanelState extends State<PosOfflineLockPanel> {
       _busy = true;
       _error = null;
     });
-    final result = await widget.controller.verifyIfNeeded(force: true);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = switch (result) {
-        null => 'Still offline. Connect to the internet and try again.',
-        PosOfflineVerifyResult.verified => null,
-        PosOfflineVerifyResult.rejected =>
-          'This session is no longer valid. Sign in again as this cashier.',
-        PosOfflineVerifyResult.unreachable =>
-          'Could not reach the server. Check the connection and try again.',
-      };
-    });
+    try {
+      final result = await widget.controller.verifyIfNeeded(force: true);
+      if (!mounted) return;
+      setState(() {
+        _error = switch (result) {
+          null => 'Still offline. Connect to the internet and try again.',
+          PosOfflineVerifyResult.verified => null,
+          PosOfflineVerifyResult.rejected =>
+            'This session is no longer valid. Sign in again as this cashier.',
+          PosOfflineVerifyResult.unreachable =>
+            'Could not reach the server. Check the connection and try again.',
+        };
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Could not verify online. Check the connection and try again.',
+        );
+      }
+    } finally {
+      if (mounted && _busy) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   @override
@@ -95,7 +116,7 @@ class _PosOfflineLockPanelState extends State<PosOfflineLockPanel> {
       builder: (context, _) {
         final controller = widget.controller;
         final colors = AppColors.of(context);
-        if (controller.checking || controller.verifying) {
+        if (controller.checking) {
           return const Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -164,7 +185,7 @@ class _PosOfflineLockPanelState extends State<PosOfflineLockPanel> {
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.done,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      maxLength: 6,
+                      maxLength: PosOfflineLeaseController.maxPinLength,
                       onSubmitted: (_) => _unlock(),
                       decoration: const InputDecoration(
                         labelText: 'Offline PIN',

@@ -37,19 +37,39 @@ Future<PosOfflineVerifyResult> verifyPosOfflineSession(
   SupabaseClient supabase, {
   required String staffId,
   required StaffRole role,
-}) async {
+}) {
   const timeout = Duration(seconds: 5);
+  return verifyPosOfflineSessionWith(
+    staffId: staffId,
+    role: role,
+    getUser: () async =>
+        (await supabase.auth.getUser().timeout(timeout)).user,
+    refreshSession: () async =>
+        (await supabase.auth.refreshSession().timeout(timeout)).user,
+  );
+}
+
+/// Testable core of [verifyPosOfflineSession]. Only a definitive refusal from
+/// the server rejects the cached lease; timeouts, transport failures and
+/// retryable HTTP statuses are reported as [unreachable].
+Future<PosOfflineVerifyResult> verifyPosOfflineSessionWith({
+  required String staffId,
+  required StaffRole role,
+  required Future<User?> Function() getUser,
+  required Future<User?> Function() refreshSession,
+}) async {
   try {
     User? user;
     try {
-      final response = await supabase.auth.getUser().timeout(timeout);
-      user = response.user;
+      user = await getUser();
     } on AuthApiException catch (error) {
+      if (_isRetryableAuthStatus(error.statusCode)) {
+        return PosOfflineVerifyResult.unreachable;
+      }
       if (error.statusCode != '401') {
         return PosOfflineVerifyResult.rejected;
       }
-      final response = await supabase.auth.refreshSession().timeout(timeout);
-      user = response.user;
+      user = await refreshSession();
     }
     if (user == null) return PosOfflineVerifyResult.rejected;
     final rawRole = user.appMetadata['role'];
@@ -64,13 +84,24 @@ Future<PosOfflineVerifyResult> verifyPosOfflineSession(
     return PosOfflineVerifyResult.unreachable;
   } on TimeoutException {
     return PosOfflineVerifyResult.unreachable;
-  } on AuthApiException {
-    return PosOfflineVerifyResult.rejected;
-  } on AuthException {
+  } on AuthApiException catch (error) {
+    return _isRetryableAuthStatus(error.statusCode)
+        ? PosOfflineVerifyResult.unreachable
+        : PosOfflineVerifyResult.rejected;
+  } on AuthException catch (error) {
+    final status = error.statusCode;
+    if (status == null || _isRetryableAuthStatus(status)) {
+      return PosOfflineVerifyResult.unreachable;
+    }
     return PosOfflineVerifyResult.rejected;
   } catch (_) {
     return PosOfflineVerifyResult.unreachable;
   }
+}
+
+bool _isRetryableAuthStatus(String? statusCode) {
+  final code = int.tryParse(statusCode ?? '');
+  return code == 408 || code == 429 || (code != null && code >= 500);
 }
 
 /// Offline POS lease + local PIN for the signed-in cashier. Null when nobody

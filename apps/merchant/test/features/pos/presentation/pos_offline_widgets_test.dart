@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/core/constants/roles.dart';
@@ -11,11 +13,18 @@ import '../../../support/appearance_matrix.dart';
 
 DateTime _fixedClock() => DateTime.utc(2026, 12, 13, 10);
 
+Future<List<int>> _hashPinForWidgetTest({
+  required String pin,
+  required List<int> salt,
+  required int iterations,
+}) async => derivePosPinHash(pin: pin, salt: salt, iterations: iterations);
+
 PosOfflineLeaseController _controller({
   String scope = 'widget-lease',
   String staffId = 'staff-1',
   required Future<PosOfflineVerifyResult> Function() verify,
   required Future<bool> Function() isOnline,
+  PosOfflinePinHasher? hashPin,
 }) {
   final controller = PosOfflineLeaseController(
     scope: scope,
@@ -25,6 +34,7 @@ PosOfflineLeaseController _controller({
     isOnline: isOnline,
     prefsLoader: SharedPreferences.getInstance,
     clock: _fixedClock,
+    hashPin: hashPin ?? _hashPinForWidgetTest,
   );
   return controller;
 }
@@ -75,6 +85,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
     await tester.pumpAndSettle();
     expect(offline.canOperate, isTrue);
+    await tester.pumpWidget(const SizedBox());
     online.dispose();
     offline.dispose();
   });
@@ -109,6 +120,7 @@ void main() {
       findsOneWidget,
     );
     expect(controller.canOperate, isFalse);
+    await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
@@ -133,6 +145,7 @@ void main() {
       find.text('Still offline. Connect to the internet and try again.'),
       findsOneWidget,
     );
+    await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
@@ -239,6 +252,7 @@ void main() {
       await controller.unlockWithPin('5678'),
       PosOfflinePinUnlockResult.unlocked,
     );
+    await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 
@@ -276,6 +290,199 @@ void main() {
       findsOneWidget,
     );
     expect(controller.pinConfigured, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testUITheme('lock panel requires sign-in after a server rejection', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var verifyResult = PosOfflineVerifyResult.verified;
+    final controller = _controller(
+      scope: 'widget-signin',
+      verify: () async => verifyResult,
+      isOnline: () async => true,
+    );
+    await controller.initialize();
+    expect(
+      await controller.setPin('1234'),
+      PosOfflinePinSetupResult.saved,
+    );
+    verifyResult = PosOfflineVerifyResult.rejected;
+    expect(await controller.verifyNow(), PosOfflineVerifyResult.rejected);
+    expect(controller.signInRequired, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: Scaffold(body: PosOfflineLockPanel(controller: controller)),
+      ),
+    );
+    expect(find.text('Sign in again'), findsOneWidget);
+    expect(find.byKey(const ValueKey('pos-offline-pin-field')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('pos-offline-unlock-button')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('pos-offline-verify-button')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'This session is no longer valid. Sign in again as this cashier.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testUITheme('PIN dialog reset online verifies before saving a new PIN', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    var verifyResult = PosOfflineVerifyResult.verified;
+    var online = true;
+    final controller = _controller(
+      scope: 'widget-dialog-reset',
+      verify: () async => verifyResult,
+      isOnline: () async => online,
+    );
+    await controller.initialize();
+    expect(
+      await controller.setPin('1234'),
+      PosOfflinePinSetupResult.saved,
+    );
+
+    bool? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                result = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => PosOfflinePinDialog(controller: controller),
+                );
+              },
+              child: const Text('Open PIN dialog'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open PIN dialog'));
+    await tester.pumpAndSettle();
+    expect(find.text('Change offline PIN'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-new-field')),
+      '5678',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-confirm-field')),
+      '5678',
+    );
+    verifyResult = PosOfflineVerifyResult.unreachable;
+    online = false;
+    await tester.tap(find.byKey(const ValueKey('pos-pin-reset-online-button')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Reconnect to the internet and verify this cashier again before '
+        'resetting the PIN.',
+      ),
+      findsOneWidget,
+    );
+    expect(result, isNull);
+    expect(find.text('Change offline PIN'), findsOneWidget);
+
+    verifyResult = PosOfflineVerifyResult.verified;
+    online = true;
+    await tester.tap(find.byKey(const ValueKey('pos-pin-reset-online-button')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+    expect(find.text('Change offline PIN'), findsNothing);
+    expect(
+      await controller.unlockWithPin('5678'),
+      PosOfflinePinUnlockResult.unlocked,
+    );
+    expect(
+      await controller.unlockWithPin('1234'),
+      PosOfflinePinUnlockResult.wrongPin,
+    );
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testUITheme('PIN dialog cannot be dismissed by the barrier while saving', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final gate = Completer<void>();
+    final controller = _controller(
+      scope: 'widget-dialog-busy',
+      verify: () async => PosOfflineVerifyResult.verified,
+      isOnline: () async => true,
+      hashPin: ({
+        required String pin,
+        required List<int> salt,
+        required int iterations,
+      }) async {
+        await gate.future;
+        return _hashPinForWidgetTest(pin: pin, salt: salt, iterations: iterations);
+      },
+    );
+    await controller.initialize();
+    expect(controller.canOperate, isTrue);
+
+    bool? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: merchantFixtureTheme,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () async {
+                result = await showDialog<bool>(
+                  context: context,
+                  builder: (_) => PosOfflinePinDialog(controller: controller),
+                );
+              },
+              child: const Text('Open PIN dialog'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open PIN dialog'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-new-field')),
+      '1234',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-confirm-field')),
+      '1234',
+    );
+    await tester.tap(find.byKey(const ValueKey('pos-pin-save-button')));
+    await tester.pump(const Duration(milliseconds: 20));
+
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    expect(find.text('Set offline PIN'), findsOneWidget);
+    expect(result, isNull);
+
+    gate.complete();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+    expect(result, isTrue);
+    expect(controller.pinConfigured, isTrue);
+    await tester.pumpWidget(const SizedBox());
     controller.dispose();
   });
 }

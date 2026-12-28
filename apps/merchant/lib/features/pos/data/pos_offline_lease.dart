@@ -2,8 +2,13 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/constants/roles.dart';
+
+const int kPosOfflinePinMinLength = 4;
+const int kPosOfflinePinMaxLength = 6;
+const int kPosOfflinePinIterations = 60000;
 
 /// Verified staff lease for offline POS use, mirroring the web POS 12-hour
 /// lease. It is minted only from a real server verification or a local PIN
@@ -74,8 +79,10 @@ class PosOfflinePinCredential {
     this.lockedUntilMs,
   });
 
-  static const minIterations = 1000;
-  static const maxIterations = 500000;
+  /// Only the app's own derivation cost is accepted; a tampered record must
+  /// not be able to dictate an arbitrarily expensive PBKDF2 run.
+  static const minIterations = kPosOfflinePinIterations;
+  static const maxIterations = kPosOfflinePinIterations;
 
   final String salt;
   final String hash;
@@ -164,7 +171,9 @@ enum PosOfflinePinChangeResult {
   notVerified,
 }
 
-final RegExp _pinDigits = RegExp(r'^\d{4,6}$');
+final RegExp _pinDigits = RegExp(
+  '^\\d{$kPosOfflinePinMinLength,$kPosOfflinePinMaxLength}\$',
+);
 
 /// A PIN is 4 to 6 digits. Longer PINs are rejected rather than truncated.
 bool isValidPosPin(String pin) => _pinDigits.hasMatch(pin);
@@ -181,6 +190,9 @@ List<int> derivePosPinHash({
   required List<int> salt,
   required int iterations,
 }) {
+  if (iterations <= 0) {
+    throw ArgumentError.value(iterations, 'iterations', 'Must be positive.');
+  }
   final hmac = Hmac(sha256, utf8.encode(pin));
   final block = [...salt, 0, 0, 0, 1];
   var u = hmac.convert(block).bytes;
@@ -193,6 +205,28 @@ List<int> derivePosPinHash({
   }
   return output;
 }
+
+/// Runs PBKDF2 off the UI isolate so PIN verification cannot drop frames.
+Future<List<int>> derivePosPinHashAsync({
+  required String pin,
+  required List<int> salt,
+  required int iterations,
+}) async {
+  if (iterations <= 0) {
+    throw ArgumentError.value(iterations, 'iterations', 'Must be positive.');
+  }
+  return compute(_derivePosPinHashTask, <String, Object>{
+    'pin': pin,
+    'salt': salt,
+    'iterations': iterations,
+  });
+}
+
+List<int> _derivePosPinHashTask(Map<String, Object> input) => derivePosPinHash(
+  pin: input['pin'] as String,
+  salt: input['salt'] as List<int>,
+  iterations: input['iterations'] as int,
+);
 
 bool constantTimeEquals(List<int> a, List<int> b) {
   if (a.length != b.length) return false;

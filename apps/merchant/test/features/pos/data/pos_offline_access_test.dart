@@ -11,9 +11,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _scope = 'fixture-scope';
 const _staff = 'cashier-1';
 
+Future<List<int>> _hashPinInTest({
+  required String pin,
+  required List<int> salt,
+  required int iterations,
+}) async => derivePosPinHash(pin: pin, salt: salt, iterations: iterations);
+
 Map<String, Object> _pinCredential(
   String pin, {
-  int iterations = 1000,
+  int iterations = PosOfflineLeaseController.pinIterations,
   int failures = 0,
   int? lockedUntilMs,
 }) {
@@ -87,6 +93,7 @@ void main() {
       prefsLoader: SharedPreferences.getInstance,
       authEvents: events.stream,
       clock: () => now,
+      hashPin: _hashPinInTest,
       heartbeatInterval: const Duration(hours: 1),
     );
     controllers.add(controller);
@@ -108,6 +115,30 @@ void main() {
     expect(constantTimeEquals([1, 2, 3], [1, 2, 3]), isTrue);
     expect(constantTimeEquals([1, 2, 3], [1, 2, 4]), isFalse);
     expect(constantTimeEquals([1, 2], [1, 2, 3]), isFalse);
+    expect(
+      () => derivePosPinHash(pin: '1234', salt: [1], iterations: 0),
+      throwsArgumentError,
+    );
+    expect(
+      () => derivePosPinHash(pin: '1234', salt: [1], iterations: -1),
+      throwsArgumentError,
+    );
+  });
+
+  test('async PBKDF2 derivation matches the reference vector', () async {
+    final hash = await derivePosPinHashAsync(
+      pin: 'password',
+      salt: utf8.encode('salt'),
+      iterations: 1,
+    );
+    expect(
+      hash.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join(),
+      '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b',
+    );
+    await expectLater(
+      derivePosPinHashAsync(pin: '1234', salt: [1], iterations: 0),
+      throwsArgumentError,
+    );
   });
 
   test('PIN and lease parsing reject malformed or unsafe records', () {
@@ -127,6 +158,25 @@ void main() {
         jsonEncode({...valid, 'iterations': 10}),
       ),
       isNull,
+    );
+    expect(
+      PosOfflinePinCredential.fromJsonString(
+        jsonEncode({...valid, 'iterations': 1000}),
+      ),
+      isNull,
+    );
+    expect(
+      PosOfflinePinCredential.fromJsonString(
+        jsonEncode({...valid, 'iterations': 120000}),
+      ),
+      isNull,
+    );
+    final withFailures = _pinCredential('1234', failures: 3);
+    expect(
+      PosOfflinePinCredential.fromJsonString(
+        jsonEncode(withFailures),
+      )?.failures,
+      3,
     );
     expect(
       PosOfflinePinCredential.fromJsonString(
@@ -333,6 +383,31 @@ void main() {
     },
   );
 
+  test('persisted partial PIN failures still count after a restart', () async {
+    SharedPreferences.setMockInitialValues({
+      PosOfflineLeaseController.leaseStorageKey(_scope): _leaseJson(
+        expiresAt: now.add(const Duration(hours: 6)),
+      ),
+      PosOfflineLeaseController.pinStorageKey(_scope): jsonEncode(
+        _pinCredential('2468', failures: 3),
+      ),
+    });
+    final controller = build();
+    await controller.initialize();
+
+    expect(controller.pinAttemptsRemaining, 2);
+    expect(
+      await controller.unlockWithPin('0000'),
+      PosOfflinePinUnlockResult.wrongPin,
+    );
+    expect(controller.pinAttemptsRemaining, 1);
+    expect(
+      await controller.unlockWithPin('0000'),
+      PosOfflinePinUnlockResult.lockedOut,
+    );
+    expect(controller.canOperate, isFalse);
+  });
+
   test('PIN lockout after five failures clears after the cooldown', () async {
     SharedPreferences.setMockInitialValues({
       PosOfflineLeaseController.pinStorageKey(_scope): jsonEncode(
@@ -469,10 +544,30 @@ void main() {
 
     events.add(const AuthState(AuthChangeEvent.signedOut, null));
     await settle();
+    await settle();
     expect(controller.canOperate, isFalse);
     expect(controller.signInRequired, isTrue);
     expect(
       await controller.unlockWithPin('2468'),
+      PosOfflinePinUnlockResult.signInRequired,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString(PosOfflineLeaseController.leaseStorageKey(_scope)),
+      isNull,
+    );
+    expect(
+      prefs.getBool(PosOfflineLeaseController.signInRequiredStorageKey(_scope)),
+      isTrue,
+    );
+
+    online = false;
+    final restarted = build();
+    await restarted.initialize();
+    expect(restarted.canOperate, isFalse);
+    expect(restarted.signInRequired, isTrue);
+    expect(
+      await restarted.unlockWithPin('2468'),
       PosOfflinePinUnlockResult.signInRequired,
     );
   });
@@ -514,12 +609,10 @@ void main() {
       final parsed = PosOfflinePinCredential.fromJsonString(stored)!;
       expect(parsed.iterations, PosOfflineLeaseController.pinIterations);
 
-      // A PIN changed through the controller: use a cheap stored credential so
-      // the test does not pay the production iteration count repeatedly.
-      final cheap = _pinCredential('1234');
+      final seeded = _pinCredential('1234');
       await prefs.setString(
         PosOfflineLeaseController.pinStorageKey(_scope),
-        jsonEncode(cheap),
+        jsonEncode(seeded),
       );
       final fresh = build();
       await fresh.initialize();
@@ -586,21 +679,98 @@ void main() {
         isOnline: () async => true,
         prefsLoader: SharedPreferences.getInstance,
         clock: () => now,
+        hashPin: _hashPinInTest,
         heartbeatInterval: const Duration(hours: 1),
       );
       controllers.add(controller);
       unawaited(controller.initialize());
       await settle();
-      expect(controller.checking, isFalse);
+      expect(controller.checking, isTrue);
       expect(controller.verifying, isTrue);
       expect(controller.canOperate, isFalse);
-      expect(controller.locked, isTrue);
+      expect(controller.locked, isFalse);
 
       completer.complete(PosOfflineVerifyResult.verified);
       await settle();
+      expect(controller.checking, isFalse);
       expect(controller.verifying, isFalse);
       expect(controller.canOperate, isTrue);
       expect(controller.locked, isFalse);
     },
   );
+
+  test(
+    'persisted sign-in refusal blocks PIN unlock after an offline cold start',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        PosOfflineLeaseController.leaseStorageKey(_scope): _leaseJson(
+          expiresAt: now.add(const Duration(hours: 6)),
+        ),
+        PosOfflineLeaseController.pinStorageKey(_scope): jsonEncode(
+          _pinCredential('2468'),
+        ),
+        PosOfflineLeaseController.signInRequiredStorageKey(_scope): true,
+      });
+      online = false;
+      final controller = build();
+      await controller.initialize();
+
+      expect(controller.canOperate, isFalse);
+      expect(controller.signInRequired, isTrue);
+      expect(
+        await controller.unlockWithPin('2468'),
+        PosOfflinePinUnlockResult.signInRequired,
+      );
+
+      online = true;
+      verifyResult = PosOfflineVerifyResult.verified;
+      events.add(AuthState(AuthChangeEvent.signedIn, _session()));
+      await settle();
+      await settle();
+      expect(controller.signInRequired, isFalse);
+      expect(controller.canOperate, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getBool(PosOfflineLeaseController.signInRequiredStorageKey(_scope)),
+        isNull,
+      );
+    },
+  );
+
+  test('a lease extending beyond the 12 hour window is rejected', () async {
+    SharedPreferences.setMockInitialValues({
+      PosOfflineLeaseController.leaseStorageKey(_scope): _leaseJson(
+        expiresAt: now.add(
+          PosOfflineLeaseController.leaseDuration +
+              const Duration(milliseconds: 1),
+        ),
+      ),
+    });
+    online = false;
+    final controller = build();
+    await controller.initialize();
+    expect(controller.canOperate, isFalse);
+    expect(controller.locked, isTrue);
+  });
+
+  test('an implausible future PIN lockout timestamp is ignored', () async {
+    SharedPreferences.setMockInitialValues({
+      PosOfflineLeaseController.pinStorageKey(_scope): jsonEncode(
+        _pinCredential(
+          '2468',
+          lockedUntilMs: now
+              .add(const Duration(minutes: 5))
+              .millisecondsSinceEpoch,
+        ),
+      ),
+    });
+    online = false;
+    final controller = build();
+    await controller.initialize();
+    expect(controller.pinLockRemaining, isNull);
+    expect(
+      await controller.unlockWithPin('2468'),
+      PosOfflinePinUnlockResult.unlocked,
+    );
+  });
 }

@@ -405,6 +405,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
             id: reserved.id,
             revision: saleRevision,
           );
+        } on StateError catch (error) {
+          if (mounted) {
+            showPosSnackBar(
+              context,
+              '${error.message} Do not take payment.',
+              error: true,
+            );
+          }
+          return false;
         } catch (_) {
           if (mounted) {
             showPosSnackBar(
@@ -513,8 +522,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
       }
       return null;
     } on StateError catch (error) {
-      // Includes the offline lease lock: surface its message verbatim.
-      return error.message;
+      final message = error.message;
+      final isLeaseLock =
+          message.startsWith('Checking offline POS access.') ||
+          message.startsWith('Offline session expired.');
+      if (isLeaseLock) return message;
+      // Other StateErrors can follow a customer-confirmed payment; keep the
+      // money-safety guidance alongside the specific reason.
+      return '$message Do not collect payment again. '
+          'Check Pending sales and retry this same draft.';
     } catch (_) {
       return 'Could not confirm the payment record. Do not collect payment again. '
           'Check Pending sales and retry this same draft.';

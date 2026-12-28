@@ -116,7 +116,7 @@ class OfflinePosService extends ChangeNotifier {
       throw StateError(
         isCheckingOfflineLease
             ? 'Checking offline POS access. Try again in a moment.'
-            : 'Offline session expired. Enter your offline PIN to continue.',
+            : 'Offline session expired. Unlock the POS to continue.',
       );
     }
   }

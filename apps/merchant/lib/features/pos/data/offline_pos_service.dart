@@ -9,6 +9,7 @@ import '../models/pos_models.dart';
 import '../models/pos_order_payload.dart';
 import 'offline_pos_store.dart';
 import 'pos_api_client.dart';
+import 'pos_offline_access.dart';
 
 typedef SyncOfflineSale = Future<String> Function(OfflinePosSale sale);
 typedef SendOfflinePrint = Future<void> Function(List<int> bytes);
@@ -22,14 +23,26 @@ class OfflinePosService extends ChangeNotifier {
     required this.isCurrentSession,
     DateTime Function()? clock,
     String Function()? createId,
+    this.canRecordOfflineSale,
+    this.offlineLeaseChecking,
+    this.offlineLeaseListenable,
   }) : _clock = clock ?? DateTime.now,
-       _createId = createId ?? offlineTransactionId;
+       _createId = createId ?? offlineTransactionId {
+    offlineLeaseListenable?.addListener(_notify);
+  }
 
   final OfflinePosStore store;
   final String staffId;
   final SyncOfflineSale sendSale;
   final SendOfflinePrint sendPrint;
   final bool Function() isCurrentSession;
+
+  /// Extra gate for new offline POS actions (sales, tender, drafts, retries,
+  /// manual reprints). Syncing, automatic print draining and print reviews are
+  /// never gated by it so saved data is never stranded behind an expired lease.
+  final CanRecordOfflineSale? canRecordOfflineSale;
+  final OfflineLeaseChecking? offlineLeaseChecking;
+  final Listenable? offlineLeaseListenable;
   final DateTime Function() _clock;
   final String Function() _createId;
 
@@ -46,6 +59,26 @@ class OfflinePosService extends ChangeNotifier {
 
   bool get _canOperate => !_stopped && isCurrentSession();
 
+  bool get _canRecord => _canOperate && (canRecordOfflineSale?.call() ?? true);
+
+  /// True when a lease/PIN gate is attached; the POS UI then shows lock state.
+  bool get requiresOfflineLease =>
+      canRecordOfflineSale != null || offlineLeaseChecking != null;
+
+  bool get isCheckingOfflineLease =>
+      requiresOfflineLease &&
+      !_stopped &&
+      !_canRecord &&
+      (offlineLeaseChecking?.call() ?? false);
+
+  /// Attached gate refuses new offline POS actions for the signed-in cashier.
+  bool get isOfflineLocked =>
+      requiresOfflineLease &&
+      !_stopped &&
+      isCurrentSession() &&
+      !isCheckingOfflineLease &&
+      !_canRecord;
+
   int get pendingCount =>
       sales.where((sale) => sale.state != OfflineSaleState.synced).length;
 
@@ -60,6 +93,7 @@ class OfflinePosService extends ChangeNotifier {
 
   @override
   void dispose() {
+    offlineLeaseListenable?.removeListener(_notify);
     _stopped = true;
     super.dispose();
   }
@@ -73,6 +107,17 @@ class OfflinePosService extends ChangeNotifier {
   void _requireSession() {
     if (!_canOperate) {
       throw StateError('Sign back in as the original cashier to continue.');
+    }
+  }
+
+  void _requireRecord() {
+    _requireSession();
+    if (!_canRecord) {
+      throw StateError(
+        isCheckingOfflineLease
+            ? 'Checking offline POS access. Try again in a moment.'
+            : 'Offline session expired. Enter your offline PIN to continue.',
+      );
     }
   }
 
@@ -129,7 +174,7 @@ class OfflinePosService extends ChangeNotifier {
   }) async {
     await initialize();
     return _serial(() async {
-      _requireSession();
+      _requireRecord();
       if (!ready) throw StateError(storageError ?? 'Local POS is not ready.');
       if (hasUnresolvedTender) {
         throw StateError(
@@ -191,7 +236,7 @@ class OfflinePosService extends ChangeNotifier {
 
   Future<OfflinePosSale> confirmTender(String id, {bool recovering = false}) =>
       _serial(() async {
-        _requireSession();
+        _requireRecord();
         final sale = await store.get(id);
         if (sale == null) throw StateError('Payment draft is unavailable.');
         if (sale.state != OfflineSaleState.awaitingCash) return sale;
@@ -215,14 +260,14 @@ class OfflinePosService extends ChangeNotifier {
       });
 
   Future<void> discardUnpaidDraft(OfflinePosSale sale) => _serial(() async {
-    _requireSession();
+    _requireRecord();
     await store.deleteDraft(sale);
     await _load();
   });
 
   Future<void> retryReview(String id) async {
     await _serial(() async {
-      _requireSession();
+      _requireRecord();
       final sale = await store.get(id);
       if (sale?.state == OfflineSaleState.review) {
         // Never change the UUID, recorded cash amount, timestamp or line items.
@@ -321,6 +366,9 @@ class OfflinePosService extends ChangeNotifier {
   /// manual retry is marked REPRINT on paper, including after a lost ack.
   Future<void> printJob(String id, String kind, {bool reprint = false}) async {
     if (!_canOperate) return;
+    // Automatic drains keep running for the signed-in cashier even when the
+    // lease expired; only a manual reprint is a new POS action.
+    if (reprint) _requireRecord();
     final inFlight = await _serial(() async {
       if (!_canOperate) return null;
       final sale = await store.get(id);

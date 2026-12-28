@@ -8,7 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:madkrapow_merchant/core/constants/roles.dart';
 import 'package:madkrapow_merchant/features/auth/providers/admin_auth_providers.dart';
 import 'package:madkrapow_merchant/features/pos/data/pos_api_client.dart';
+import 'package:madkrapow_merchant/features/pos/data/pos_offline_access.dart';
+import 'package:madkrapow_merchant/features/pos/data/pos_offline_lease.dart';
 import 'package:madkrapow_merchant/features/pos/data/offline_pos_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:madkrapow_merchant/features/pos/data/offline_pos_store.dart';
 import 'package:madkrapow_merchant/features/printing/data/printer_settings.dart';
 import 'package:madkrapow_merchant/features/printing/providers/printer_providers.dart';
@@ -1087,6 +1090,230 @@ void main() {
     await _submitCashSale(tester);
 
     expect(repository.lastIncludeCutlery, isFalse);
+  });
+
+  testUITheme(
+    'offline POS lease locks the sale screen until the local PIN unlocks it',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({});
+      final clock = DateTime.utc(2026, 12, 13, 10);
+      const scope = 'widget-lease-screen';
+
+      final online = PosOfflineLeaseController(
+        scope: scope,
+        staffId: 'cashier-1',
+        role: StaffRole.cashier,
+        verify: () async => PosOfflineVerifyResult.verified,
+        isOnline: () async => true,
+        prefsLoader: SharedPreferences.getInstance,
+        clock: () => clock,
+      );
+      await online.initialize();
+      expect(await online.setPin('1234'), PosOfflinePinSetupResult.saved);
+
+      final offline = PosOfflineLeaseController(
+        scope: scope,
+        staffId: 'cashier-1',
+        role: StaffRole.cashier,
+        verify: () async => PosOfflineVerifyResult.unreachable,
+        isOnline: () async => false,
+        prefsLoader: SharedPreferences.getInstance,
+        clock: () => clock,
+      );
+      await offline.initialize();
+      expect(offline.locked, isTrue);
+
+      final store = _FixturePosStore();
+      final service = OfflinePosService(
+        store: store,
+        staffId: 'cashier-1',
+        createId: () => '109b10cc-426b-4391-b350-657dd6e7730f',
+        isCurrentSession: () => true,
+        sendSale: (_) async => throw const SocketException('offline'),
+        sendPrint: (_) async {},
+        canRecordOfflineSale: () => offline.canOperate,
+        offlineLeaseChecking: () => offline.checking || offline.verifying,
+        offlineLeaseListenable: offline,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          posOfflineLeaseProvider.overrideWith((ref) => offline),
+          offlinePosServiceProvider.overrideWith((ref) => service),
+          offlinePosConnectivityProvider.overrideWith(
+            (ref) => Stream.value(false),
+          ),
+          printerSettingsStoreProvider.overrideWithValue(_EnabledPrinter()),
+          staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+          posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
+          posRealtimeWatcherProvider.overrideWith((ref) {}),
+          posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
+          posBoardProvider.overrideWith(
+            (ref) async => const PosBoardData(tables: [_table], openOrders: []),
+          ),
+          posMenuProvider.overrideWith(
+            (ref) async => const PosMenuData(
+              categories: [],
+              menuItems: [_item],
+              modifierGroupsByItem: {},
+              offlineSnapshot: true,
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: merchantFixtureTheme,
+            home: const PosScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('POS is locked'), findsOneWidget);
+      expect(find.byType(PosSalePanel), findsNothing);
+      expect(find.byTooltip('Pending sales'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('pos-offline-pin-field')),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('pos-offline-pin-field')),
+        '0000',
+      );
+      await tester.tap(find.byKey(const ValueKey('pos-offline-unlock-button')));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pumpAndSettle();
+      expect(find.text('Incorrect PIN. 4 attempts remaining.'), findsOneWidget);
+      expect(find.byType(PosSalePanel), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('pos-offline-pin-field')),
+        '1234',
+      );
+      await tester.tap(find.byKey(const ValueKey('pos-offline-unlock-button')));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pumpAndSettle();
+
+      expect(offline.canOperate, isTrue);
+      expect(find.text('POS is locked'), findsNothing);
+      expect(find.byType(PosSalePanel), findsOneWidget);
+
+      container.read(posSaleProvider.notifier)
+        ..setOrderType(PosOrderType.takeAway)
+        ..setCustomerName('Aina')
+        ..addItem(_item);
+      await tester.pump();
+      expect(find.text('Charge RM 12.50'), findsOneWidget);
+      await _submitCashSale(tester);
+      expect(store.data.values.single.state, OfflineSaleState.pending);
+      expect(store.data.values.single.body['customer_name'], 'Aina');
+
+      await tester.pumpWidget(const SizedBox());
+      container.dispose();
+      online.dispose();
+    },
+  );
+
+  testUITheme('POS toolbar sets an offline PIN while verified online', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final clock = DateTime.utc(2026, 12, 13, 10);
+
+    final controller = PosOfflineLeaseController(
+      scope: 'widget-pin-screen',
+      staffId: 'cashier-2',
+      role: StaffRole.cashier,
+      verify: () async => PosOfflineVerifyResult.verified,
+      isOnline: () async => true,
+      prefsLoader: SharedPreferences.getInstance,
+      clock: () => clock,
+    );
+    await controller.initialize();
+    expect(controller.canOperate, isTrue);
+    expect(controller.pinConfigured, isFalse);
+
+    final service = OfflinePosService(
+      store: _FixturePosStore(),
+      staffId: 'cashier-2',
+      createId: () => '109b10cc-426b-4391-b350-657dd6e7730f',
+      isCurrentSession: () => true,
+      sendSale: (_) async => throw const SocketException('offline'),
+      sendPrint: (_) async {},
+      canRecordOfflineSale: () => controller.canOperate,
+      offlineLeaseChecking: () => controller.checking || controller.verifying,
+      offlineLeaseListenable: controller,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        posOfflineLeaseProvider.overrideWith((ref) => controller),
+        offlinePosServiceProvider.overrideWith((ref) => service),
+        offlinePosConnectivityProvider.overrideWith(
+          (ref) => Stream.value(false),
+        ),
+        printerSettingsStoreProvider.overrideWithValue(_EnabledPrinter()),
+        staffRoleProvider.overrideWith((ref) => StaffRole.cashier),
+        posRepositoryProvider.overrideWith((ref) => _SpyPosRepository()),
+        posRealtimeWatcherProvider.overrideWith((ref) {}),
+        posMenuRealtimeWatcherProvider.overrideWith((ref) {}),
+        posBoardProvider.overrideWith(
+          (ref) async => const PosBoardData(tables: [_table], openOrders: []),
+        ),
+        posMenuProvider.overrideWith(
+          (ref) async => const PosMenuData(
+            categories: [],
+            menuItems: [_item],
+            modifierGroupsByItem: {},
+            offlineSnapshot: true,
+          ),
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: merchantFixtureTheme,
+          home: const PosScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PosSalePanel), findsOneWidget);
+    await tester.tap(find.byTooltip('Set offline PIN'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Set offline PIN'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-new-field')),
+      '2468',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('pos-pin-confirm-field')),
+      '2468',
+    );
+    await tester.tap(find.byKey(const ValueKey('pos-pin-save-button')));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(controller.pinConfigured, isTrue);
+    expect(find.byTooltip('Change offline PIN'), findsOneWidget);
+    expect(find.text('Offline PIN saved.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    container.dispose();
   });
 }
 
